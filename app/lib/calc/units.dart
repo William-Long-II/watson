@@ -23,7 +23,7 @@ class Conversion {
 /// Null when [input] is not that, or the two units measure different
 /// things.
 Conversion? convert(String input) {
-  final text = input.toLowerCase().trim();
+  final text = input.toLowerCase().trim().replaceAll(_spaces, ' ');
   // The last separator, so "10 in to cm" reads "in" as inches.
   for (final separator in const [' to ', ' in ']) {
     final at = text.lastIndexOf(separator);
@@ -51,10 +51,16 @@ Conversion? convert(String input) {
   return null;
 }
 
-/// An amount, then a unit name made of letters, `°`, `/` or `μ`.
-final _amountAndUnit = RegExp(r'^(.*[0-9)%])\s*([a-z°/μ]+)$');
+final _spaces = RegExp(r'\s+');
 
-enum _Measure { length, mass, temperature, volume, time, data, speed }
+/// An amount, then a unit name: words such as `km`, `ft2`, `m/s` or
+/// `imperial gallons`. The amount is as short as it can be, so the
+/// `2` of `5 ft2` belongs to the unit.
+final _amountAndUnit = RegExp(
+  r'^(.*?[0-9)%])\s*([a-z°μ][a-z0-9°/μ²]*(?: [a-z][a-z0-9/²]*)*)$',
+);
+
+enum _Measure { length, area, mass, temperature, volume, time, data, speed }
 
 class _Unit {
   const _Unit(this.measure, this.symbol, this.scale, [this.offset = 0]);
@@ -71,7 +77,8 @@ class _Unit {
 }
 
 /// Every name a unit answers to. Base units: metre, gram, kelvin,
-/// litre, second, byte, metre per second. Volumes are US customary.
+/// litre, second, byte, metre per second, square metre. Pints, quarts,
+/// gallons and fluid ounces are US ones unless called UK or imperial.
 final _units = _build();
 
 Map<String, _Unit> _build() {
@@ -113,6 +120,28 @@ Map<String, _Unit> _build() {
   add(length, 'ft', 0.3048, ['foot', 'feet']);
   add(length, 'yd', 0.9144, ['yard', 'yards']);
   add(length, 'mi', 1609.344, ['mile', 'miles']);
+  add(length, 'nmi', 1852, ['nautical mile', 'nautical miles']);
+
+  const area = _Measure.area;
+  add(area, 'cm²', 0.0001, [
+    'cm2',
+    'sq cm',
+    'square centimeters',
+    'square centimetres',
+  ]);
+  add(area, 'm²', 1, ['m2', 'sqm', 'sq m', 'square meters', 'square metres']);
+  add(area, 'km²', 1e6, [
+    'km2',
+    'sq km',
+    'square kilometers',
+    'square kilometres',
+  ]);
+  add(area, 'ha', 10000, ['hectare', 'hectares']);
+  add(area, 'in²', 0.00064516, ['in2', 'sq in', 'square inches']);
+  add(area, 'ft²', 0.09290304, ['ft2', 'sqft', 'sq ft', 'square feet']);
+  add(area, 'yd²', 0.83612736, ['yd2', 'sq yd', 'square yards']);
+  add(area, 'acres', 4046.8564224, ['acre', 'ac']);
+  add(area, 'mi²', 2589988.110336, ['mi2', 'sq mi', 'square miles']);
 
   const mass = _Measure.mass;
   add(mass, 'mg', 0.001, ['milligram', 'milligrams']);
@@ -121,6 +150,15 @@ Map<String, _Unit> _build() {
   add(mass, 'oz', 28.349523125, ['ounce', 'ounces']);
   add(mass, 'lb', 453.59237, ['lbs', 'pound', 'pounds']);
   add(mass, 'st', 6350.29318, ['stone', 'stones']);
+  add(mass, 't', 1e6, ['tonne', 'tonnes', 'metric ton', 'metric tons']);
+  add(mass, 'US tons', 907184.74, ['ton', 'tons', 'short ton', 'short tons']);
+  add(mass, 'UK tons', 1016046.9088, [
+    'uk ton',
+    'long ton',
+    'long tons',
+    'imperial ton',
+    'imperial tons',
+  ]);
 
   const temperature = _Measure.temperature;
   add(temperature, '°C', 1, ['c', 'celsius', 'centigrade'], offset: 273.15);
@@ -142,6 +180,37 @@ Map<String, _Unit> _build() {
   add(volume, 'pt', 0.473176473, ['pint', 'pints']);
   add(volume, 'qt', 0.946352946, ['quart', 'quarts']);
   add(volume, 'gal', 3.785411784, ['gallon', 'gallons']);
+  for (final name in ['fl oz', 'pt', 'pint', 'qt', 'quart', 'gal', 'gallon']) {
+    units['us $name'] = units[name]!;
+    if (name.length > 3) units['us ${name}s'] = units[name]!;
+  }
+  add(volume, 'UK fl oz', 0.0284130625, [
+    'uk floz',
+    'imperial fl oz',
+    'imperial floz',
+  ]);
+  add(volume, 'UK pt', 0.56826125, [
+    'uk pint',
+    'uk pints',
+    'imperial pt',
+    'imperial pint',
+    'imperial pints',
+  ]);
+  add(volume, 'UK qt', 1.1365225, [
+    'uk quart',
+    'uk quarts',
+    'imperial qt',
+    'imperial quart',
+    'imperial quarts',
+  ]);
+  add(volume, 'UK gal', 4.54609, [
+    'uk gallon',
+    'uk gallons',
+    'imperial gal',
+    'imperial gallon',
+    'imperial gallons',
+  ]);
+  add(volume, 'm³', 1000, ['m3', 'cubic meters', 'cubic metres']);
 
   const time = _Measure.time;
   add(time, 'ms', 0.001, ['millisecond', 'milliseconds']);

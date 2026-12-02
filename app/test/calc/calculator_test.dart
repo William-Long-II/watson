@@ -114,6 +114,29 @@ void main() {
       expect(value('100 cm in in'), closeTo(39.37, 1e-2));
     });
 
+    test('knows UK measures apart from US ones', () {
+      expect(value('1 uk gal to l'), closeTo(4.54609, 1e-9));
+      expect(value('1 gal to l'), closeTo(3.785, 1e-3));
+      expect(value('1 imperial pint to ml'), closeTo(568.26, 1e-2));
+      expect(value('1 us pint to ml'), closeTo(473.18, 1e-2));
+      expect(value('10 l to imperial gallons'), closeTo(2.19969, 1e-5));
+      expect(value('1 uk gallon to us gallons'), closeTo(1.20095, 1e-5));
+    });
+
+    test('knows the three tons', () {
+      expect(value('1 tonne to kg'), closeTo(1000, 1e-9));
+      expect(value('1 ton to lb'), closeTo(2000, 1e-6));
+      expect(value('1 long ton to lb'), closeTo(2240, 1e-6));
+    });
+
+    test('converts areas, written as m2, sq m or in words', () {
+      expect(value('100 m2 to ft2'), closeTo(1076.39, 1e-2));
+      expect(value('1500 sq ft to m2'), closeTo(139.35, 1e-2));
+      expect(value('1 acre to square meters'), closeTo(4046.86, 1e-2));
+      expect(value('2 hectares to acres'), closeTo(4.942, 1e-3));
+      expect(value('5 nautical miles to km'), closeTo(9.26, 1e-9));
+    });
+
     test('names the units it settled on', () {
       final result = convert('72 fahrenheit to celsius')!;
       expect(result.unit, '°C');
