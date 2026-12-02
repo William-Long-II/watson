@@ -111,6 +111,10 @@ abstract interface class BarWindow {
   /// Colours the window's one-pixel outline; [rgb] is 0xRRGGBB.
   Future<void> setBorderColor(int rgb);
 
+  /// Lets the user drag the window, starting from the mouse press now
+  /// in progress. The next show puts it back in the middle.
+  Future<void> startDrag();
+
   Future<void> quit();
 }
 

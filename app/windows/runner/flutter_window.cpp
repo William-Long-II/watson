@@ -135,6 +135,11 @@ bool FlutterWindow::OnCreate() {
           }
           SetStartsAtSignIn(*on);
           result->Success();
+        } else if (call.method_name() == "startDrag") {
+          // Hands the press in progress to Windows as a title-bar drag.
+          ReleaseCapture();
+          SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());

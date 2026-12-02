@@ -71,6 +71,11 @@ void main() {
       expect(settings.rankByUse, isFalse);
     });
 
+    test('the colour scheme is kept', () {
+      SettingsStore(file: file).write(const Settings(scheme: 'nord'));
+      expect(SettingsStore(file: file).read().scheme, 'nord');
+    });
+
     test('a file that is not JSON gives the defaults', () {
       file.writeAsStringSync('{ not json');
       expect(SettingsStore(file: file).read().theme, ThemeChoice.system);

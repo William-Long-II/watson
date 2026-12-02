@@ -77,6 +77,9 @@ class WindowsBarWindow implements BarWindow {
       _channel.invokeMethod<void>('setBorderColor', rgb);
 
   @override
+  Future<void> startDrag() => _channel.invokeMethod<void>('startDrag');
+
+  @override
   Future<void> quit() => _channel.invokeMethod<void>('quit');
 }
 

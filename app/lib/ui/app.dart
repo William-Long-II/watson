@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/settings.dart';
 
 import 'bar.dart';
+import 'schemes.dart';
 import 'theme.dart';
 
 class WatsonApp extends ConsumerWidget {
@@ -12,11 +13,15 @@ class WatsonApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(settingsProvider.select((s) => s.theme));
+    final scheme = Scheme.byId(
+      ref.watch(settingsProvider.select((s) => s.scheme)),
+    );
     return MaterialApp(
       title: 'Watson',
       debugShowCheckedModeBanner: false,
-      theme: watsonTheme(Brightness.light),
-      darkTheme: watsonTheme(Brightness.dark),
+      // A named scheme brings its own colours, whatever the theme.
+      theme: watsonTheme(scheme.palette ?? Palette.light),
+      darkTheme: watsonTheme(scheme.palette ?? Palette.dark),
       themeMode: switch (theme) {
         ThemeChoice.system => ThemeMode.system,
         ThemeChoice.light => ThemeMode.light,

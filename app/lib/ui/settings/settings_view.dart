@@ -9,6 +9,7 @@ import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../../version.dart';
+import '../schemes.dart';
 import '../theme.dart';
 import 'controls.dart';
 
@@ -65,7 +66,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Sidebar(section: _section, onSelect: _go),
+          // The window has no title bar; the sidebar is its handle.
+          GestureDetector(
+            onPanStart: (_) =>
+                unawaited(ref.read(barWindowProvider).startDrag()),
+            child: _Sidebar(section: _section, onSelect: _go),
+          ),
           Container(width: 1, color: palette.line),
           Expanded(
             child: Stack(
@@ -82,6 +88,19 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.about => const _AboutPage(),
                       },
                     ),
+                  ),
+                ),
+                // The page's heading drags the window too. Translucent,
+                // so anything scrolled under it still takes clicks.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 48,
+                  height: 56,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onPanStart: (_) =>
+                        unawaited(ref.read(barWindowProvider).startDrag()),
                   ),
                 ),
                 Positioned(
@@ -203,7 +222,7 @@ class _NavItem extends StatelessWidget {
             Icon(
               section.icon,
               size: 15,
-              color: selected ? palette.amber : palette.dim,
+              color: selected ? palette.accent : palette.dim,
             ),
             const SizedBox(width: 9),
             Expanded(
@@ -346,6 +365,22 @@ class _AppearancePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(settingsProvider.select((s) => s.theme));
+    final chosen = Scheme.byId(
+      ref.watch(settingsProvider.select((s) => s.scheme)),
+    );
+    final settings = ref.read(settingsProvider.notifier);
+    // What "Watson" looks like under the theme chosen above.
+    final own = switch (theme) {
+      ThemeChoice.light => Palette.light,
+      ThemeChoice.dark => Palette.dark,
+      ThemeChoice.system =>
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark
+            ? Palette.dark
+            : Palette.light,
+    };
+
+    const perRow = 3;
+    final schemes = Scheme.all;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -362,14 +397,70 @@ class _AppearancePage extends ConsumerWidget {
                 for (final (i, choice) in ThemeChoice.values.indexed) ...[
                   if (i > 0) const SizedBox(width: 12),
                   Expanded(
-                    child: _ThemeCard(
-                      choice: choice,
+                    child: _PreviewCard(
+                      label: choice.label,
+                      semanticLabel: '${choice.label} theme',
+                      note: choice == ThemeChoice.system
+                          ? 'Follows Windows'
+                          : null,
                       selected: choice == theme,
-                      onTap: () =>
-                          ref.read(settingsProvider.notifier).setTheme(choice),
+                      onTap: () => settings.setTheme(choice),
+                      preview: switch (choice) {
+                        ThemeChoice.light => const _BarPreview(Palette.light),
+                        ThemeChoice.dark => const _BarPreview(Palette.dark),
+                        ThemeChoice.system => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const _BarPreview(Palette.light),
+                            ClipPath(
+                              clipper: _LowerRight(),
+                              child: const _BarPreview(Palette.dark),
+                            ),
+                          ],
+                        ),
+                      },
                     ),
                   ),
                 ],
+              ],
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Colours',
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          children: [
+            Column(
+              children: [
+                for (var row = 0; row < schemes.length; row += perRow)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = row; i < row + perRow; i++) ...[
+                          if (i > row) const SizedBox(width: 12),
+                          Expanded(
+                            child: i < schemes.length
+                                ? _PreviewCard(
+                                    label: schemes[i].name,
+                                    semanticLabel: '${schemes[i].name} colours',
+                                    note: schemes[i].palette == null
+                                        ? 'Follows the theme'
+                                        : null,
+                                    selected: schemes[i].id == chosen.id,
+                                    onTap: () =>
+                                        settings.setScheme(schemes[i].id),
+                                    preview: _BarPreview(
+                                      schemes[i].palette ?? own,
+                                    ),
+                                  )
+                                : const SizedBox(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ),
           ],
@@ -379,36 +470,31 @@ class _AppearancePage extends ConsumerWidget {
   }
 }
 
-class _ThemeCard extends StatelessWidget {
-  const _ThemeCard({
-    required this.choice,
+/// A miniature of the bar to click, with its name underneath.
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({
+    required this.label,
+    required this.semanticLabel,
+    required this.preview,
     required this.selected,
     required this.onTap,
+    this.note,
   });
 
-  final ThemeChoice choice;
+  final String label;
+  final String semanticLabel;
+  final Widget preview;
   final bool selected;
   final VoidCallback onTap;
+
+  /// A quieter line under the name.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final Widget preview = switch (choice) {
-      ThemeChoice.light => const _BarPreview(Palette.light),
-      ThemeChoice.dark => const _BarPreview(Palette.dark),
-      ThemeChoice.system => Stack(
-        fit: StackFit.expand,
-        children: [
-          const _BarPreview(Palette.light),
-          ClipPath(
-            clipper: _LowerRight(),
-            child: const _BarPreview(Palette.dark),
-          ),
-        ],
-      ),
-    };
     return Pressable(
-      label: '${choice.label} theme',
+      label: semanticLabel,
       selected: selected,
       onPressed: onTap,
       builder: (context, hovered, focused) => Column(
@@ -421,9 +507,9 @@ class _ThemeCard extends StatelessWidget {
               border: Border.all(
                 width: 1.5,
                 color: selected
-                    ? palette.amber
+                    ? palette.accent
                     : focused
-                    ? palette.amber.withValues(alpha: 0.6)
+                    ? palette.accent.withValues(alpha: 0.6)
                     : Colors.transparent,
               ),
             ),
@@ -434,7 +520,9 @@ class _ThemeCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            choice.label,
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12.5,
               color: selected ? palette.text : palette.dim,
@@ -443,12 +531,14 @@ class _ThemeCard extends StatelessWidget {
           ),
           SizedBox(
             height: 16,
-            child: choice == ThemeChoice.system
-                ? Text(
-                    'Follows Windows',
+            child: note == null
+                ? null
+                : Text(
+                    note!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11, color: palette.faint),
-                  )
-                : null,
+                  ),
           ),
         ],
       ),
@@ -500,7 +590,7 @@ class _BarPreview extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(width: 2, height: 7, color: palette.amber),
+                Container(width: 2, height: 7, color: palette.accent),
                 const SizedBox(width: 5),
                 line(58, palette.text),
               ],

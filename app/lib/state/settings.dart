@@ -22,19 +22,29 @@ class Settings {
     this.theme = ThemeChoice.system,
     this.hotkey = Hotkey.altSpace,
     this.rankByUse = true,
+    this.scheme = 'watson',
   });
 
   final ThemeChoice theme;
+
+  /// The id of the colour scheme; see `ui/schemes.dart`.
+  final String scheme;
   final Hotkey hotkey;
 
   /// Whether what is opened most rises in the list and fills "Recent".
   final bool rankByUse;
 
-  Settings copyWith({ThemeChoice? theme, Hotkey? hotkey, bool? rankByUse}) {
+  Settings copyWith({
+    ThemeChoice? theme,
+    Hotkey? hotkey,
+    bool? rankByUse,
+    String? scheme,
+  }) {
     return Settings(
       theme: theme ?? this.theme,
       hotkey: hotkey ?? this.hotkey,
       rankByUse: rankByUse ?? this.rankByUse,
+      scheme: scheme ?? this.scheme,
     );
   }
 
@@ -42,6 +52,7 @@ class Settings {
     'theme': theme.name,
     'hotkey': hotkey.toJson(),
     'rankByUse': rankByUse,
+    'scheme': scheme,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -49,10 +60,12 @@ class Settings {
   factory Settings.fromJson(Map<String, Object?> json) {
     const defaults = Settings();
     final rankByUse = json['rankByUse'];
+    final scheme = json['scheme'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
       rankByUse: rankByUse is bool ? rankByUse : defaults.rankByUse,
+      scheme: scheme is String ? scheme : defaults.scheme,
     );
   }
 }
@@ -112,6 +125,8 @@ class SettingsController extends Notifier<Settings> {
   Settings build() => ref.watch(settingsStoreProvider).read();
 
   void setTheme(ThemeChoice theme) => _save(state.copyWith(theme: theme));
+
+  void setScheme(String id) => _save(state.copyWith(scheme: id));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

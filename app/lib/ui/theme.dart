@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 /// [Palette.of] and never name a colour themselves.
 ///
 /// The look follows Shush's "Refined" palette, so the two apps read as
-/// one family: a cool dark or warm-paper surface, amber for the one
+/// one family: a cool dark or warm-paper surface, accent for the one
 /// thing in focus, and three strengths of text.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
@@ -16,7 +16,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.text,
     required this.dim,
     required this.faint,
-    required this.amber,
+    required this.accent,
     required this.warnText,
     required this.inkBase,
   });
@@ -30,12 +30,12 @@ class Palette extends ThemeExtension<Palette> {
     text: Color(0xFFE9E8E4),
     dim: Color(0xFF8D9098),
     faint: Color(0xFF6B6E76),
-    amber: Color(0xFFE8A33D),
+    accent: Color(0xFFE8A33D),
     warnText: Color(0xFFEDBB6E),
     inkBase: Color(0xFFFFFFFF),
   );
 
-  /// Warm paper rather than stark white, with the same amber.
+  /// Warm paper rather than stark white, with the same accent.
   static const light = Palette(
     brightness: Brightness.light,
     surface: Color(0xFFFFFFFF),
@@ -45,7 +45,7 @@ class Palette extends ThemeExtension<Palette> {
     text: Color(0xFF1E1F23),
     dim: Color(0xFF686B73),
     faint: Color(0xFF9B9DA4),
-    amber: Color(0xFFD08B1F),
+    accent: Color(0xFFD08B1F),
     warnText: Color(0xFFA0640F),
     inkBase: Color(0xFF000000),
   );
@@ -58,7 +58,7 @@ class Palette extends ThemeExtension<Palette> {
   /// The sidebar in Settings.
   final Color side;
 
-  /// The highlighted row: the surface warmed toward amber.
+  /// The highlighted row: the surface warmed toward accent.
   final Color rowSelected;
 
   /// Dividers and key-cap outlines.
@@ -73,8 +73,9 @@ class Palette extends ThemeExtension<Palette> {
   /// Headings, hints and placeholder text.
   final Color faint;
 
-  /// The cursor, the selection marker and matched letters.
-  final Color amber;
+  /// The cursor, the selection marker and matched letters: amber in
+  /// Watson's own colours, something else in most other schemes.
+  final Color accent;
   final Color warnText;
 
   /// White on dark, black on light; see [ink].
@@ -129,8 +130,8 @@ TextStyle mono({required double size, required Color color}) => TextStyle(
   height: 1.3,
 );
 
-ThemeData watsonTheme(Brightness brightness) {
-  final palette = brightness == Brightness.dark ? Palette.dark : Palette.light;
+ThemeData watsonTheme(Palette palette) {
+  final brightness = palette.brightness;
   final base = ThemeData(
     brightness: brightness,
     useMaterial3: true,
@@ -143,8 +144,8 @@ ThemeData watsonTheme(Brightness brightness) {
   );
   return base.copyWith(
     textSelectionTheme: TextSelectionThemeData(
-      cursorColor: palette.amber,
-      selectionColor: palette.amber.withValues(alpha: 0.30),
+      cursorColor: palette.accent,
+      selectionColor: palette.accent.withValues(alpha: 0.30),
     ),
     scrollbarTheme: ScrollbarThemeData(
       thickness: const WidgetStatePropertyAll(6),

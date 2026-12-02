@@ -31,7 +31,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     duration: Motion.appear,
     value: ref.read(barControllerProvider).visible ? 1 : 0,
   );
-  Brightness? _outlined;
+  int? _outlined;
 
   BarController get _controller => ref.read(barControllerProvider.notifier);
 
@@ -40,8 +40,8 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     super.didChangeDependencies();
     // The outline is drawn by Windows, which has to be told its colour.
     final palette = Palette.of(context);
-    if (_outlined != palette.brightness) {
-      _outlined = palette.brightness;
+    if (_outlined != palette.borderRgb) {
+      _outlined = palette.borderRgb;
       unawaited(ref.read(barWindowProvider).setBorderColor(palette.borderRgb));
     }
   }
@@ -227,7 +227,7 @@ class _SearchRow extends StatelessWidget {
                   focusNode: focusNode,
                   autofocus: true,
                   onChanged: onChanged,
-                  cursorColor: palette.amber,
+                  cursorColor: palette.accent,
                   cursorWidth: 1.5,
                   style: TextStyle(
                     fontSize: size,
@@ -375,7 +375,7 @@ class _Row extends StatelessWidget {
                   width: 2.5,
                   height: 18,
                   decoration: BoxDecoration(
-                    color: selected ? palette.amber : null,
+                    color: selected ? palette.accent : null,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -446,7 +446,7 @@ class _Title extends StatelessWidget {
       fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
     );
     final matched = base.copyWith(
-      color: palette.amber,
+      color: palette.accent,
       fontWeight: FontWeight.w600,
     );
     final title = result.title;

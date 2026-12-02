@@ -21,6 +21,7 @@ class FakeBarWindow implements BarWindow {
   final hotkeys = <Hotkey?>[];
   int hides = 0;
   int quits = 0;
+  int drags = 0;
 
   void emit(BarWindowEvent event) => _events.add(event);
 
@@ -38,6 +39,9 @@ class FakeBarWindow implements BarWindow {
 
   @override
   Future<void> setBorderColor(int rgb) async {}
+
+  @override
+  Future<void> startDrag() async => drags++;
 
   @override
   Future<void> quit() async => quits++;

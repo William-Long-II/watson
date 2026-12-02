@@ -73,7 +73,7 @@ class _PressableState extends State<Pressable> {
 
 /// The outline that shows where the keyboard is.
 Border focusRing(Palette palette, bool focused) => Border.all(
-  color: focused ? palette.amber.withValues(alpha: 0.6) : Colors.transparent,
+  color: focused ? palette.accent.withValues(alpha: 0.6) : Colors.transparent,
 );
 
 /// A page's title and a line saying what it is for.
@@ -241,7 +241,7 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
-/// An on/off switch, amber when on.
+/// An on/off switch, accent when on.
 class SettingsSwitch extends StatelessWidget {
   const SettingsSwitch({
     super.key,
@@ -277,7 +277,7 @@ class SettingsSwitch extends StatelessWidget {
           padding: const EdgeInsets.all(2),
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: value ? palette.amber : palette.ink(0x33),
+            color: value ? palette.accent : palette.ink(0x33),
             borderRadius: BorderRadius.circular(9),
           ),
           child: Container(
@@ -455,7 +455,7 @@ class _HotkeyRecorderState extends State<HotkeyRecorder> {
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
                     color: _recording
-                        ? palette.amber
+                        ? palette.accent
                         : focusRing(palette, _focus.hasFocus).top.color,
                   ),
                 ),
@@ -463,7 +463,7 @@ class _HotkeyRecorderState extends State<HotkeyRecorder> {
                   _recording ? 'Press keys…' : widget.hotkey.label,
                   style: mono(
                     size: 11.5,
-                    color: _recording ? palette.amber : palette.text,
+                    color: _recording ? palette.accent : palette.text,
                   ),
                 ),
               ),

@@ -6,7 +6,9 @@ import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/schemes.dart';
 import 'package:watson/ui/settings/controls.dart';
+import 'package:watson/ui/theme.dart';
 
 import '../support/fakes.dart';
 
@@ -143,6 +145,41 @@ void main() {
     expect(container.read(settingsProvider).theme, ThemeChoice.dark);
     final context = tester.element(find.text('Dark'));
     expect(Theme.of(context).brightness, Brightness.dark);
+  });
+
+  testWidgets('a colour scheme recolours the window and is saved', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Nord'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nord'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().scheme, 'nord');
+    final palette = Palette.of(tester.element(find.text('Nord')));
+    expect(palette.accent, const Color(0xFF88C0D0));
+  });
+
+  testWidgets('every scheme is offered', (tester) async {
+    await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    for (final scheme in Scheme.all) {
+      expect(find.text(scheme.name, skipOffstage: false), findsOneWidget);
+    }
+  });
+
+  testWidgets('dragging the sidebar moves the window', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.drag(find.text('Settings'), const Offset(40, 30));
+
+    expect(fakes.window.drags, 1);
   });
 
   testWidgets('Clear forgets what was opened', (tester) async {

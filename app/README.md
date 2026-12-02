@@ -81,7 +81,7 @@ draws them in about a tenth of a second and then asks Windows again in
 the background, replacing any that changed. It can be deleted at any
 time.
 
-`settings.json` holds the theme, the hotkey and whether use affects
+`settings.json` holds the theme, the colour scheme, the hotkey and whether use affects
 the order. Anything in it that this version does not understand keeps
 its default.
 
@@ -95,7 +95,12 @@ Ctrl+, in the bar, the gear in its footer, or "Settings" in the
 notification-area menu. Settings takes the bar's place in the same
 window, with sections down the left as in Shush; Esc goes back to
 search. While it is up the window stays open when another window takes
-focus, and the hotkey closes it.
+focus, and the hotkey closes it. Drag it by the sidebar or the page
+heading; the next show puts the window back in the middle.
+
+A colour scheme is a `Palette` in `lib/ui/schemes.dart`. "Watson"
+follows the light or dark theme; each of the others brings all its own
+colours, accent included.
 
 ## Where it stands
 
@@ -110,7 +115,7 @@ Done:
 - Notification-area icon: click to show, right-click for Show,
   Settings and Quit
 - Settings: start at sign-in, a hotkey you choose, rank by use, clear
-  usage history, theme
+  usage history, theme, ten colour schemes
 - Icons kept between launches
 
 Not yet, in rough order:
