@@ -1,0 +1,488 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/clipboard/clipboard_history.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/search/result.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  var clock = DateTime(2026, 12, 2, 12);
+  DateTime now() => clock;
+
+  setUp(() => clock = DateTime(2026, 12, 2, 12));
+
+  group('ClipboardHistory', () {
+    late Directory temp;
+    late File file;
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('watson_clipboard_test');
+      file = File('${temp.path}/clipboard.json');
+    });
+
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    List<String?> texts(ClipboardHistory history) => [
+      for (final entry in history.entries) entry.text,
+    ];
+
+    test('keeps the newest first', () {
+      final history = ClipboardHistory(now: now)
+        ..addText('one')
+        ..addText('two');
+      expect(texts(history), ['two', 'one']);
+    });
+
+    test('copying the same text again moves it to the front, once', () {
+      final history = ClipboardHistory(now: now)
+        ..addText('one')
+        ..addText('two')
+        ..addText('one');
+      expect(texts(history), ['one', 'two']);
+    });
+
+    test('ignores blank text and whole documents', () {
+      final history = ClipboardHistory(now: now)
+        ..addText('  \n ')
+        ..addText('x' * (ClipboardHistory.longest + 1));
+      expect(history.entries, isEmpty);
+    });
+
+    test('drops the oldest beyond its limit', () {
+      final history = ClipboardHistory(now: now);
+      for (var i = 0; i < ClipboardHistory.limit + 5; i++) {
+        history.addText('copy $i');
+      }
+      expect(history.entries, hasLength(ClipboardHistory.limit));
+      expect(history.entries.first.text, 'copy ${ClipboardHistory.limit + 4}');
+      expect(history.entries.last.text, 'copy 5');
+    });
+
+    test('is still there after a restart, with its times', () {
+      ClipboardHistory(file: file, now: now)
+        ..addText('first')
+        ..addText('line one\nline two');
+
+      final loaded = ClipboardHistory(file: file, now: now);
+      expect(texts(loaded), ['line one\nline two', 'first']);
+      expect(loaded.entries.first.copied, clock);
+    });
+
+    test('clear empties the file too', () {
+      ClipboardHistory(file: file, now: now)
+        ..addText('secret')
+        ..clear();
+      expect(file.readAsStringSync(), isNot(contains('secret')));
+      expect(ClipboardHistory(file: file, now: now).entries, isEmpty);
+    });
+
+    test('a damaged file starts empty', () {
+      file.writeAsStringSync('{ nope');
+      expect(ClipboardHistory(file: file, now: now).entries, isEmpty);
+    });
+  });
+
+  group('ClipboardSource', () {
+    late ClipboardHistory history;
+    late ClipboardSource source;
+
+    setUp(() {
+      history = ClipboardHistory(now: now);
+      source = ClipboardSource(history);
+    });
+
+    test('says nothing unless the query starts with its keyword', () {
+      history.addText('cbd oil');
+      expect(source.search(''), isEmpty);
+      expect(source.search('oil'), isEmpty);
+      expect(source.search('cbd'), isEmpty);
+    });
+
+    test('the keyword alone lists everything, newest first', () {
+      history
+        ..addText('older')
+        ..addText('newer');
+      final results = source.search('cb');
+      expect([for (final r in results) r.title], ['newer', 'older']);
+      expect(results[0].score, greaterThan(results[1].score));
+      expect(results[0].kind, ResultKind.clipboard);
+    });
+
+    test('words after the keyword filter, whatever their case', () {
+      history
+        ..addText('Meeting at Noon')
+        ..addText('shopping list');
+      final results = source.search('CB noon');
+      expect(results.single.title, 'Meeting at Noon');
+      expect(results.single.highlights, [11, 12, 13, 14]);
+    });
+
+    test('Enter pastes the whole text, not the shortened title', () {
+      final text = 'first line\n  second line\n${'x' * 300}';
+      history.addText(text);
+      final result = source.search('cb').single;
+      expect(result.title, startsWith('first line second line xxx'));
+      expect(result.title, hasLength(120));
+      expect((result.action as PasteText).text, text);
+    });
+
+    test('says how long ago and how many lines', () {
+      history.addText('a\nb\nc');
+      clock = clock.add(const Duration(minutes: 5));
+      history.addText('single');
+      clock = clock.add(const Duration(hours: 3));
+
+      final results = source.search('cb');
+      expect(results[0].subtitle, '3 h ago');
+      expect(results[1].subtitle, '3 h ago · 3 lines');
+    });
+
+    test('says so when there is nothing to list', () {
+      final empty = source.search('cb').single;
+      expect(empty.title, 'Nothing copied yet');
+      expect(empty.action, isA<NoAction>());
+      expect(empty.exclusive, isTrue);
+
+      history.addText('apples');
+      expect(
+        source.search('cb pears').single.title,
+        'Nothing copied contains “pears”',
+      );
+    });
+
+    test('ids do not carry the copied text', () {
+      history.addText('hunter2');
+      expect(source.search('cb').single.id, isNot(contains('hunter2')));
+    });
+  });
+
+  group('in the bar', () {
+    late Fakes fakes;
+    late ProviderContainer container;
+
+    BarState state() => container.read(barControllerProvider);
+    BarController controller() =>
+        container.read(barControllerProvider.notifier);
+
+    Future<void> start({bool keep = true}) async {
+      fakes = Fakes(apps: ['Calc'], now: now)
+        ..settings.write(Settings(webOffer: false, clipboardHistory: keep));
+      container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await controller().start();
+    }
+
+    test('what is copied elsewhere is remembered', () async {
+      await start();
+      fakes.window.emit(const ClipboardCopied('hello'));
+      expect(fakes.history.entries.single.text, 'hello');
+    });
+
+    test('nothing is remembered with history off, and cb is silent', () async {
+      await start(keep: false);
+      fakes.window.emit(const ClipboardCopied('hello'));
+      expect(fakes.history.entries, isEmpty);
+
+      fakes.history.addText('from before');
+      controller().setQuery('cb');
+      expect(state().results, isEmpty);
+    });
+
+    test('Enter on an entry hides the bar, then copies and pastes', () async {
+      await start();
+      fakes.history.addText('paste me');
+      controller().setQuery('cb');
+
+      await controller().openSelected();
+
+      expect(fakes.clipboard.copied, ['paste me']);
+      expect(fakes.window.hides, 1);
+      expect(fakes.window.pastes, 1);
+      expect(fakes.usage.isEmpty, isTrue);
+    });
+
+    test('"Clipboard History" is found by name and shows the list', () async {
+      await start();
+      fakes.history.addText('an entry');
+      controller().setQuery('clip');
+      expect(state().results.first.title, 'Clipboard History');
+
+      await controller().openSelected();
+
+      expect(state().query, 'cb ');
+      expect(state().results.single.title, 'an entry');
+      expect(fakes.window.hides, 0);
+    });
+
+    test('Enter on "Nothing copied yet" does nothing at all', () async {
+      await start();
+      controller().setQuery('cb');
+      expect(state().results.single.title, 'Nothing copied yet');
+
+      await controller().openSelected();
+
+      expect(fakes.window.hides, 0);
+      expect(fakes.clipboard.copied, isEmpty);
+      expect(fakes.window.pastes, 0);
+    });
+
+    test('the keyword shows clipboard entries and nothing else', () async {
+      await start();
+      fakes.history.addText('calc notes');
+      controller().setQuery('cb c');
+      expect([for (final r in state().results) r.kind], [ResultKind.clipboard]);
+    });
+
+    test('"Watson Settings" opens Settings and clears the query', () async {
+      await start();
+      controller().setQuery('settings');
+      expect(state().results.first.title, 'Watson Settings');
+
+      await controller().openSelected();
+
+      expect(state().page, BarPage.settings);
+      expect(state().query, '');
+      expect(fakes.window.hides, 0);
+    });
+
+    test('"Quit Watson" quits', () async {
+      await start();
+      controller().setQuery('quit');
+
+      await controller().openSelected();
+
+      expect(fakes.window.quits, 1);
+    });
+
+    test('commands are not listed before the user types', () async {
+      await start();
+      expect([for (final r in state().results) r.kind], [ResultKind.app]);
+    });
+  });
+
+  group('pictures and files', () {
+    late Directory temp;
+    late File file;
+    late Directory images;
+
+    Uint8List png(int seed) => Uint8List.fromList([137, 80, 78, 71, seed]);
+
+    List<String> saved() => [
+      if (images.existsSync())
+        for (final found in images.listSync()) found.uri.pathSegments.last,
+    ];
+
+    ClipboardHistory open() =>
+        ClipboardHistory(file: file, images: images, now: now);
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('watson_clipboard_test');
+      file = File('${temp.path}/clipboard.json');
+      images = Directory('${temp.path}/clipboard');
+    });
+
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    test('files are one entry, and copying them again moves it up', () {
+      final history = open()
+        ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt'])
+        ..addText('between')
+        ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt']);
+      expect(
+        [for (final e in history.entries) e.kind],
+        [ClipboardKind.files, ClipboardKind.text],
+      );
+      expect(open().entries.first.paths, [r'C:\docs\a.txt', r'C:\docs\b.txt']);
+    });
+
+    test('a picture is saved once however often it is copied', () {
+      final history = open()
+        ..addImage(png(1), 640, 480)
+        ..addImage(png(1), 640, 480);
+      expect(history.entries, hasLength(1));
+      expect(saved(), hasLength(1));
+      expect(
+        File(history.imagePath(history.entries.single)).existsSync(),
+        isTrue,
+      );
+
+      final loaded = open().entries.single;
+      expect(loaded.kind, ClipboardKind.image);
+      expect((loaded.width, loaded.height), (640, 480));
+    });
+
+    test('only the newest pictures are kept, and their files with them', () {
+      final history = open();
+      for (var i = 0; i < ClipboardHistory.imageLimit + 3; i++) {
+        history.addImage(png(i), 10, 10);
+      }
+      expect(history.entries, hasLength(ClipboardHistory.imageLimit));
+      expect(saved(), hasLength(ClipboardHistory.imageLimit));
+    });
+
+    test('clear deletes the pictures too', () {
+      open()
+        ..addImage(png(1), 10, 10)
+        ..clear();
+      expect(saved(), isEmpty);
+    });
+
+    test('a picture whose file has gone is forgotten', () {
+      final history = open()
+        ..addText('kept')
+        ..addImage(png(1), 10, 10);
+      File(history.imagePath(history.entries.first)).deleteSync();
+      expect([for (final e in open().entries) e.kind], [ClipboardKind.text]);
+    });
+
+    test('a name that points out of the folder is not trusted', () {
+      file.writeAsStringSync(
+        '{"entries":[{"kind":"image","copied":1,"image":"../../x.png",'
+        '"width":1,"height":1}]}',
+      );
+      expect(open().entries, isEmpty);
+    });
+
+    test('with nowhere to put pictures, none are kept', () {
+      final history = ClipboardHistory(now: now)..addImage(png(1), 10, 10);
+      expect(history.entries, isEmpty);
+    });
+
+    test('a file written before there were kinds still loads', () {
+      file.writeAsStringSync('{"entries":[{"text":"old","copied":1}]}');
+      expect(open().entries.single.text, 'old');
+    });
+
+    test('rows say what each entry is', () {
+      final history = open()
+        ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt'])
+        ..addFiles([r'C:\docs\report.pdf'])
+        ..addImage(png(1), 640, 480);
+      final results = ClipboardSource(history).search('cb');
+
+      expect(results[0].title, 'Image');
+      expect(results[0].subtitle, 'just now · 640 × 480');
+      expect(results[0].picturePath, history.imagePath(history.entries[0]));
+      expect((results[0].action as PasteImage).path, results[0].picturePath);
+
+      expect(results[1].title, 'report.pdf');
+      expect(results[1].subtitle, r'just now · C:\docs');
+      expect(results[2].title, 'a.txt and 1 more');
+      expect((results[2].action as PasteFiles).paths, hasLength(2));
+    });
+
+    test('files are found by any part of their path, pictures as images', () {
+      final history = open()
+        ..addFiles([r'C:\Invoices\march.pdf'])
+        ..addImage(png(1), 10, 10)
+        ..addText('unrelated');
+      final source = ClipboardSource(history);
+      expect(source.search('cb invoices').single.title, 'march.pdf');
+      expect(source.search('cb image').single.title, 'Image');
+    });
+
+    test('a kind that is switched off is not listed', () {
+      final history = open()
+        ..addFiles([r'C:\a.txt'])
+        ..addImage(png(1), 10, 10)
+        ..addText('words');
+      final titles = [
+        for (final r in ClipboardSource(
+          history,
+          images: false,
+          files: false,
+        ).search('cb'))
+          r.title,
+      ];
+      expect(titles, ['words']);
+    });
+
+    group('in the bar', () {
+      late Fakes fakes;
+      late ProviderContainer container;
+
+      BarController controller() =>
+          container.read(barControllerProvider.notifier);
+
+      Future<void> start([Settings settings = const Settings()]) async {
+        fakes = Fakes(now: now, clipboardImages: images)
+          ..settings.write(settings.copyWith(webOffer: false));
+        container = ProviderContainer(overrides: fakes.overrides);
+        addTearDown(container.dispose);
+        await controller().start();
+      }
+
+      void copyBoth() {
+        fakes.window
+          ..emit(ClipboardImageCopied(png(1), 10, 10))
+          ..emit(const ClipboardFilesCopied([r'C:\a.txt']));
+      }
+
+      test('copied pictures and files are remembered', () async {
+        await start();
+        copyBoth();
+        expect(
+          [for (final e in fakes.history.entries) e.kind],
+          [ClipboardKind.files, ClipboardKind.image],
+        );
+      });
+
+      test('each can be switched off on its own', () async {
+        await start(const Settings(clipboardImages: false));
+        copyBoth();
+        expect(fakes.history.entries.single.kind, ClipboardKind.files);
+
+        container.read(settingsProvider.notifier)
+          ..setClipboardImages(true)
+          ..setClipboardFiles(false);
+        fakes.history.clear();
+        copyBoth();
+        expect(fakes.history.entries.single.kind, ClipboardKind.image);
+      });
+
+      test('the window is told which kinds to report', () async {
+        await start();
+        expect(fakes.window.clipboardKinds, (true, true, true));
+
+        container.read(settingsProvider.notifier).setClipboardImages(false);
+        expect(fakes.window.clipboardKinds, (true, false, true));
+
+        container.read(settingsProvider.notifier).setClipboardHistory(false);
+        expect(fakes.window.clipboardKinds, (false, false, false));
+      });
+
+      test('Enter on files copies the files themselves and pastes', () async {
+        await start();
+        fakes.history.addFiles([r'C:\a.txt']);
+        controller().setQuery('cb');
+
+        await controller().openSelected();
+
+        expect(fakes.clipboard.copiedFiles, [
+          [r'C:\a.txt'],
+        ]);
+        expect(fakes.clipboard.copied, isEmpty);
+        expect(fakes.window.pastes, 1);
+      });
+
+      test('Enter on a picture copies the picture and pastes', () async {
+        await start();
+        fakes.history.addImage(png(1), 10, 10);
+        controller().setQuery('cb');
+
+        await controller().openSelected();
+
+        expect(fakes.clipboard.copiedImages, [
+          fakes.history.imagePath(fakes.history.entries.single),
+        ]);
+        expect(fakes.window.pastes, 1);
+      });
+    });
+  });
+}

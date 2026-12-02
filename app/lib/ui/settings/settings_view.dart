@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../clipboard/clipboard_history.dart';
 import '../../platform/platform.dart';
 import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
@@ -288,6 +289,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
   /// attempt failed.
   Hotkey? _refused;
   bool _cleared = false;
+  bool _emptied = false;
 
   @override
   Widget build(BuildContext context) {
@@ -296,6 +298,15 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
     final taken = ref.watch(barControllerProvider.select((s) => s.hotkeyTaken));
     final atSignIn = ref.watch(signInLaunchEnabledProvider);
     final rankByUse = ref.watch(settingsProvider.select((s) => s.rankByUse));
+    final keepClipboard = ref.watch(
+      settingsProvider.select((s) => s.clipboardHistory),
+    );
+    final keepImages = ref.watch(
+      settingsProvider.select((s) => s.clipboardImages),
+    );
+    final keepFiles = ref.watch(
+      settingsProvider.select((s) => s.clipboardFiles),
+    );
 
     final String? hotkeyNote;
     if (_refused case final refused?) {
@@ -377,6 +388,69 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                     : () {
                         ref.read(usageStoreProvider).clear();
                         setState(() => _cleared = true);
+                      },
+              ),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Clipboard',
+          children: [
+            SettingsRow(
+              title: 'Keep clipboard history',
+              detail:
+                  'Remembers the last ${ClipboardHistory.limit} things you '
+                  'copy; type ${ClipboardSource.keyword} to find them. '
+                  'Copies an app marks as private, as password managers '
+                  'do, are skipped.',
+              control: SettingsSwitch(
+                label: 'Keep clipboard history',
+                value: keepClipboard,
+                onChanged: ref
+                    .read(settingsProvider.notifier)
+                    .setClipboardHistory,
+              ),
+            ),
+            if (keepClipboard) ...[
+              SettingsRow(
+                title: 'Include images',
+                detail:
+                    'Screenshots and copied pictures, up to the last '
+                    '${ClipboardHistory.imageLimit}.',
+                control: SettingsSwitch(
+                  label: 'Include images',
+                  value: keepImages,
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setClipboardImages,
+                ),
+              ),
+              SettingsRow(
+                title: 'Include files',
+                detail:
+                    'Files and folders copied in File Explorer. Only '
+                    'where they are is remembered, not what is in them.',
+                control: SettingsSwitch(
+                  label: 'Include files',
+                  value: keepFiles,
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setClipboardFiles,
+                ),
+              ),
+            ],
+            SettingsRow(
+              title: 'Saved copies',
+              detail:
+                  'Kept on this computer, unencrypted, in the data '
+                  'folder.',
+              control: SettingsButton(
+                label: _emptied ? 'Emptied' : 'Empty',
+                onPressed: _emptied
+                    ? null
+                    : () {
+                        ref.read(clipboardHistoryProvider).clear();
+                        setState(() => _emptied = true);
                       },
               ),
             ),

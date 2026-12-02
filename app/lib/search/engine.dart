@@ -41,6 +41,9 @@ class SearchEngine {
         ranked.add(_Ranked(result, result.score + bonus, weight));
       }
     }
+    if (ranked.any((r) => r.result.exclusive)) {
+      ranked.retainWhere((r) => r.result.exclusive);
+    }
     ranked.sort((a, b) {
       final byRank = b.rank.compareTo(a.rank);
       if (byRank != 0) return byRank;

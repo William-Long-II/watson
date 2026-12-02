@@ -1,0 +1,389 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../search/result.dart';
+import '../search/source.dart';
+
+enum ClipboardKind { text, image, files }
+
+/// Something that was copied: text, a picture, or files.
+class ClipboardEntry {
+  const ClipboardEntry.text(String this.text, this.copied)
+    : kind = ClipboardKind.text,
+      paths = const [],
+      image = null,
+      width = 0,
+      height = 0;
+
+  const ClipboardEntry.files(this.paths, this.copied)
+    : kind = ClipboardKind.files,
+      text = null,
+      image = null,
+      width = 0,
+      height = 0;
+
+  const ClipboardEntry.image(
+    String this.image,
+    this.width,
+    this.height,
+    this.copied,
+  ) : kind = ClipboardKind.image,
+      text = null,
+      paths = const [];
+
+  final ClipboardKind kind;
+  final DateTime copied;
+
+  /// The copied text, for [ClipboardKind.text].
+  final String? text;
+
+  /// The copied files and folders, for [ClipboardKind.files].
+  final List<String> paths;
+
+  /// The name of the PNG in the history's image folder, for
+  /// [ClipboardKind.image], and the picture's size in pixels.
+  final String? image;
+  final int width;
+  final int height;
+
+  /// The same for two copies of the same thing.
+  String get _identity => switch (kind) {
+    ClipboardKind.text => 't:$text',
+    ClipboardKind.files => 'f:${paths.join('|')}',
+    ClipboardKind.image => 'i:$image',
+  };
+
+  Map<String, Object> _toJson() => {
+    'kind': kind.name,
+    'copied': copied.millisecondsSinceEpoch,
+    'text': ?text,
+    if (kind == ClipboardKind.files) 'paths': paths,
+    if (kind == ClipboardKind.image) ...{
+      'image': image!,
+      'width': width,
+      'height': height,
+    },
+  };
+
+  static ClipboardEntry? _fromJson(Object? json) {
+    if (json is! Map) return null;
+    final at = json['copied'];
+    if (at is! int) return null;
+    final copied = DateTime.fromMillisecondsSinceEpoch(at);
+    // Files written before there were kinds held only text.
+    switch (json['kind'] ?? 'text') {
+      case 'text':
+        final text = json['text'];
+        return text is String ? ClipboardEntry.text(text, copied) : null;
+      case 'files':
+        final paths = json['paths'];
+        if (paths is! List) return null;
+        final names = paths.whereType<String>().toList();
+        return names.isEmpty ? null : ClipboardEntry.files(names, copied);
+      case 'image':
+        final image = json['image'];
+        final width = json['width'];
+        final height = json['height'];
+        if (image is! String || width is! int || height is! int) return null;
+        // Only ever a bare file name, never a path out of the folder.
+        if (!_imageName.hasMatch(image)) return null;
+        return ClipboardEntry.image(image, width, height, copied);
+    }
+    return null;
+  }
+
+  static final _imageName = RegExp(r'^[0-9a-f]{16}\.png$');
+}
+
+/// The last things the user copied, newest first.
+///
+/// The list is one JSON file and each picture a PNG in [images], all
+/// unencrypted like the rest of the data folder. With no [file] the
+/// list lasts only as long as this object, and with no [images] folder
+/// pictures are not kept at all.
+class ClipboardHistory {
+  ClipboardHistory({this.file, this.images, DateTime Function()? now})
+    : _now = now ?? DateTime.now {
+    _load();
+  }
+
+  /// How many entries are kept; the oldest go first.
+  static const limit = 100;
+
+  /// How many of those may be pictures, which are far larger.
+  static const imageLimit = 20;
+
+  /// Longer text is not kept: it is a document, not something to paste
+  /// again, and would swell the file.
+  static const longest = 20000;
+
+  final File? file;
+  final Directory? images;
+  final DateTime Function() _now;
+  final _entries = <ClipboardEntry>[];
+
+  List<ClipboardEntry> get entries => List.unmodifiable(_entries);
+
+  DateTime get now => _now();
+
+  /// Where the PNG of an image [entry] is.
+  String imagePath(ClipboardEntry entry) =>
+      '${images!.path}${Platform.pathSeparator}${entry.image}';
+
+  void addText(String text) {
+    if (text.trim().isEmpty || text.length > longest) return;
+    _add(ClipboardEntry.text(text, _now()));
+  }
+
+  void addFiles(List<String> paths) {
+    if (paths.isEmpty) return;
+    _add(ClipboardEntry.files(List.unmodifiable(paths), _now()));
+  }
+
+  /// Keeps [png], a picture [width] by [height] pixels.
+  void addImage(Uint8List png, int width, int height) {
+    final images = this.images;
+    if (images == null || png.isEmpty) return;
+    // Named for its content, so the same picture copied twice is one
+    // file and one entry.
+    final entry = ClipboardEntry.image(
+      '${_fingerprint(png)}.png',
+      width,
+      height,
+      _now(),
+    );
+    try {
+      images.createSync(recursive: true);
+      final target = File(imagePath(entry));
+      if (!target.existsSync()) target.writeAsBytesSync(png, flush: true);
+    } on FileSystemException {
+      return;
+    }
+    _add(entry);
+  }
+
+  void clear() {
+    _entries.clear();
+    _save();
+    _deleteUnusedImages();
+  }
+
+  /// Puts [entry] at the front, in place of any earlier copy of it.
+  void _add(ClipboardEntry entry) {
+    _entries.removeWhere((other) => other._identity == entry._identity);
+    _entries.insert(0, entry);
+    var pictures = 0;
+    _entries.removeWhere(
+      (other) => other.kind == ClipboardKind.image && ++pictures > imageLimit,
+    );
+    if (_entries.length > limit) _entries.removeRange(limit, _entries.length);
+    _save();
+    _deleteUnusedImages();
+  }
+
+  void _deleteUnusedImages() {
+    final images = this.images;
+    if (images == null || !images.existsSync()) return;
+    final wanted = {for (final entry in _entries) ?entry.image};
+    try {
+      for (final found in images.listSync()) {
+        if (found is! File || !found.path.endsWith('.png')) continue;
+        final name = found.uri.pathSegments.last;
+        if (!wanted.contains(name)) found.deleteSync();
+      }
+    } on FileSystemException {
+      // Left behind until the next clean-up.
+    }
+  }
+
+  /// FNV-1a over [bytes], as sixteen hex digits.
+  static String _fingerprint(Uint8List bytes) {
+    var hash = 0xcbf29ce484222325;
+    for (final byte in bytes) {
+      hash = (hash ^ byte) * 0x100000001b3;
+    }
+    String half(int value) => value.toRadixString(16).padLeft(8, '0');
+    return half(hash >>> 32) + half(hash & 0xffffffff);
+  }
+
+  void _load() {
+    final file = this.file;
+    if (file == null || !file.existsSync()) return;
+    try {
+      final json = jsonDecode(file.readAsStringSync());
+      if (json is! Map || json['entries'] is! List) return;
+      for (final item in json['entries'] as List) {
+        final entry = ClipboardEntry._fromJson(item);
+        if (entry == null) continue;
+        // A picture whose file has gone cannot be shown or pasted.
+        if (entry.kind == ClipboardKind.image &&
+            (images == null || !File(imagePath(entry)).existsSync())) {
+          continue;
+        }
+        _entries.add(entry);
+      }
+    } on FormatException {
+      // Starts empty; the next copy rewrites the file.
+    } on FileSystemException {
+      // The same.
+    }
+  }
+
+  void _save() {
+    final file = this.file;
+    if (file == null) return;
+    try {
+      file.parent.createSync(recursive: true);
+      // Written beside the file and renamed, so a crash part-way leaves
+      // the old one whole.
+      final temp = File('${file.path}.tmp');
+      temp.writeAsStringSync(
+        jsonEncode({
+          'entries': [for (final entry in _entries) entry._toJson()],
+        }),
+        flush: true,
+      );
+      temp.renameSync(file.path);
+    } on FileSystemException {
+      // Still held in memory until the app closes.
+    }
+  }
+}
+
+/// Lists the clipboard history when the query starts with [keyword]:
+/// `cb` for all of it, `cb words` for entries containing the words.
+class ClipboardSource implements SearchSource {
+  ClipboardSource(this._history, {this.images = true, this.files = true});
+
+  static const keyword = 'cb';
+
+  /// Above apps, as the keyword leaves no doubt what is wanted. Each
+  /// older entry scores one less, which keeps them in order.
+  static const score = 12000;
+
+  final ClipboardHistory _history;
+
+  /// Whether pictures and files already in the history are listed.
+  final bool images;
+  final bool files;
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  List<SearchResult> search(String query) {
+    final typed = query.trim();
+    final lower = typed.toLowerCase();
+    if (lower != keyword && !lower.startsWith('$keyword ')) return const [];
+    final wanted = lower.substring(keyword.length).trim();
+
+    final now = _history.now;
+    final results = <SearchResult>[];
+    for (final (index, entry) in _history.entries.indexed) {
+      final String title;
+      final String searched;
+      final String? detail;
+      final ResultAction action;
+      String? picture;
+      switch (entry.kind) {
+        case ClipboardKind.text:
+          final text = entry.text!;
+          title = _oneLine(text);
+          searched = text;
+          final lines = '\n'.allMatches(text.trim()).length + 1;
+          detail = lines > 1 ? '$lines lines' : null;
+          action = PasteText(text);
+        case ClipboardKind.files:
+          if (!files) continue;
+          final names = [for (final path in entry.paths) _name(path)];
+          title = names.length == 1
+              ? names.first
+              : '${names.first} and ${names.length - 1} more';
+          searched = entry.paths.join('\n');
+          detail = _folder(entry.paths.first);
+          action = PasteFiles(entry.paths);
+        case ClipboardKind.image:
+          if (!images) continue;
+          title = 'Image';
+          searched = 'image picture screenshot';
+          detail = '${entry.width} × ${entry.height}';
+          picture = _history.imagePath(entry);
+          action = PasteImage(picture);
+      }
+
+      var highlights = const <int>[];
+      if (wanted.isNotEmpty) {
+        if (!searched.toLowerCase().contains(wanted)) continue;
+        final at = title.toLowerCase().indexOf(wanted);
+        if (at >= 0) {
+          highlights = [for (var i = 0; i < wanted.length; i++) at + i];
+        }
+      }
+      results.add(
+        SearchResult(
+          // The position, not the content, so nothing copied reaches logs.
+          id: 'clipboard:$index',
+          title: title,
+          subtitle: [_ago(now.difference(entry.copied)), ?detail].join(' · '),
+          kind: ResultKind.clipboard,
+          action: action,
+          score: score - index,
+          highlights: highlights,
+          picturePath: picture,
+          remembered: false,
+          exclusive: true,
+        ),
+      );
+    }
+    if (results.isEmpty) {
+      // Say so, or the keyword looks as if it did nothing.
+      results.add(
+        SearchResult(
+          id: 'clipboard:none',
+          title: wanted.isEmpty
+              ? 'Nothing copied yet'
+              : 'Nothing copied contains “$wanted”',
+          subtitle: wanted.isEmpty
+              ? 'What you copy from now on is listed here'
+              : null,
+          kind: ResultKind.clipboard,
+          action: const NoAction(),
+          score: score,
+          remembered: false,
+          exclusive: true,
+        ),
+      );
+    }
+    return results;
+  }
+
+  static final _whitespace = RegExp(r'\s+');
+  static final _separator = RegExp(r'[\\/]');
+  static final _trailing = RegExp(r'[\\/]+$');
+
+  /// [text] on one line and short enough for a row.
+  static String _oneLine(String text) {
+    final line = text.trim().replaceAll(_whitespace, ' ');
+    return line.length <= 120 ? line : '${line.substring(0, 119)}…';
+  }
+
+  static String _name(String path) {
+    final trimmed = path.replaceFirst(_trailing, '');
+    final at = trimmed.lastIndexOf(_separator);
+    return at < 0 ? trimmed : trimmed.substring(at + 1);
+  }
+
+  static String? _folder(String path) {
+    final trimmed = path.replaceFirst(_trailing, '');
+    final at = trimmed.lastIndexOf(_separator);
+    return at <= 0 ? null : trimmed.substring(0, at);
+  }
+
+  static String _ago(Duration age) {
+    if (age.inMinutes < 1) return 'just now';
+    if (age.inHours < 1) return '${age.inMinutes} min ago';
+    if (age.inDays < 1) return '${age.inHours} h ago';
+    return age.inDays == 1 ? 'yesterday' : '${age.inDays} days ago';
+  }
+}

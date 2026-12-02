@@ -37,6 +37,8 @@ Run it after any change to the window, focus or search path.
 | `lib/apps` | The apps source and the `AppCatalog` contract | `search` |
 | `lib/calc` | Arithmetic, unit conversion and their source | `search` |
 | `lib/web` | Web searches and their source | `search` |
+| `lib/clipboard` | Clipboard history and its source | `search` |
+| `lib/commands` | Watson's own commands as results | `search`, `clipboard` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
@@ -78,6 +80,13 @@ and a 110 ms fade as the bar arrives. The values are in
 opened. It is written beside itself and renamed, and a file that cannot
 be read is set aside as `usage.json.corrupt`.
 
+`clipboard.json` holds the last hundred things copied: text as it was,
+files as their paths, and pictures as the names of PNGs in the
+`clipboard` folder beside it (the last twenty). None of it is
+encrypted. Turning the history off in Settings stops recording, and
+images and files each have their own switch; "Empty" there clears the
+file and the pictures.
+
 `icons.bin` beside it holds the icons from the last run, so a launch
 draws them in about a tenth of a second and then asks Windows again in
 the background, replacing any that changed. It can be deleted at any
@@ -114,22 +123,26 @@ Done:
 - Arithmetic and unit conversions in the bar; Enter copies the answer
 - Web searches by keyword (`g flutter`), typed addresses, and a list of
   search sites editable in Settings
+- Clipboard history: `cb` lists copied text, pictures and files, and
+  Enter pastes one into the app you came from; copies marked private
+  are never recorded
+- Watson's own commands by name: Settings, Clipboard History, Quit
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
 - Notification-area icon: click to show, right-click for Show,
   Settings and Quit
 - Settings: start at sign-in, a hotkey you choose, rank by use, clear
-  usage history, theme, ten colour schemes
+  usage history, what the clipboard history keeps, theme, ten colour
+  schemes
 - Icons kept between launches
 
 Not yet, in rough order:
 
-1. Clipboard history
-2. Snippets
-3. Files
-4. Open windows and browser tabs
-5. Notes
-6. Scenes and script commands
-7. Updater, installer and signing
-8. macOS, then Linux
+1. Snippets
+2. Files
+3. Open windows and browser tabs
+4. Notes
+5. Scenes and script commands
+6. Updater, installer and signing
+7. macOS, then Linux

@@ -90,11 +90,13 @@ class BarController extends Notifier<BarState> {
   BarState build() {
     final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
     ref.onDispose(subscription.cancel);
+    ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
     return BarState(hotkey: ref.read(settingsProvider).hotkey);
   }
 
   /// Claims the hotkey and fills the sources. Call once, at launch.
   Future<void> start() async {
+    unawaited(_watchClipboard(ref.read(settingsProvider)));
     final registered = await ref
         .read(barWindowProvider)
         .setHotkey(state.hotkey);
@@ -134,15 +136,37 @@ class BarController extends Notifier<BarState> {
   Future<void> openSelected() async {
     final result = state.selectedResult;
     if (result == null) return;
+    final action = result.action;
+    if (action is NoAction) return;
     if (result.remembered) ref.read(usageStoreProvider).record(result.id);
+    // These two keep the window open.
+    if (action is ShowQuery) return _search(action.query);
+    if (action is RunCommand && action.command == BarCommand.settings) {
+      _search('');
+      return openSettings();
+    }
     await dismiss();
-    switch (result.action) {
+    switch (action) {
       case OpenPath(:final path):
         ref.read(openerProvider).open(path);
       case OpenUrl(:final url):
         ref.read(openerProvider).open(url);
       case CopyText(:final text):
         await ref.read(clipboardProvider).copy(text);
+      case PasteText(:final text):
+        await ref.read(clipboardProvider).copy(text);
+        // The bar is hidden by now and the user's window has the keys.
+        await ref.read(barWindowProvider).paste();
+      case PasteFiles(:final paths):
+        await ref.read(clipboardProvider).copyFiles(paths);
+        await ref.read(barWindowProvider).paste();
+      case PasteImage(:final path):
+        await ref.read(clipboardProvider).copyImage(path);
+        await ref.read(barWindowProvider).paste();
+      case RunCommand(command: BarCommand.quit):
+        await quit();
+      case ShowQuery() || RunCommand() || NoAction():
+        break;
     }
   }
 
@@ -205,7 +229,34 @@ class BarController extends Notifier<BarState> {
         unawaited(dismiss());
       case SettingsRequested():
         openSettings();
+      case ClipboardCopied(:final text):
+        if (ref.read(settingsProvider).clipboardHistory) {
+          ref.read(clipboardHistoryProvider).addText(text);
+        }
+      case ClipboardImageCopied(:final png, :final width, :final height):
+        final settings = ref.read(settingsProvider);
+        if (settings.clipboardHistory && settings.clipboardImages) {
+          ref.read(clipboardHistoryProvider).addImage(png, width, height);
+        }
+      case ClipboardFilesCopied(:final paths):
+        final settings = ref.read(settingsProvider);
+        if (settings.clipboardHistory && settings.clipboardFiles) {
+          ref.read(clipboardHistoryProvider).addFiles(paths);
+        }
     }
+  }
+
+  /// Has the window report only the kinds of copy that are kept, so a
+  /// large picture is not read just to be thrown away.
+  Future<void> _watchClipboard(Settings settings) {
+    final keep = settings.clipboardHistory;
+    return ref
+        .read(barWindowProvider)
+        .setClipboardKinds(
+          text: keep,
+          images: keep && settings.clipboardImages,
+          files: keep && settings.clipboardFiles,
+        );
   }
 
   void _search(String query) {

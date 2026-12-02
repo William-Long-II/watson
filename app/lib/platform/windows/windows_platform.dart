@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -37,6 +39,15 @@ class WindowsBarWindow implements BarWindow {
         _events.add(const BarHotkeyWhileOpen());
       case 'settings':
         _events.add(const SettingsRequested());
+      case 'clipboard':
+        _events.add(ClipboardCopied(call.arguments as String));
+      case 'clipboardFiles':
+        _events.add(
+          ClipboardFilesCopied((call.arguments as List).cast<String>()),
+        );
+      case 'clipboardImage':
+        final image = await _clipboardImage(call.arguments as Map);
+        if (image != null) _events.add(image);
     }
   }
 
@@ -80,6 +91,25 @@ class WindowsBarWindow implements BarWindow {
   Future<void> startDrag() => _channel.invokeMethod<void>('startDrag');
 
   @override
+  Future<void> setClipboardKinds({
+    required bool text,
+    required bool images,
+    required bool files,
+  }) => _channel.invokeMethod<void>('setClipboardKinds', {
+    'text': text,
+    'images': images,
+    'files': files,
+  });
+
+  @override
+  Future<void> paste() async {
+    // The window getting the keyboard back needs a moment to take it,
+    // or the keys arrive while nothing has focus and are dropped.
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await _channel.invokeMethod<void>('paste');
+  }
+
+  @override
   Future<void> quit() => _channel.invokeMethod<void>('quit');
 }
 
@@ -96,11 +126,137 @@ class WindowsSignInLaunch implements SignInLaunch {
       _channel.invokeMethod<void>('setStartAtSignIn', enabled);
 }
 
-/// Flutter's own clipboard channel, which needs no plugin.
+/// Text goes through Flutter's own clipboard channel, which needs no
+/// plugin; pictures and files through the runner.
 class SystemClipboard implements TextClipboard {
+  static const _channel = MethodChannel('watson/window');
+
   @override
   Future<void> copy(String text) =>
       Clipboard.setData(ClipboardData(text: text));
+
+  @override
+  Future<void> copyImage(String pngPath) async {
+    final png = await File(pngPath).readAsBytes();
+    final image = await _decodeImage(png);
+    final rgba = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    final width = image.width;
+    final height = image.height;
+    image.dispose();
+    if (rgba == null) return;
+    // Both forms: every app reads the bitmap, and those that read the
+    // PNG keep its transparency.
+    await _channel.invokeMethod<void>('copyImage', {
+      'dib': _dibFromRgba(rgba.buffer.asUint8List(), width, height),
+      'png': png,
+    });
+  }
+
+  @override
+  Future<void> copyFiles(List<String> paths) =>
+      _channel.invokeMethod<void>('copyFiles', paths);
+}
+
+Future<ui.Image> _decodeImage(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
+}
+
+/// The picture the runner found on the clipboard, as a PNG. It sends
+/// the PNG an app offered, or failing that a device-independent bitmap.
+Future<ClipboardImageCopied?> _clipboardImage(
+  Map<Object?, Object?> found,
+) async {
+  try {
+    final png = found['png'];
+    if (png is Uint8List) {
+      // The size is in the header chunk every PNG starts with.
+      if (png.length < 24) return null;
+      final header = ByteData.sublistView(png);
+      return ClipboardImageCopied(
+        png,
+        header.getUint32(16),
+        header.getUint32(20),
+      );
+    }
+    final dib = found['dib'];
+    if (dib is! Uint8List || dib.length < 40) return null;
+    final image = await _decodeImage(_bmpFromDib(dib));
+    final encoded = await image.toByteData(format: ui.ImageByteFormat.png);
+    final copied = encoded == null
+        ? null
+        : ClipboardImageCopied(
+            encoded.buffer.asUint8List(),
+            image.width,
+            image.height,
+          );
+    image.dispose();
+    return copied;
+  } on Exception {
+    // Not a picture this build can read; it is simply not remembered.
+    return null;
+  }
+}
+
+/// A .bmp file is a bitmap from the clipboard after a 14-byte header
+/// that says where its pixels start.
+Uint8List _bmpFromDib(Uint8List dib) {
+  final info = ByteData.sublistView(dib);
+  final headerSize = info.getUint32(0, Endian.little);
+  final bitCount = info.getUint16(14, Endian.little);
+  final compression = info.getUint32(16, Endian.little);
+  var colors = info.getUint32(32, Endian.little);
+  if (colors == 0 && bitCount <= 8) colors = 1 << bitCount;
+  // The original 40-byte header keeps its colour masks after it.
+  final masks = headerSize != 40
+      ? 0
+      : switch (compression) {
+          3 => 12,
+          6 => 16,
+          _ => 0,
+        };
+  final file = Uint8List(14 + dib.length);
+  ByteData.sublistView(file)
+    ..setUint8(0, 0x42)
+    ..setUint8(1, 0x4D)
+    ..setUint32(2, file.length, Endian.little)
+    ..setUint32(10, 14 + headerSize + masks + colors * 4, Endian.little);
+  file.setRange(14, file.length, dib);
+  return file;
+}
+
+/// A 32-bit bitmap for the clipboard from straight RGBA pixels, on
+/// white where the picture was see-through, as bitmaps there are read
+/// without transparency.
+Uint8List _dibFromRgba(Uint8List rgba, int width, int height) {
+  final dib = Uint8List(40 + width * height * 4);
+  ByteData.sublistView(dib)
+    ..setUint32(0, 40, Endian.little)
+    ..setInt32(4, width, Endian.little)
+    ..setInt32(8, height, Endian.little)
+    ..setUint16(12, 1, Endian.little)
+    ..setUint16(14, 32, Endian.little)
+    ..setUint32(20, width * height * 4, Endian.little);
+  for (var y = 0; y < height; y++) {
+    // Rows run bottom to top in a bitmap.
+    var from = y * width * 4;
+    var to = 40 + (height - 1 - y) * width * 4;
+    for (var x = 0; x < width; x++, from += 4, to += 4) {
+      final alpha = rgba[from + 3];
+      final white = 255 - alpha;
+      dib[to] = (rgba[from + 2] * alpha) ~/ 255 + white;
+      dib[to + 1] = (rgba[from + 1] * alpha) ~/ 255 + white;
+      dib[to + 2] = (rgba[from] * alpha) ~/ 255 + white;
+      dib[to + 3] = 255;
+    }
+  }
+  return dib;
 }
 
 class WindowsOpener implements Opener {

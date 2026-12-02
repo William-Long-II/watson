@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -143,7 +144,13 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     ref.listen(barControllerProvider.select((s) => s.query), (_, query) {
       // Dismissing clears the query from outside the field.
-      if (_query.text != query) _query.text = query;
+      if (_query.text != query) {
+        // With the cursor at the end, ready for more typing.
+        _query.value = TextEditingValue(
+          text: query,
+          selection: TextSelection.collapsed(offset: query.length),
+        );
+      }
       if (_scroll.hasClients) _scroll.jumpTo(0);
     });
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
@@ -397,6 +404,15 @@ class _Row extends StatelessWidget {
                             size: Metrics.iconSize,
                             color: palette.accent,
                           ),
+                          ResultKind.clipboard => _clipboardIcon(
+                            result,
+                            palette,
+                          ),
+                          ResultKind.command => Icon(
+                            Icons.bolt_rounded,
+                            size: Metrics.iconSize - 1,
+                            color: palette.accent,
+                          ),
                           ResultKind.web => Icon(
                             Icons.public_rounded,
                             size: Metrics.iconSize - 2,
@@ -425,7 +441,7 @@ class _Row extends StatelessWidget {
                   ),
                 ] else
                   const Spacer(),
-                if (selected) ...[
+                if (selected && result.action.label.isNotEmpty) ...[
                   const SizedBox(width: 10),
                   const KeyCap('Enter'),
                   const SizedBox(width: 6),
@@ -566,7 +582,8 @@ class _Footer extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       pair('↑↓', 'Move'),
-                      if (action != null) pair('Enter', action),
+                      if (action != null && action.isNotEmpty)
+                        pair('Enter', action),
                       pair('Esc', 'Close'),
                     ],
                   ),
@@ -607,4 +624,29 @@ class _Footer extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A small copy of a copied picture, a page for copied files, and a
+/// clipboard for text.
+Widget _clipboardIcon(SearchResult result, Palette palette) {
+  Widget icon(IconData data) =>
+      Icon(data, size: Metrics.iconSize - 3, color: palette.dim);
+  if (result.picturePath case final path?) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        // Decoded at the size it is drawn, not the size it was copied.
+        cacheWidth: 96,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => icon(Icons.image_outlined),
+      ),
+    );
+  }
+  return icon(
+    result.action is PasteFiles
+        ? Icons.insert_drive_file_outlined
+        : Icons.content_paste_rounded,
+  );
 }

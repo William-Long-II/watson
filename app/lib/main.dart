@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'platform/windows/windows_platform.dart';
+import 'clipboard/clipboard_history.dart';
 import 'search/usage.dart';
 import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
@@ -29,6 +30,12 @@ void main() {
       appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
+      ),
+      clipboardHistoryProvider.overrideWithValue(
+        ClipboardHistory(
+          file: File('${data.path}\\clipboard.json'),
+          images: Directory('${data.path}\\clipboard'),
+        ),
       ),
       settingsStoreProvider.overrideWithValue(
         SettingsStore(file: File('${data.path}\\settings.json')),

@@ -95,6 +95,27 @@ final class SettingsRequested extends BarWindowEvent {
   const SettingsRequested();
 }
 
+/// The user copied [text] somewhere. Not sent for copies an app marked
+/// as private, as password managers do.
+final class ClipboardCopied extends BarWindowEvent {
+  const ClipboardCopied(this.text);
+  final String text;
+}
+
+/// The user copied a picture somewhere; [png] is the whole of it.
+final class ClipboardImageCopied extends BarWindowEvent {
+  const ClipboardImageCopied(this.png, this.width, this.height);
+  final Uint8List png;
+  final int width;
+  final int height;
+}
+
+/// The user copied files or folders in the file manager.
+final class ClipboardFilesCopied extends BarWindowEvent {
+  const ClipboardFilesCopied(this.paths);
+  final List<String> paths;
+}
+
 /// The bar's native window.
 abstract interface class BarWindow {
   Stream<BarWindowEvent> get events;
@@ -115,6 +136,18 @@ abstract interface class BarWindow {
   /// in progress. The next show puts it back in the middle.
   Future<void> startDrag();
 
+  /// Chooses which kinds of copy are reported as events. None are
+  /// until this is called.
+  Future<void> setClipboardKinds({
+    required bool text,
+    required bool images,
+    required bool files,
+  });
+
+  /// Presses the paste shortcut in whichever window has the keyboard.
+  /// Call after [hide], which hands the keyboard back.
+  Future<void> paste();
+
   Future<void> quit();
 }
 
@@ -127,6 +160,12 @@ abstract interface class SignInLaunch {
 /// The system clipboard.
 abstract interface class TextClipboard {
   Future<void> copy(String text);
+
+  /// Copies the picture in the PNG file at [pngPath].
+  Future<void> copyImage(String pngPath);
+
+  /// Copies files and folders, as the file manager would.
+  Future<void> copyFiles(List<String> paths);
 }
 
 /// Opens things with the app the OS associates with them.

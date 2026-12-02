@@ -3,8 +3,10 @@
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windowsx.h>
 
+#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,6 +56,92 @@ void SetStartsAtSignIn(bool on) {
   } else {
     RegDeleteKeyValue(HKEY_CURRENT_USER, kRunKey, kRunValue);
   }
+}
+
+// A larger picture than this is not worth holding three copies of.
+constexpr SIZE_T kLargestImage = 64 * 1024 * 1024;
+
+std::string Utf8(const wchar_t* text, int length) {
+  const int size = WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0,
+                                       nullptr, nullptr);
+  std::string utf8(size, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text, length, utf8.data(), size, nullptr,
+                      nullptr);
+  return utf8;
+}
+
+std::wstring Wide(const std::string& utf8) {
+  const int length = static_cast<int>(utf8.size());
+  const int size =
+      MultiByteToWideChar(CP_UTF8, 0, utf8.data(), length, nullptr, 0);
+  std::wstring wide(size, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), length, wide.data(), size);
+  return wide;
+}
+
+// The app that last used the clipboard may still hold it for a moment.
+bool OpenClipboardSoon(HWND owner) {
+  for (int attempt = 0; attempt < 5; attempt++) {
+    if (OpenClipboard(owner)) {
+      return true;
+    }
+    Sleep(10);
+  }
+  return false;
+}
+
+// What a clipboard handle holds, or nothing when it is empty or huge.
+std::vector<uint8_t> Bytes(HANDLE data) {
+  std::vector<uint8_t> bytes;
+  if (!data) {
+    return bytes;
+  }
+  const SIZE_T size = GlobalSize(data);
+  if (size == 0 || size > kLargestImage) {
+    return bytes;
+  }
+  if (const auto* from = static_cast<const uint8_t*>(GlobalLock(data))) {
+    bytes.assign(from, from + size);
+    GlobalUnlock(data);
+  }
+  return bytes;
+}
+
+// A copy of some bytes that the clipboard can own.
+HGLOBAL Global(const void* bytes, size_t size) {
+  HGLOBAL global = GlobalAlloc(GMEM_MOVEABLE, size);
+  if (!global) {
+    return nullptr;
+  }
+  if (void* to = GlobalLock(global)) {
+    memcpy(to, bytes, size);
+    GlobalUnlock(global);
+  }
+  return global;
+}
+
+// Replaces what is on the clipboard with every form given.
+void SetClipboard(HWND owner,
+                  const std::vector<std::pair<UINT, HGLOBAL>>& forms) {
+  const bool open = OpenClipboardSoon(owner);
+  if (open) {
+    EmptyClipboard();
+  }
+  for (const auto& [format, global] : forms) {
+    // The clipboard owns what it accepts; the rest is still ours.
+    if (global && (!open || !SetClipboardData(format, global))) {
+      GlobalFree(global);
+    }
+  }
+  if (open) {
+    CloseClipboard();
+  }
+}
+
+template <typename T>
+const T* Arg(const flutter::EncodableMap& map, const char* key) {
+  const auto found = map.find(flutter::EncodableValue(key));
+  return found == map.end() ? nullptr : std::get_if<T>(&found->second);
 }
 
 int64_t Ticks() {
@@ -140,6 +228,71 @@ bool FlutterWindow::OnCreate() {
           ReleaseCapture();
           SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
           result->Success();
+        } else if (call.method_name() == "setClipboardKinds") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          const bool* text = args ? Arg<bool>(*args, "text") : nullptr;
+          const bool* images = args ? Arg<bool>(*args, "images") : nullptr;
+          const bool* files = args ? Arg<bool>(*args, "files") : nullptr;
+          if (!text || !images || !files) {
+            result->Error("bad-args", "setClipboardKinds takes three bools");
+            return;
+          }
+          watch_text_ = *text;
+          watch_images_ = *images;
+          watch_files_ = *files;
+          result->Success();
+        } else if (call.method_name() == "copyImage") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          const auto* dib =
+              args ? Arg<std::vector<uint8_t>>(*args, "dib") : nullptr;
+          const auto* png =
+              args ? Arg<std::vector<uint8_t>>(*args, "png") : nullptr;
+          if (!dib || !png) {
+            result->Error("bad-args", "copyImage takes dib and png");
+            return;
+          }
+          SetClipboard(GetHandle(),
+                       {{CF_DIB, Global(dib->data(), dib->size())},
+                        {RegisterClipboardFormat(L"PNG"),
+                         Global(png->data(), png->size())}});
+          result->Success();
+        } else if (call.method_name() == "copyFiles") {
+          const auto* paths =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          if (!paths) {
+            result->Error("bad-args", "copyFiles takes a list of paths");
+            return;
+          }
+          // A DROPFILES header, then each path with its null, then one
+          // more null.
+          std::wstring names;
+          for (const auto& path : *paths) {
+            if (const auto* utf8 = std::get_if<std::string>(&path)) {
+              names += Wide(*utf8);
+              names.push_back(L'\0');
+            }
+          }
+          names.push_back(L'\0');
+          std::vector<uint8_t> drop(sizeof(DROPFILES) +
+                                    names.size() * sizeof(wchar_t));
+          DROPFILES header = {};
+          header.pFiles = sizeof(DROPFILES);
+          header.fWide = TRUE;
+          memcpy(drop.data(), &header, sizeof(header));
+          memcpy(drop.data() + sizeof(header), names.data(),
+                 names.size() * sizeof(wchar_t));
+          // Explorer moves rather than copies without this.
+          const DWORD effect = 1;  // DROPEFFECT_COPY
+          SetClipboard(GetHandle(),
+                       {{CF_HDROP, Global(drop.data(), drop.size())},
+                        {RegisterClipboardFormat(L"Preferred DropEffect"),
+                         Global(&effect, sizeof(effect))}});
+          result->Success();
+        } else if (call.method_name() == "paste") {
+          PasteIntoForeground();
+          result->Success();
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());
@@ -150,6 +303,7 @@ bool FlutterWindow::OnCreate() {
 
   // Explorer announces this when it restarts and has lost every icon.
   taskbar_created_ = RegisterWindowMessage(L"TaskbarCreated");
+  AddClipboardFormatListener(hwnd);
   AddTrayIcon();
 
   // The window stays hidden until the hotkey; this makes Flutter draw its
@@ -162,6 +316,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   if (HWND hwnd = GetHandle()) {
     UnregisterHotKey(hwnd, kHotkeyId);
+    RemoveClipboardFormatListener(hwnd);
     RemoveTrayIcon();
   }
   channel_ = nullptr;
@@ -170,6 +325,100 @@ void FlutterWindow::OnDestroy() {
   }
 
   Win32Window::OnDestroy();
+}
+
+void FlutterWindow::ReportClipboard() {
+  if (!channel_ || !(watch_text_ || watch_images_ || watch_files_)) {
+    return;
+  }
+  // Password managers add these so that history tools skip the copy.
+  static const UINT exclude =
+      RegisterClipboardFormat(L"ExcludeClipboardContentFromMonitorProcessing");
+  static const UINT history =
+      RegisterClipboardFormat(L"CanIncludeInClipboardHistory");
+  static const UINT png = RegisterClipboardFormat(L"PNG");
+  if (IsClipboardFormatAvailable(exclude) || !OpenClipboardSoon(GetHandle())) {
+    return;
+  }
+  bool allowed = true;
+  if (HANDLE flag = GetClipboardData(history)) {
+    if (const auto* value = static_cast<const DWORD*>(GlobalLock(flag))) {
+      allowed = *value != 0;
+      GlobalUnlock(flag);
+    }
+  }
+
+  // One kind per copy. Files come first, as the text beside them is only
+  // their names; text comes before a picture, as an app that offers both
+  // (a spreadsheet, say) means the text.
+  std::string method;
+  flutter::EncodableValue value;
+  if (!allowed) {
+    // Marked as not for history.
+  } else if (IsClipboardFormatAvailable(CF_HDROP)) {
+    HDROP drop = watch_files_
+                     ? static_cast<HDROP>(GetClipboardData(CF_HDROP))
+                     : nullptr;
+    if (drop) {
+      flutter::EncodableList paths;
+      const UINT count = DragQueryFile(drop, 0xFFFFFFFF, nullptr, 0);
+      for (UINT i = 0; i < count; i++) {
+        std::wstring path(DragQueryFile(drop, i, nullptr, 0) + 1, L'\0');
+        const UINT length = DragQueryFile(drop, i, path.data(),
+                                          static_cast<UINT>(path.size()));
+        paths.emplace_back(Utf8(path.data(), static_cast<int>(length)));
+      }
+      if (!paths.empty()) {
+        method = "clipboardFiles";
+        value = std::move(paths);
+      }
+    }
+  } else if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+    HANDLE data = watch_text_ ? GetClipboardData(CF_UNICODETEXT) : nullptr;
+    if (data) {
+      if (const auto* text = static_cast<const wchar_t*>(GlobalLock(data))) {
+        std::string utf8 =
+            Utf8(text, static_cast<int>(wcsnlen(text, 1 << 20)));
+        GlobalUnlock(data);
+        if (!utf8.empty()) {
+          method = "clipboard";
+          value = std::move(utf8);
+        }
+      }
+    }
+  } else if (watch_images_) {
+    // Browsers and screenshot tools offer the PNG itself. For anything
+    // else Windows makes a DIB from whichever bitmap is there.
+    const bool has_png = IsClipboardFormatAvailable(png);
+    std::vector<uint8_t> bytes =
+        Bytes(GetClipboardData(has_png ? png : CF_DIB));
+    if (!bytes.empty()) {
+      method = "clipboardImage";
+      value = flutter::EncodableMap{
+          {flutter::EncodableValue(has_png ? "png" : "dib"),
+           flutter::EncodableValue(std::move(bytes))},
+      };
+    }
+  }
+  CloseClipboard();
+  if (!method.empty()) {
+    channel_->InvokeMethod(
+        method, std::make_unique<flutter::EncodableValue>(std::move(value)));
+  }
+}
+
+void FlutterWindow::PasteIntoForeground() {
+  INPUT keys[4] = {};
+  for (INPUT& key : keys) {
+    key.type = INPUT_KEYBOARD;
+  }
+  keys[0].ki.wVk = VK_CONTROL;
+  keys[1].ki.wVk = 'V';
+  keys[2].ki.wVk = 'V';
+  keys[2].ki.dwFlags = KEYEVENTF_KEYUP;
+  keys[3].ki.wVk = VK_CONTROL;
+  keys[3].ki.dwFlags = KEYEVENTF_KEYUP;
+  SendInput(4, keys, sizeof(INPUT));
 }
 
 bool FlutterWindow::SetHotkey(UINT modifiers, UINT key) {
@@ -336,6 +585,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           ShowTrayMenu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam));
           break;
       }
+      return 0;
+    case WM_CLIPBOARDUPDATE:
+      ReportClipboard();
       return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();

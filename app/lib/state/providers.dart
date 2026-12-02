@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
 import '../calc/calculator_source.dart';
+import '../clipboard/clipboard_history.dart';
+import '../commands/commands_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../search/usage.dart';
@@ -55,6 +57,10 @@ final dataFolderProvider = Provider<String>(
   (ref) => throw UnimplementedError('dataFolderProvider has no override'),
 );
 
+final clipboardHistoryProvider = Provider<ClipboardHistory>(
+  (ref) => throw UnimplementedError('clipboardHistoryProvider has no override'),
+);
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
@@ -65,7 +71,18 @@ final searchEngineProvider = Provider<SearchEngine>(
   (ref) => SearchEngine(
     [
       CalculatorSource(),
+      if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
+        ClipboardSource(
+          ref.watch(clipboardHistoryProvider),
+          images: ref.watch(settingsProvider.select((s) => s.clipboardImages)),
+          files: ref.watch(settingsProvider.select((s) => s.clipboardFiles)),
+        ),
       ref.watch(appsSourceProvider),
+      CommandsSource(
+        clipboardHistory: ref.watch(
+          settingsProvider.select((s) => s.clipboardHistory),
+        ),
+      ),
       WebSource(
         searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
         offerForAnything: ref.watch(settingsProvider.select((s) => s.webOffer)),

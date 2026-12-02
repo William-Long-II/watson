@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/apps/apps_source.dart';
+import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
@@ -22,6 +24,10 @@ class FakeBarWindow implements BarWindow {
   int hides = 0;
   int quits = 0;
   int drags = 0;
+  int pastes = 0;
+
+  /// The last kinds asked for, as `(text, images, files)`.
+  (bool, bool, bool)? clipboardKinds;
 
   void emit(BarWindowEvent event) => _events.add(event);
 
@@ -44,6 +50,16 @@ class FakeBarWindow implements BarWindow {
   Future<void> startDrag() async => drags++;
 
   @override
+  Future<void> setClipboardKinds({
+    required bool text,
+    required bool images,
+    required bool files,
+  }) async => clipboardKinds = (text, images, files);
+
+  @override
+  Future<void> paste() async => pastes++;
+
+  @override
   Future<void> quit() async => quits++;
 }
 
@@ -62,6 +78,15 @@ class FakeClipboard implements TextClipboard {
 
   @override
   Future<void> copy(String text) async => copied.add(text);
+
+  final copiedImages = <String>[];
+  final copiedFiles = <List<String>>[];
+
+  @override
+  Future<void> copyImage(String pngPath) async => copiedImages.add(pngPath);
+
+  @override
+  Future<void> copyFiles(List<String> paths) async => copiedFiles.add(paths);
 }
 
 class FakeOpener implements Opener {
@@ -99,9 +124,13 @@ class FakeAppCatalog implements AppCatalog {
 
 /// Everything a test needs in place of the real machine.
 class Fakes {
-  Fakes({List<String> apps = const [], DateTime Function()? now})
-    : catalog = FakeAppCatalog(apps),
-      usage = UsageStore(now: now);
+  Fakes({
+    List<String> apps = const [],
+    DateTime Function()? now,
+    Directory? clipboardImages,
+  }) : catalog = FakeAppCatalog(apps),
+       usage = UsageStore(now: now),
+       history = ClipboardHistory(images: clipboardImages, now: now);
 
   final window = FakeBarWindow();
   final opener = FakeOpener();
@@ -117,6 +146,7 @@ class Fakes {
   IconStore iconStore = IconStore();
   final FakeAppCatalog catalog;
   final UsageStore usage;
+  final ClipboardHistory history;
 
   List<Override> get overrides => [
     barWindowProvider.overrideWithValue(window),
@@ -126,6 +156,7 @@ class Fakes {
     iconStoreProvider.overrideWithValue(iconStore),
     appCatalogProvider.overrideWithValue(catalog),
     usageStoreProvider.overrideWithValue(usage),
+    clipboardHistoryProvider.overrideWithValue(history),
     settingsStoreProvider.overrideWithValue(settings),
     signInLaunchProvider.overrideWithValue(signIn),
     dataFolderProvider.overrideWithValue('C:\\data'),

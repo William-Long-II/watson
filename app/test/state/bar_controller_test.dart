@@ -51,7 +51,7 @@ void main() {
 
     controller().setQuery('pa');
 
-    expect(titles(), ['Paint', 'Notepad']);
+    expect(titles().take(2), ['Paint', 'Notepad']);
     expect(state().selected, 0);
   });
 

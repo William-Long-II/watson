@@ -33,10 +33,73 @@ final class CopyText extends ResultAction {
   String get label => 'Copy';
 }
 
+/// Nothing: the row is there to say something, and Enter leaves it be.
+final class NoAction extends ResultAction {
+  const NoAction();
+
+  @override
+  String get label => '';
+}
+
+/// Puts text on the clipboard and pastes it into the app the user
+/// came from.
+final class PasteText extends ResultAction {
+  const PasteText(this.text);
+  final String text;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Puts files on the clipboard, as copying them in the file manager
+/// would, and pastes them into the app the user came from.
+final class PasteFiles extends ResultAction {
+  const PasteFiles(this.paths);
+  final List<String> paths;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Puts the picture in the PNG file at [path] on the clipboard and
+/// pastes it into the app the user came from.
+final class PasteImage extends ResultAction {
+  const PasteImage(this.path);
+  final String path;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Replaces what is typed in the bar, which stays open.
+final class ShowQuery extends ResultAction {
+  const ShowQuery(this.query);
+  final String query;
+
+  @override
+  String get label => 'Show';
+}
+
+/// Something Watson does itself.
+enum BarCommand { settings, quit }
+
+final class RunCommand extends ResultAction {
+  const RunCommand(this.command);
+  final BarCommand command;
+
+  @override
+  String get label => switch (command) {
+    BarCommand.settings => 'Open',
+    BarCommand.quit => 'Quit',
+  };
+}
+
 enum ResultKind {
   app('Apps'),
   calculator('Calculator'),
-  web('Web');
+  web('Web'),
+  clipboard('Clipboard'),
+  command('Watson');
 
   const ResultKind(this.sectionTitle);
 
@@ -55,7 +118,9 @@ class SearchResult {
     this.subtitle,
     this.highlights = const [],
     this.iconPath,
+    this.picturePath,
     this.remembered = true,
+    this.exclusive = false,
   });
 
   /// Stable across runs; usage counts are kept under it.
@@ -76,9 +141,16 @@ class SearchResult {
   /// The file whose shell icon represents this result, if any.
   final String? iconPath;
 
+  /// An image file to show small in place of an icon, if any.
+  final String? picturePath;
+
   /// Whether opening this counts towards usage. False for answers,
   /// which are never the same thing twice.
   final bool remembered;
+
+  /// Whether this answers a keyword the user typed on purpose. When any
+  /// result is exclusive, only the exclusive ones are shown.
+  final bool exclusive;
 }
 
 /// Results under one heading.

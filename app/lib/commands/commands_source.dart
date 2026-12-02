@@ -1,0 +1,62 @@
+import '../clipboard/clipboard_history.dart';
+import '../search/fuzzy.dart';
+import '../search/result.dart';
+import '../search/source.dart';
+
+/// Things Watson itself can do, found by name like an app: "settings",
+/// "clipboard history", "quit".
+class CommandsSource implements SearchSource {
+  CommandsSource({required this.clipboardHistory});
+
+  /// Whether the clipboard history is being kept, and so worth offering.
+  final bool clipboardHistory;
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  List<SearchResult> search(String query) {
+    final typed = query.trim().toLowerCase();
+    // Not listed before the user types: that list is for apps.
+    if (typed.isEmpty) return const [];
+
+    final commands = [
+      if (clipboardHistory)
+        (
+          id: 'clipboard',
+          title: 'Clipboard History',
+          subtitle: 'Or type ${ClipboardSource.keyword}',
+          action: const ShowQuery('${ClipboardSource.keyword} '),
+        ),
+      (
+        id: 'settings',
+        title: 'Watson Settings',
+        subtitle: 'Ctrl+,',
+        action: const RunCommand(BarCommand.settings),
+      ),
+      (
+        id: 'quit',
+        title: 'Quit Watson',
+        subtitle: null,
+        action: const RunCommand(BarCommand.quit),
+      ),
+    ];
+    final results = <SearchResult>[];
+    for (final command in commands) {
+      final match = fuzzyMatch(typed, command.title.toLowerCase());
+      if (match == null) continue;
+      results.add(
+        SearchResult(
+          id: 'command:${command.id}',
+          title: command.title,
+          subtitle: command.subtitle,
+          kind: ResultKind.command,
+          action: command.action,
+          score: match.score,
+          highlights: match.positions,
+        ),
+      );
+    }
+    return results;
+  }
+}

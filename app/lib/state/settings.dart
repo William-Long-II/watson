@@ -26,6 +26,9 @@ class Settings {
     this.scheme = 'watson',
     this.webSearches = WebSearch.defaults,
     this.webOffer = true,
+    this.clipboardHistory = true,
+    this.clipboardImages = true,
+    this.clipboardFiles = true,
   });
 
   final ThemeChoice theme;
@@ -43,6 +46,14 @@ class Settings {
   /// Whether the first of [webSearches] is offered for anything typed.
   final bool webOffer;
 
+  /// Whether what is copied is remembered for `cb`.
+  final bool clipboardHistory;
+
+  /// Whether that includes pictures, and files copied in the file
+  /// manager. Neither matters while [clipboardHistory] is off.
+  final bool clipboardImages;
+  final bool clipboardFiles;
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
@@ -50,6 +61,9 @@ class Settings {
     String? scheme,
     List<WebSearch>? webSearches,
     bool? webOffer,
+    bool? clipboardHistory,
+    bool? clipboardImages,
+    bool? clipboardFiles,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -58,6 +72,9 @@ class Settings {
       scheme: scheme ?? this.scheme,
       webSearches: webSearches ?? this.webSearches,
       webOffer: webOffer ?? this.webOffer,
+      clipboardHistory: clipboardHistory ?? this.clipboardHistory,
+      clipboardImages: clipboardImages ?? this.clipboardImages,
+      clipboardFiles: clipboardFiles ?? this.clipboardFiles,
     );
   }
 
@@ -68,6 +85,9 @@ class Settings {
     'scheme': scheme,
     'webSearches': [for (final search in webSearches) search.toJson()],
     'webOffer': webOffer,
+    'clipboardHistory': clipboardHistory,
+    'clipboardImages': clipboardImages,
+    'clipboardFiles': clipboardFiles,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -78,6 +98,9 @@ class Settings {
     final scheme = json['scheme'];
     final webSearches = json['webSearches'];
     final webOffer = json['webOffer'];
+    final clipboardHistory = json['clipboardHistory'];
+    final clipboardImages = json['clipboardImages'];
+    final clipboardFiles = json['clipboardFiles'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -88,6 +111,15 @@ class Settings {
           ? [for (final entry in webSearches) ?WebSearch.fromJson(entry)]
           : defaults.webSearches,
       webOffer: webOffer is bool ? webOffer : defaults.webOffer,
+      clipboardHistory: clipboardHistory is bool
+          ? clipboardHistory
+          : defaults.clipboardHistory,
+      clipboardImages: clipboardImages is bool
+          ? clipboardImages
+          : defaults.clipboardImages,
+      clipboardFiles: clipboardFiles is bool
+          ? clipboardFiles
+          : defaults.clipboardFiles,
     );
   }
 }
@@ -157,6 +189,15 @@ class SettingsController extends Notifier<Settings> {
       _save(state.copyWith(webSearches: searches));
 
   void setWebOffer(bool offer) => _save(state.copyWith(webOffer: offer));
+
+  void setClipboardHistory(bool keep) =>
+      _save(state.copyWith(clipboardHistory: keep));
+
+  void setClipboardImages(bool keep) =>
+      _save(state.copyWith(clipboardImages: keep));
+
+  void setClipboardFiles(bool keep) =>
+      _save(state.copyWith(clipboardFiles: keep));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

@@ -37,6 +37,11 @@ class FlutterWindow : public Win32Window {
   void RemoveTrayIcon();
   // Opens the notification-area menu at a screen position.
   void ShowTrayMenu(int x, int y);
+  // Tells Dart what was just copied, if it is of a kind being watched
+  // and its owner did not mark it as not for clipboard history.
+  void ReportClipboard();
+  // Sends Ctrl+V to whichever window has the keyboard.
+  void PasteIntoForeground();
 
   flutter::DartProject project_;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
@@ -46,6 +51,10 @@ class FlutterWindow : public Win32Window {
   // The window that had focus when the bar opened.
   HWND previous_ = nullptr;
   HICON tray_icon_ = nullptr;
+  // The kinds of copy Dart wants to hear about.
+  bool watch_text_ = false;
+  bool watch_images_ = false;
+  bool watch_files_ = false;
   UINT taskbar_created_ = 0;
 };
 
