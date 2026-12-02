@@ -404,8 +404,8 @@ class _Row extends StatelessWidget {
                   const Spacer(),
                 if (selected) ...[
                   const SizedBox(width: 10),
-                  Text('↵', style: mono(size: 11, color: palette.amber)),
-                  const SizedBox(width: 4),
+                  const _KeyCap('Enter'),
+                  const SizedBox(width: 6),
                   Text(
                     result.action.label,
                     style: TextStyle(fontSize: 11.5, color: palette.text),
@@ -563,7 +563,7 @@ class _Footer extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       pair('↑↓', 'Move'),
-                      if (action != null) pair('↵', action),
+                      if (action != null) pair('Enter', action),
                       pair('Esc', 'Close'),
                     ],
                   ),

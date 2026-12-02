@@ -36,7 +36,7 @@ void main() {
   Finder row(String text) =>
       find.ancestor(of: title(text), matching: find.byType(Row)).first;
   Finder highlighted(String text) =>
-      find.descendant(of: row(text), matching: find.text('↵'));
+      find.descendant(of: row(text), matching: find.text('Enter'));
 
   testWidgets('shows a progress line until the apps are found', (tester) async {
     final fakes = Fakes(apps: ['Calc']);
