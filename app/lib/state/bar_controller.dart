@@ -134,11 +134,13 @@ class BarController extends Notifier<BarState> {
   Future<void> openSelected() async {
     final result = state.selectedResult;
     if (result == null) return;
-    ref.read(usageStoreProvider).record(result.id);
+    if (result.remembered) ref.read(usageStoreProvider).record(result.id);
     await dismiss();
     switch (result.action) {
       case OpenPath(:final path):
         ref.read(openerProvider).open(path);
+      case CopyText(:final text):
+        await ref.read(clipboardProvider).copy(text);
     }
   }
 

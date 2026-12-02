@@ -57,6 +57,13 @@ class FakeSignInLaunch implements SignInLaunch {
   Future<void> setEnabled(bool value) async => enabled = value;
 }
 
+class FakeClipboard implements TextClipboard {
+  final copied = <String>[];
+
+  @override
+  Future<void> copy(String text) async => copied.add(text);
+}
+
 class FakeOpener implements Opener {
   final opened = <String>[];
 
@@ -98,6 +105,7 @@ class Fakes {
 
   final window = FakeBarWindow();
   final opener = FakeOpener();
+  final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
   final settings = SettingsStore();
@@ -110,6 +118,7 @@ class Fakes {
   List<Override> get overrides => [
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
+    clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),
     appCatalogProvider.overrideWithValue(catalog),

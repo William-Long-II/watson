@@ -15,8 +15,18 @@ final class OpenPath extends ResultAction {
   String get label => 'Open';
 }
 
+/// Puts text on the clipboard.
+final class CopyText extends ResultAction {
+  const CopyText(this.text);
+  final String text;
+
+  @override
+  String get label => 'Copy';
+}
+
 enum ResultKind {
-  app('Apps');
+  app('Apps'),
+  calculator('Calculator');
 
   const ResultKind(this.sectionTitle);
 
@@ -35,6 +45,7 @@ class SearchResult {
     this.subtitle,
     this.highlights = const [],
     this.iconPath,
+    this.remembered = true,
   });
 
   /// Stable across runs; usage counts are kept under it.
@@ -54,6 +65,10 @@ class SearchResult {
 
   /// The file whose shell icon represents this result, if any.
   final String? iconPath;
+
+  /// Whether opening this counts towards usage. False for answers,
+  /// which are never the same thing twice.
+  final bool remembered;
 }
 
 /// Results under one heading.

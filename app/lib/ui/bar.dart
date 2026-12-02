@@ -240,7 +240,7 @@ class _SearchRow extends StatelessWidget {
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     filled: false,
-                    hintText: 'Search apps',
+                    hintText: 'Search apps, or type a sum',
                     hintStyle: TextStyle(
                       fontSize: size,
                       color: palette.faint,
@@ -383,12 +383,20 @@ class _Row extends StatelessWidget {
                 SizedBox.square(
                   dimension: Metrics.iconSize,
                   child: icon == null
-                      ? DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: palette.ink(0x0F),
-                            borderRadius: BorderRadius.circular(5),
+                      ? switch (result.kind) {
+                          // Shown until the app's own icon is read.
+                          ResultKind.app => DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: palette.ink(0x0F),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
                           ),
-                        )
+                          ResultKind.calculator => Icon(
+                            Icons.calculate_outlined,
+                            size: Metrics.iconSize,
+                            color: palette.accent,
+                          ),
+                        }
                       : RawImage(
                           image: icon,
                           filterQuality: FilterQuality.medium,

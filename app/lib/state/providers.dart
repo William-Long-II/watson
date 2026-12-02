@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
+import '../calc/calculator_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../search/usage.dart';
@@ -18,6 +19,10 @@ final barWindowProvider = Provider<BarWindow>(
 
 final openerProvider = Provider<Opener>(
   (ref) => throw UnimplementedError('openerProvider has no override'),
+);
+
+final clipboardProvider = Provider<TextClipboard>(
+  (ref) => throw UnimplementedError('clipboardProvider has no override'),
 );
 
 final iconSourceProvider = Provider<IconSource>(
@@ -57,7 +62,7 @@ final appsSourceProvider = Provider<AppsSource>(
 
 final searchEngineProvider = Provider<SearchEngine>(
   (ref) => SearchEngine(
-    [ref.watch(appsSourceProvider)],
+    [CalculatorSource(), ref.watch(appsSourceProvider)],
     ref.watch(usageStoreProvider),
     rankByUse: ref.watch(settingsProvider.select((s) => s.rankByUse)),
   ),

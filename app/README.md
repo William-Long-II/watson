@@ -35,6 +35,7 @@ Run it after any change to the window, focus or search path.
 |---|---|---|
 | `lib/search` | Matching, ranking, usage counts, the `SearchSource` contract | Dart only |
 | `lib/apps` | The apps source and the `AppCatalog` contract | `search` |
+| `lib/calc` | Arithmetic, unit conversion and their source | `search` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
@@ -109,6 +110,7 @@ Done:
 - Hotkey bar that takes focus and gives it back
 - Single instance
 - Start Menu apps and packaged (Store) apps, with real icons
+- Arithmetic and unit conversions in the bar; Enter copies the answer
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
@@ -120,13 +122,12 @@ Done:
 
 Not yet, in rough order:
 
-1. Calculator and unit conversion
-2. Web searches
-3. Clipboard history
-4. Snippets
-5. Files
-6. Open windows and browser tabs
-7. Notes
-8. Scenes and script commands
-9. Updater, installer and signing
-10. macOS, then Linux
+1. Web searches
+2. Clipboard history
+3. Snippets
+4. Files
+5. Open windows and browser tabs
+6. Notes
+7. Scenes and script commands
+8. Updater, installer and signing
+9. macOS, then Linux

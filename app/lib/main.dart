@@ -21,6 +21,7 @@ void main() {
     overrides: [
       barWindowProvider.overrideWithValue(WindowsBarWindow()),
       openerProvider.overrideWithValue(WindowsOpener()),
+      clipboardProvider.overrideWithValue(SystemClipboard()),
       iconSourceProvider.overrideWithValue(WindowsIconSource()),
       iconStoreProvider.overrideWithValue(
         IconStore(file: File('${data.path}\\icons.bin')),

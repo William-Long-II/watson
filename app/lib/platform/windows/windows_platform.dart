@@ -96,6 +96,13 @@ class WindowsSignInLaunch implements SignInLaunch {
       _channel.invokeMethod<void>('setStartAtSignIn', enabled);
 }
 
+/// Flutter's own clipboard channel, which needs no plugin.
+class SystemClipboard implements TextClipboard {
+  @override
+  Future<void> copy(String text) =>
+      Clipboard.setData(ClipboardData(text: text));
+}
+
 class WindowsOpener implements Opener {
   @override
   bool open(String path) => shellOpen(path);

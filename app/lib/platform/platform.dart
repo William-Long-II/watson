@@ -124,6 +124,11 @@ abstract interface class SignInLaunch {
   Future<void> setEnabled(bool enabled);
 }
 
+/// The system clipboard.
+abstract interface class TextClipboard {
+  Future<void> copy(String text);
+}
+
 /// Opens things with the app the OS associates with them.
 abstract interface class Opener {
   /// False when the OS refused, for example because the file is gone.
