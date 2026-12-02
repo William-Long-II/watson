@@ -6,6 +6,10 @@ import '../platform/platform.dart';
 import '../search/result.dart';
 import 'icons.dart';
 import 'providers.dart';
+import 'settings.dart';
+
+/// Which of the window's two faces is up.
+enum BarPage { search, settings }
 
 /// What the bar is showing.
 class BarState {
@@ -18,6 +22,7 @@ class BarState {
     this.hotkeyTaken = false,
     this.lastShown,
     this.visible = false,
+    this.page = BarPage.search,
   }) : results = [for (final section in sections) ...section.results];
 
   final String query;
@@ -44,6 +49,8 @@ class BarState {
   /// False from the moment the bar starts closing until it is next shown.
   final bool visible;
 
+  final BarPage page;
+
   SearchResult? get selectedResult =>
       selected < results.length ? results[selected] : null;
 
@@ -52,19 +59,22 @@ class BarState {
     List<ResultSection>? sections,
     int? selected,
     bool? indexing,
+    Hotkey? hotkey,
     bool? hotkeyTaken,
     BarShown? lastShown,
     bool? visible,
+    BarPage? page,
   }) {
     return BarState(
       query: query ?? this.query,
       sections: sections ?? this.sections,
       selected: selected ?? this.selected,
       indexing: indexing ?? this.indexing,
-      hotkey: hotkey,
+      hotkey: hotkey ?? this.hotkey,
       hotkeyTaken: hotkeyTaken ?? this.hotkeyTaken,
       lastShown: lastShown ?? this.lastShown,
       visible: visible ?? this.visible,
+      page: page ?? this.page,
     );
   }
 }
@@ -80,7 +90,7 @@ class BarController extends Notifier<BarState> {
   BarState build() {
     final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
     ref.onDispose(subscription.cancel);
-    return BarState();
+    return BarState(hotkey: ref.read(settingsProvider).hotkey);
   }
 
   /// Claims the hotkey and fills the sources. Call once, at launch.
@@ -132,13 +142,45 @@ class BarController extends Notifier<BarState> {
     }
   }
 
+  void openSettings() => state = state.copyWith(page: BarPage.settings);
+
+  /// Back to the search field, with results that follow any change
+  /// just made.
+  void closeSettings() {
+    state = state.copyWith(page: BarPage.search);
+    _search(state.query);
+  }
+
+  /// Makes [hotkey] the one that opens the bar, and remembers it. False,
+  /// with the old hotkey back in place, when another app holds it.
+  Future<bool> changeHotkey(Hotkey hotkey) async {
+    final window = ref.read(barWindowProvider);
+    if (!await window.setHotkey(hotkey)) {
+      await resumeHotkey();
+      return false;
+    }
+    ref.read(settingsProvider.notifier).setHotkey(hotkey);
+    state = state.copyWith(hotkey: hotkey, hotkeyTaken: false);
+    return true;
+  }
+
+  /// Lets go of the hotkey, so pressing it can be read as a new choice.
+  Future<void> suspendHotkey() => ref.read(barWindowProvider).setHotkey(null);
+
+  Future<void> resumeHotkey() async {
+    final registered = await ref
+        .read(barWindowProvider)
+        .setHotkey(state.hotkey);
+    state = state.copyWith(hotkeyTaken: !registered);
+  }
+
   /// Clears the bar and hides it.
   Future<void> dismiss() async {
     // Opening an app also takes focus away, which would dismiss twice.
     if (_dismissing) return;
     _dismissing = true;
     try {
-      state = state.copyWith(visible: false);
+      state = state.copyWith(visible: false, page: BarPage.search);
       _search('');
       await ref.read(barWindowProvider).hide();
     } finally {
@@ -153,7 +195,12 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
       case BarBlurred():
+        // Settings stays up while the user looks at another window.
+        if (state.page == BarPage.search) unawaited(dismiss());
+      case BarHotkeyWhileOpen():
         unawaited(dismiss());
+      case SettingsRequested():
+        openSettings();
     }
   }
 

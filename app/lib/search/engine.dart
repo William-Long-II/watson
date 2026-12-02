@@ -4,7 +4,7 @@ import 'usage.dart';
 
 /// Asks every source and orders what comes back.
 class SearchEngine {
-  SearchEngine(this._sources, this._usage);
+  SearchEngine(this._sources, this._usage, {this.rankByUse = true});
 
   /// The most rows the bar is given for one query.
   static const limit = 50;
@@ -20,6 +20,9 @@ class SearchEngine {
   final List<SearchSource> _sources;
   final UsageStore _usage;
 
+  /// When false, use is still counted but changes nothing in the list.
+  final bool rankByUse;
+
   Future<void> refresh() =>
       Future.wait([for (final s in _sources) s.refresh()]);
 
@@ -32,7 +35,7 @@ class SearchEngine {
     final ranked = <_Ranked>[];
     for (final source in _sources) {
       for (final result in source.search(normalized)) {
-        final weight = _usage.weight(result.id);
+        final weight = rankByUse ? _usage.weight(result.id) : 0.0;
         final bonus = (weight * 100).clamp(0, maxUsageBonus).round();
         ranked.add(_Ranked(result, result.score + bonus, weight));
       }

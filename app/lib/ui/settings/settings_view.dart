@@ -1,0 +1,591 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../platform/platform.dart';
+import '../../state/bar_controller.dart';
+import '../../state/providers.dart';
+import '../../state/settings.dart';
+import '../../version.dart';
+import '../theme.dart';
+import 'controls.dart';
+
+enum SettingsSection {
+  general('General', Icons.tune_rounded),
+  appearance('Appearance', Icons.palette_outlined),
+  about('About', Icons.info_outline_rounded);
+
+  const SettingsSection(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// Settings: the sections in a sidebar on the left, the chosen one on
+/// the right. It takes the bar's place in the window; Esc goes back.
+class SettingsView extends ConsumerStatefulWidget {
+  const SettingsView({super.key});
+
+  @override
+  ConsumerState<SettingsView> createState() => _SettingsViewState();
+}
+
+class _SettingsViewState extends ConsumerState<SettingsView> {
+  var _section = SettingsSection.general;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _go(SettingsSection section) {
+    setState(() => _section = section);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _close() => ref.read(barControllerProvider.notifier).closeSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Focus(
+      autofocus: true,
+      debugLabel: 'settings',
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          _close();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Sidebar(section: _section, onSelect: _go),
+          Container(width: 1, color: palette.line),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Scrollbar(
+                    controller: _scroll,
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                      child: switch (_section) {
+                        SettingsSection.general => const _GeneralPage(),
+                        SettingsSection.appearance => const _AppearancePage(),
+                        SettingsSection.about => const _AboutPage(),
+                      },
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Tooltip(
+                    message: 'Back to search (Esc)',
+                    child: Pressable(
+                      label: 'Close settings',
+                      onPressed: _close,
+                      builder: (context, hovered, focused) => Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: hovered ? palette.ink(0x14) : null,
+                          borderRadius: BorderRadius.circular(7),
+                          border: focusRing(palette, focused),
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: palette.dim,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.section, required this.onSelect});
+
+  final SettingsSection section;
+  final ValueChanged<SettingsSection> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      width: 176,
+      color: palette.side,
+      padding: const EdgeInsets.fromLTRB(10, 18, 10, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            child: Text(
+              'Settings',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: palette.text,
+              ),
+            ),
+          ),
+          for (final item in SettingsSection.values) ...[
+            if (item == SettingsSection.about) const SizedBox(height: 10),
+            _NavItem(
+              section: item,
+              selected: item == section,
+              onTap: () => onSelect(item),
+            ),
+          ],
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'Watson $watsonVersion',
+              style: TextStyle(fontSize: 11, color: palette.faint),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.section,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SettingsSection section;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Pressable(
+      label: section.label,
+      selected: selected,
+      onPressed: onTap,
+      builder: (context, hovered, focused) => Container(
+        height: 30,
+        margin: const EdgeInsets.only(bottom: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? palette.ink(0x14)
+              : hovered
+              ? palette.ink(0x0A)
+              : null,
+          borderRadius: BorderRadius.circular(7),
+          border: focusRing(palette, focused),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              section.icon,
+              size: 15,
+              color: selected ? palette.amber : palette.dim,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                section.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: selected ? palette.text : palette.dim,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GeneralPage extends ConsumerStatefulWidget {
+  const _GeneralPage();
+
+  @override
+  ConsumerState<_GeneralPage> createState() => _GeneralPageState();
+}
+
+class _GeneralPageState extends ConsumerState<_GeneralPage> {
+  /// The combination another app turned out to hold, if the last
+  /// attempt failed.
+  Hotkey? _refused;
+  bool _cleared = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.read(barControllerProvider.notifier);
+    final hotkey = ref.watch(barControllerProvider.select((s) => s.hotkey));
+    final taken = ref.watch(barControllerProvider.select((s) => s.hotkeyTaken));
+    final atSignIn = ref.watch(signInLaunchEnabledProvider);
+    final rankByUse = ref.watch(settingsProvider.select((s) => s.rankByUse));
+
+    final String? hotkeyNote;
+    if (_refused case final refused?) {
+      hotkeyNote =
+          '${refused.label} is used by another app. '
+          'Still using ${hotkey.label}.';
+    } else if (taken) {
+      hotkeyNote =
+          '${hotkey.label} is used by another app, so it cannot open '
+          'Watson. Choose another.';
+    } else {
+      hotkeyNote = null;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsHeader(
+          title: 'General',
+          subtitle: 'Starting Watson, opening it and what it lists first.',
+        ),
+        SettingsGroup(
+          title: 'Startup',
+          children: [
+            SettingsRow(
+              title: 'Start at sign-in',
+              detail: 'Start Watson when you sign in to Windows.',
+              control: SettingsSwitch(
+                label: 'Start at sign-in',
+                value: atSignIn.value ?? false,
+                onChanged: atSignIn.hasValue
+                    ? (on) => unawaited(
+                        ref.read(signInLaunchEnabledProvider.notifier).set(on),
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Hotkey',
+          children: [
+            SettingsRow(
+              title: 'Open Watson',
+              detail:
+                  'Click, then press Ctrl, Alt or Shift with a letter, '
+                  'a digit, Space or F1 to F12.',
+              note: hotkeyNote,
+              control: HotkeyRecorder(
+                hotkey: hotkey,
+                onStart: () {
+                  setState(() => _refused = null);
+                  unawaited(controller.suspendHotkey());
+                },
+                onCancel: () => unawaited(controller.resumeHotkey()),
+                onRecorded: (chosen) async {
+                  final ok = await controller.changeHotkey(chosen);
+                  if (mounted) setState(() => _refused = ok ? null : chosen);
+                },
+              ),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Search',
+          children: [
+            SettingsRow(
+              title: 'Rank by use',
+              detail: 'What you open most rises in the list and fills Recent.',
+              control: SettingsSwitch(
+                label: 'Rank by use',
+                value: rankByUse,
+                onChanged: ref.read(settingsProvider.notifier).setRankByUse,
+              ),
+            ),
+            SettingsRow(
+              title: 'Usage history',
+              detail: 'Forget what you have opened and how often.',
+              control: SettingsButton(
+                label: _cleared ? 'Cleared' : 'Clear',
+                onPressed: _cleared
+                    ? null
+                    : () {
+                        ref.read(usageStoreProvider).clear();
+                        setState(() => _cleared = true);
+                      },
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AppearancePage extends ConsumerWidget {
+  const _AppearancePage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = ref.watch(settingsProvider.select((s) => s.theme));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsHeader(
+          title: 'Appearance',
+          subtitle: 'How Watson looks on this computer.',
+        ),
+        SettingsGroup(
+          title: 'Theme',
+          padding: const EdgeInsets.all(14),
+          children: [
+            Row(
+              children: [
+                for (final (i, choice) in ThemeChoice.values.indexed) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: _ThemeCard(
+                      choice: choice,
+                      selected: choice == theme,
+                      onTap: () =>
+                          ref.read(settingsProvider.notifier).setTheme(choice),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ThemeCard extends StatelessWidget {
+  const _ThemeCard({
+    required this.choice,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemeChoice choice;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final Widget preview = switch (choice) {
+      ThemeChoice.light => const _BarPreview(Palette.light),
+      ThemeChoice.dark => const _BarPreview(Palette.dark),
+      ThemeChoice.system => Stack(
+        fit: StackFit.expand,
+        children: [
+          const _BarPreview(Palette.light),
+          ClipPath(
+            clipper: _LowerRight(),
+            child: const _BarPreview(Palette.dark),
+          ),
+        ],
+      ),
+    };
+    return Pressable(
+      label: '${choice.label} theme',
+      selected: selected,
+      onPressed: onTap,
+      builder: (context, hovered, focused) => Column(
+        children: [
+          Container(
+            height: 78,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                width: 1.5,
+                color: selected
+                    ? palette.amber
+                    : focused
+                    ? palette.amber.withValues(alpha: 0.6)
+                    : Colors.transparent,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: preview,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            choice.label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: selected ? palette.text : palette.dim,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+          SizedBox(
+            height: 16,
+            child: choice == ThemeChoice.system
+                ? Text(
+                    'Follows Windows',
+                    style: TextStyle(fontSize: 11, color: palette.faint),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bar in miniature, in [palette]'s colours.
+class _BarPreview extends StatelessWidget {
+  const _BarPreview(this.palette);
+
+  final Palette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(double width, Color color) => Container(
+      width: width,
+      height: 3,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: line(46, palette.dim),
+            ),
+          ),
+          Container(height: 1, color: palette.line),
+          const SizedBox(height: 6),
+          Container(
+            height: 13,
+            margin: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.only(left: 3),
+            decoration: BoxDecoration(
+              color: palette.rowSelected,
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Row(
+              children: [
+                Container(width: 2, height: 7, color: palette.amber),
+                const SizedBox(width: 5),
+                line(58, palette.text),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: line(72, palette.faint),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: line(50, palette.faint),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The half of a rectangle below its rising diagonal.
+class _LowerRight extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(size.width * 0.62, 0)
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width, size.height)
+    ..lineTo(size.width * 0.38, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_LowerRight oldClipper) => false;
+}
+
+class _AboutPage extends ConsumerWidget {
+  const _AboutPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folder = ref.watch(dataFolderProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsHeader(
+          title: 'About',
+          subtitle: 'A keyboard launcher for the apps on this computer.',
+        ),
+        SettingsGroup(
+          title: 'Watson',
+          children: [
+            const SettingsRow(
+              title: 'Version $watsonVersion',
+              detail: 'An early build of the rewrite. MIT licence.',
+            ),
+            SettingsRow(
+              title: 'Data folder',
+              detail: folder,
+              control: SettingsButton(
+                label: 'Open',
+                onPressed: () => ref.read(openerProvider).open(folder),
+              ),
+            ),
+          ],
+        ),
+        const SettingsGroup(
+          title: 'Credits',
+          children: [
+            SettingsRow(
+              title: 'JetBrains Mono',
+              detail: 'The monospace typeface. SIL Open Font License 1.1.',
+            ),
+            SettingsRow(
+              title: 'Shush',
+              detail: 'The look of this app follows Shush.',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

@@ -6,12 +6,19 @@ import 'package:watson/platform/platform.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
 import 'package:watson/state/providers.dart';
+import 'package:watson/state/settings.dart';
 
 class FakeBarWindow implements BarWindow {
   final _events = StreamController<BarWindowEvent>.broadcast(sync: true);
 
   /// What [setHotkey] answers.
   bool hotkeyFree = true;
+
+  /// Hotkeys that another app holds, whatever [hotkeyFree] says.
+  final taken = <Hotkey>{};
+
+  /// Every call to [setHotkey], in order.
+  final hotkeys = <Hotkey?>[];
   int hides = 0;
   int quits = 0;
 
@@ -21,7 +28,10 @@ class FakeBarWindow implements BarWindow {
   Stream<BarWindowEvent> get events => _events.stream;
 
   @override
-  Future<bool> setHotkey(Hotkey hotkey) async => hotkeyFree;
+  Future<bool> setHotkey(Hotkey? hotkey) async {
+    hotkeys.add(hotkey);
+    return hotkey == null || (hotkeyFree && !taken.contains(hotkey));
+  }
 
   @override
   Future<void> hide() async => hides++;
@@ -31,6 +41,16 @@ class FakeBarWindow implements BarWindow {
 
   @override
   Future<void> quit() async => quits++;
+}
+
+class FakeSignInLaunch implements SignInLaunch {
+  bool enabled = false;
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<void> setEnabled(bool value) async => enabled = value;
 }
 
 class FakeOpener implements Opener {
@@ -75,6 +95,8 @@ class Fakes {
   final window = FakeBarWindow();
   final opener = FakeOpener();
   final icons = FakeIconSource();
+  final signIn = FakeSignInLaunch();
+  final settings = SettingsStore();
 
   /// Keeps nothing unless a test gives it a file.
   IconStore iconStore = IconStore();
@@ -88,5 +110,8 @@ class Fakes {
     iconStoreProvider.overrideWithValue(iconStore),
     appCatalogProvider.overrideWithValue(catalog),
     usageStoreProvider.overrideWithValue(usage),
+    settingsStoreProvider.overrideWithValue(settings),
+    signInLaunchProvider.overrideWithValue(signIn),
+    dataFolderProvider.overrideWithValue('C:\\data'),
   ];
 }

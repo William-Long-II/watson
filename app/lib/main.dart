@@ -8,6 +8,7 @@ import 'platform/windows/windows_platform.dart';
 import 'search/usage.dart';
 import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
+import 'state/settings.dart';
 import 'state/providers.dart';
 import 'timings.dart';
 import 'ui/app.dart';
@@ -28,6 +29,11 @@ void main() {
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),
+      settingsStoreProvider.overrideWithValue(
+        SettingsStore(file: File('${data.path}\\settings.json')),
+      ),
+      signInLaunchProvider.overrideWithValue(WindowsSignInLaunch()),
+      dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
     ],
   );

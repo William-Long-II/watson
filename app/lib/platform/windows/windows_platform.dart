@@ -33,16 +33,35 @@ class WindowsBarWindow implements BarWindow {
         );
       case 'blur':
         _events.add(const BarBlurred());
+      case 'hotkey':
+        _events.add(const BarHotkeyWhileOpen());
+      case 'settings':
+        _events.add(const SettingsRequested());
     }
   }
 
   @override
-  Future<bool> setHotkey(Hotkey hotkey) async {
+  Future<bool> setHotkey(Hotkey? hotkey) async {
+    // Key 0 gives up the current hotkey and takes no other.
     final ok = await _channel.invokeMethod<bool>('setHotkey', {
-      'modifiers': hotkey.modifiers,
-      'key': hotkey.key,
+      'modifiers': hotkey == null ? 0 : _modifiers(hotkey),
+      'key': hotkey == null ? 0 : _virtualKey(hotkey.key),
     });
     return ok ?? false;
+  }
+
+  /// Win32 `MOD_ALT`, `MOD_CONTROL` and `MOD_SHIFT`.
+  static int _modifiers(Hotkey hotkey) =>
+      (hotkey.alt ? 0x1 : 0) |
+      (hotkey.ctrl ? 0x2 : 0) |
+      (hotkey.shift ? 0x4 : 0);
+
+  /// The Win32 virtual-key code. Letters and digits are their own
+  /// character codes; F1 is 0x70.
+  static int _virtualKey(String key) {
+    if (key == 'Space') return 0x20;
+    if (key.length == 1) return key.codeUnitAt(0);
+    return 0x6F + int.parse(key.substring(1));
   }
 
   @override
@@ -59,6 +78,19 @@ class WindowsBarWindow implements BarWindow {
 
   @override
   Future<void> quit() => _channel.invokeMethod<void>('quit');
+}
+
+/// The `Run` registry entry, which the runner reads and writes.
+class WindowsSignInLaunch implements SignInLaunch {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<bool> isEnabled() async =>
+      await _channel.invokeMethod<bool>('getStartAtSignIn') ?? false;
+
+  @override
+  Future<void> setEnabled(bool enabled) =>
+      _channel.invokeMethod<void>('setStartAtSignIn', enabled);
 }
 
 class WindowsOpener implements Opener {

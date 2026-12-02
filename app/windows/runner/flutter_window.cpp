@@ -19,7 +19,7 @@ constexpr UINT kTrayId = 1;
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuQuit = 2;
-constexpr UINT kMenuStartAtSignIn = 3;
+constexpr UINT kMenuSettings = 3;
 
 // Windows runs every command under this key when the user signs in.
 constexpr wchar_t kRunKey[] =
@@ -125,6 +125,16 @@ bool FlutterWindow::OnCreate() {
           }
           SetBorderColor(static_cast<UINT>(rgb->LongValue()));
           result->Success();
+        } else if (call.method_name() == "getStartAtSignIn") {
+          result->Success(flutter::EncodableValue(StartsAtSignIn()));
+        } else if (call.method_name() == "setStartAtSignIn") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          if (!on) {
+            result->Error("bad-args", "setStartAtSignIn takes a bool");
+            return;
+          }
+          SetStartsAtSignIn(*on);
+          result->Success();
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());
@@ -160,6 +170,9 @@ void FlutterWindow::OnDestroy() {
 bool FlutterWindow::SetHotkey(UINT modifiers, UINT key) {
   HWND hwnd = GetHandle();
   UnregisterHotKey(hwnd, kHotkeyId);
+  if (key == 0) {
+    return true;
+  }
   return RegisterHotKey(hwnd, kHotkeyId, modifiers | MOD_NOREPEAT, key);
 }
 
@@ -205,10 +218,7 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
   HWND hwnd = GetHandle();
   HMENU menu = CreatePopupMenu();
   AppendMenu(menu, MF_STRING, kMenuShow, L"Show Watson");
-  AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
-  const bool at_sign_in = StartsAtSignIn();
-  AppendMenu(menu, MF_STRING | (at_sign_in ? MF_CHECKED : 0),
-             kMenuStartAtSignIn, L"Start at sign-in");
+  AppendMenu(menu, MF_STRING, kMenuSettings, L"Settings");
   AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenu(menu, MF_STRING, kMenuQuit, L"Quit Watson");
   SetMenuDefaultItem(menu, kMenuShow, FALSE);
@@ -224,8 +234,15 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
 
   if (choice == kMenuShow) {
     ShowBar();
-  } else if (choice == kMenuStartAtSignIn) {
-    SetStartsAtSignIn(!at_sign_in);
+  } else if (choice == kMenuSettings) {
+    if (channel_) {
+      channel_->InvokeMethod("settings", nullptr);
+    }
+    if (IsWindowVisible(hwnd)) {
+      SetForegroundWindow(hwnd);
+    } else {
+      ShowBar();
+    }
   } else if (choice == kMenuQuit) {
     DestroyWindow(hwnd);
   }
@@ -320,10 +337,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
     case WM_HOTKEY:
       if (wparam == kHotkeyId) {
-        if (IsWindowVisible(hwnd)) {
-          HideBar();
-        } else {
+        if (!IsWindowVisible(hwnd)) {
           ShowBar();
+        } else if (channel_) {
+          // Dart clears the bar before hiding it, as it does for Esc.
+          channel_->InvokeMethod("hotkey", nullptr);
+        } else {
+          HideBar();
         }
         return 0;
       }

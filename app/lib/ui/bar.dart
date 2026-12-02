@@ -9,6 +9,7 @@ import '../search/result.dart';
 import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
+import 'settings/settings_view.dart';
 import 'theme.dart';
 
 /// The whole launcher: a search row, the results under their headings
@@ -65,7 +66,8 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   }
 
   void _onShown(double nativeMs) {
-    _focus.requestFocus();
+    // In Settings the field is not on screen to take the keyboard.
+    if (_focus.context != null) _focus.requestFocus();
     final timings = ref.read(timingsProvider);
     if (!timings.enabled) return;
     final clock = Stopwatch()..start();
@@ -127,6 +129,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         if (firstPress) unawaited(_controller.openSelected());
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
+      case LogicalKeyboardKey.comma
+          when HardwareKeyboard.instance.isControlPressed:
+        if (firstPress) _controller.openSettings();
       default:
         return KeyEventResult.ignored;
     }
@@ -156,6 +161,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       }
     });
 
+    final page = ref.watch(barControllerProvider.select((s) => s.page));
     final palette = Palette.of(context);
     final arrive = CurvedAnimation(parent: _appear, curve: Curves.easeOut);
     return Scaffold(
@@ -164,21 +170,24 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         child: ScaleTransition(
           scale: Tween(begin: 0.98, end: 1.0).animate(arrive),
           alignment: Alignment.topCenter,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _SearchRow(
-                controller: _query,
-                focusNode: _focus,
-                onKey: _onKey,
-                onChanged: _onChanged,
-              ),
-              Container(height: 1, color: palette.line),
-              Expanded(child: _Results(scroll: _scroll)),
-              Container(height: 1, color: palette.line),
-              const _Footer(),
-            ],
-          ),
+          child: switch (page) {
+            BarPage.settings => const SettingsView(),
+            BarPage.search => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SearchRow(
+                  controller: _query,
+                  focusNode: _focus,
+                  onKey: _onKey,
+                  onChanged: _onChanged,
+                ),
+                Container(height: 1, color: palette.line),
+                Expanded(child: _Results(scroll: _scroll)),
+                Container(height: 1, color: palette.line),
+                const _Footer(),
+              ],
+            ),
+          },
         ),
       ),
     );
@@ -578,6 +587,27 @@ class _Footer extends ConsumerWidget {
               )
             else
               Text(hotkey.label, style: mono(size: 11, color: palette.faint)),
+            const SizedBox(width: 10),
+            // Not a Tab stop: Tab must never leave the search field.
+            Tooltip(
+              message: 'Settings (Ctrl+,)',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: ref.read(barControllerProvider.notifier).openSettings,
+                  child: Semantics(
+                    button: true,
+                    label: 'Settings',
+                    child: Icon(
+                      Icons.settings_outlined,
+                      size: 15,
+                      color: palette.faint,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

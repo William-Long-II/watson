@@ -27,6 +27,14 @@ class UsageStore {
     _save();
   }
 
+  /// Forgets everything, and saves.
+  void clear() {
+    _entries.clear();
+    _save();
+  }
+
+  bool get isEmpty => _entries.isEmpty;
+
   /// Uses of [id], discounted by how long ago the last one was. Zero for
   /// something never opened.
   double weight(String id) {

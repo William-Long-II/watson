@@ -10,6 +10,7 @@ class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.brightness,
     required this.surface,
+    required this.side,
     required this.rowSelected,
     required this.line,
     required this.text,
@@ -23,6 +24,7 @@ class Palette extends ThemeExtension<Palette> {
   static const dark = Palette(
     brightness: Brightness.dark,
     surface: Color(0xFF2B2C32),
+    side: Color(0xFF26272C),
     rowSelected: Color(0xFF3A2F1E),
     line: Color(0xFF3A3B42),
     text: Color(0xFFE9E8E4),
@@ -37,6 +39,7 @@ class Palette extends ThemeExtension<Palette> {
   static const light = Palette(
     brightness: Brightness.light,
     surface: Color(0xFFFFFFFF),
+    side: Color(0xFFF3F1EC),
     rowSelected: Color(0xFFF7E8CB),
     line: Color(0xFFE1DFDA),
     text: Color(0xFF1E1F23),
@@ -51,6 +54,9 @@ class Palette extends ThemeExtension<Palette> {
 
   /// The window background.
   final Color surface;
+
+  /// The sidebar in Settings.
+  final Color side;
 
   /// The highlighted row: the surface warmed toward amber.
   final Color rowSelected;
@@ -76,6 +82,9 @@ class Palette extends ThemeExtension<Palette> {
 
   /// A faint overlay of [alpha] (0-255) for fills and outlines.
   Color ink(int alpha) => inkBase.withAlpha(alpha);
+
+  /// The fill of a card of settings.
+  Color get card => ink(brightness == Brightness.dark ? 0x08 : 0x05);
 
   /// The window outline: [ink] at 12% laid over [surface], as 0xRRGGBB.
   int get borderRgb =>
@@ -105,6 +114,9 @@ abstract final class Metrics {
 abstract final class Motion {
   /// The bar's contents arriving after the hotkey.
   static const appear = Duration(milliseconds: 110);
+
+  /// A switch sliding over.
+  static const toggle = Duration(milliseconds: 140);
 }
 
 const monoFamily = 'JetBrains Mono';

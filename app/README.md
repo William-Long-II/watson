@@ -81,9 +81,21 @@ draws them in about a tenth of a second and then asks Windows again in
 the background, replacing any that changed. It can be deleted at any
 time.
 
-"Start at sign-in" in the notification-area menu adds or removes a
-`Watson` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+`settings.json` holds the theme, the hotkey and whether use affects
+the order. Anything in it that this version does not understand keeps
+its default.
+
+"Start at sign-in" is not in that file: Windows holds it, as a `Watson`
+value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 that points at the running executable.
+
+## Settings
+
+Ctrl+, in the bar, the gear in its footer, or "Settings" in the
+notification-area menu. Settings takes the bar's place in the same
+window, with sections down the left as in Shush; Esc goes back to
+search. While it is up the window stays open when another window takes
+focus, and the hotkey closes it.
 
 ## Where it stands
 
@@ -95,21 +107,22 @@ Done:
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
-- Notification-area icon: click to show, right-click for Show, Start
-  at sign-in and Quit
+- Notification-area icon: click to show, right-click for Show,
+  Settings and Quit
+- Settings: start at sign-in, a hotkey you choose, rank by use, clear
+  usage history, theme
 - Icons kept between launches
 
 Not yet, in rough order:
 
 1. Store apps, which have no Start Menu shortcut
-2. Settings window, with the hotkey choosable
-3. Calculator and unit conversion
-4. Web searches
-5. Clipboard history
-6. Snippets
-7. Files
-8. Open windows and browser tabs
-9. Notes
-10. Scenes and script commands
-11. Updater, installer and signing
-12. macOS, then Linux
+2. Calculator and unit conversion
+3. Web searches
+4. Clipboard history
+5. Snippets
+6. Files
+7. Open windows and browser tabs
+8. Notes
+9. Scenes and script commands
+10. Updater, installer and signing
+11. macOS, then Linux

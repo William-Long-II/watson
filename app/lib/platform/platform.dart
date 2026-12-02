@@ -4,26 +4,67 @@ library;
 
 import 'dart:typed_data';
 
-/// A global key combination, in the operating system's own codes.
+/// A global key combination: some of Ctrl, Alt and Shift with one key.
 class Hotkey {
   const Hotkey({
-    required this.modifiers,
+    this.ctrl = false,
+    this.alt = false,
+    this.shift = false,
     required this.key,
-    required this.label,
   });
 
-  /// Alt+Space, as Win32 `MOD_ALT` and `VK_SPACE`.
-  static const altSpace = Hotkey(
-    modifiers: 0x0001,
-    key: 0x20,
-    label: 'Alt+Space',
-  );
+  static const altSpace = Hotkey(alt: true, key: 'Space');
 
-  final int modifiers;
-  final int key;
+  final bool ctrl;
+  final bool alt;
+  final bool shift;
+
+  /// `Space`, a capital letter, a digit, or `F1` to `F12`.
+  final String key;
+
+  static final _keys = RegExp(r'^(Space|[A-Z]|[0-9]|F[1-9]|F1[0-2])$');
+
+  /// Whether [key] is one a hotkey can end in.
+  static bool isKey(String key) => _keys.hasMatch(key);
+
+  /// Without a modifier the key could no longer be typed anywhere.
+  bool get isUsable => (ctrl || alt || shift) && isKey(key);
 
   /// How the combination is written for the user.
-  final String label;
+  String get label =>
+      [if (ctrl) 'Ctrl', if (alt) 'Alt', if (shift) 'Shift', key].join('+');
+
+  Map<String, Object> toJson() => {
+    'ctrl': ctrl,
+    'alt': alt,
+    'shift': shift,
+    'key': key,
+  };
+
+  /// Null when [json] is not a hotkey this version can register.
+  static Hotkey? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final key = json['key'];
+    if (key is! String) return null;
+    final hotkey = Hotkey(
+      ctrl: json['ctrl'] == true,
+      alt: json['alt'] == true,
+      shift: json['shift'] == true,
+      key: key,
+    );
+    return hotkey.isUsable ? hotkey : null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Hotkey &&
+      other.ctrl == ctrl &&
+      other.alt == alt &&
+      other.shift == shift &&
+      other.key == key;
+
+  @override
+  int get hashCode => Object.hash(ctrl, alt, shift, key);
 }
 
 sealed class BarWindowEvent {
@@ -44,13 +85,24 @@ final class BarBlurred extends BarWindowEvent {
   const BarBlurred();
 }
 
+/// The hotkey was pressed while the bar was already on screen.
+final class BarHotkeyWhileOpen extends BarWindowEvent {
+  const BarHotkeyWhileOpen();
+}
+
+/// "Settings" was chosen from the notification-area menu.
+final class SettingsRequested extends BarWindowEvent {
+  const SettingsRequested();
+}
+
 /// The bar's native window.
 abstract interface class BarWindow {
   Stream<BarWindowEvent> get events;
 
-  /// Makes [hotkey] show and hide the bar. False when another app
-  /// already holds that combination.
-  Future<bool> setHotkey(Hotkey hotkey);
+  /// Makes [hotkey] show the bar, in place of any earlier one. False
+  /// when another app already holds that combination. With null, no
+  /// hotkey is held, which is how a new one can be typed.
+  Future<bool> setHotkey(Hotkey? hotkey);
 
   /// Hides the bar once the current frame is drawn, and gives focus
   /// back to the window the user came from.
@@ -60,6 +112,12 @@ abstract interface class BarWindow {
   Future<void> setBorderColor(int rgb);
 
   Future<void> quit();
+}
+
+/// Whether the OS starts the app when the user signs in.
+abstract interface class SignInLaunch {
+  Future<bool> isEnabled();
+  Future<void> setEnabled(bool enabled);
 }
 
 /// Opens things with the app the OS associates with them.

@@ -6,6 +6,7 @@ import '../search/engine.dart';
 import '../search/usage.dart';
 import '../timings.dart';
 import 'icon_store.dart';
+import 'settings.dart';
 
 // The operating system and the disk. `main` supplies the real ones and
 // tests supply fakes; nothing has a default, so a test cannot touch the
@@ -35,6 +36,19 @@ final usageStoreProvider = Provider<UsageStore>(
   (ref) => throw UnimplementedError('usageStoreProvider has no override'),
 );
 
+final settingsStoreProvider = Provider<SettingsStore>(
+  (ref) => throw UnimplementedError('settingsStoreProvider has no override'),
+);
+
+final signInLaunchProvider = Provider<SignInLaunch>(
+  (ref) => throw UnimplementedError('signInLaunchProvider has no override'),
+);
+
+/// Where the app keeps its files, for "Open" in Settings.
+final dataFolderProvider = Provider<String>(
+  (ref) => throw UnimplementedError('dataFolderProvider has no override'),
+);
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
@@ -42,7 +56,9 @@ final appsSourceProvider = Provider<AppsSource>(
 );
 
 final searchEngineProvider = Provider<SearchEngine>(
-  (ref) => SearchEngine([
-    ref.watch(appsSourceProvider),
-  ], ref.watch(usageStoreProvider)),
+  (ref) => SearchEngine(
+    [ref.watch(appsSourceProvider)],
+    ref.watch(usageStoreProvider),
+    rankByUse: ref.watch(settingsProvider.select((s) => s.rankByUse)),
+  ),
 );
