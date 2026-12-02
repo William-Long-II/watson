@@ -1,0 +1,107 @@
+# Watson (Flutter rewrite)
+
+A ground-up rewrite of Watson in Flutter. It sits beside the Tauri app
+in this repo until it can replace it; nothing here shares code or data
+files with the Tauri app.
+
+Windows only so far.
+
+## Run, test, time
+
+Needs the Flutter SDK and the Visual Studio C++ build tools.
+
+```
+flutter test
+flutter build windows --release
+build\windows\x64\runner\Release\watson.exe
+```
+
+Alt+Space opens the bar. Esc, Alt+Space again, or clicking elsewhere
+closes it. Ctrl+Q quits. A second copy exits at once.
+
+`tool\drive.ps1` presses real keys against the release build and prints
+hotkey-to-visible time, whether focus was taken and given back, memory,
+and keystroke-to-frame time:
+
+```
+powershell -ExecutionPolicy Bypass -File tool\drive.ps1 -Rounds 20
+```
+
+Run it after any change to the window, focus or search path.
+
+## Layout
+
+| Folder | Holds | May import |
+|---|---|---|
+| `lib/search` | Matching, ranking, usage counts, the `SearchSource` contract | Dart only |
+| `lib/apps` | The apps source and the `AppCatalog` contract | `search` |
+| `lib/platform` | Contracts for what the OS provides | Dart only |
+| `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
+| `lib/state` | Riverpod providers and the bar's controller | everything above |
+| `lib/ui` | Widgets and the theme | `state`, `search` |
+| `windows/runner` | The native window: hotkey, show, hide, focus | |
+
+`main.dart` is the only place the real Windows classes are named.
+
+## Rules
+
+- **A source answers a keystroke from memory.** `SearchSource.search`
+  runs on the UI thread on every key. Anything slow goes in `refresh`,
+  which fills the snapshot `search` reads. The Tauri app's slow
+  keystrokes came from breaking this.
+- **The OS sits behind a contract.** Providers for the window, opener,
+  icons, app catalog and usage file have no default, so a test that
+  forgets a fake fails instead of touching the machine. Fakes are in
+  `test/support/fakes.dart`.
+- **No plugins.** Plugin builds need Windows Developer Mode. Native
+  work goes in `windows/runner` or in hand-bound FFI under
+  `lib/platform/windows`.
+- **The window never resizes.** It is 720 x 468 logical pixels; the
+  list scrolls inside it.
+- **Colours and sizes come from `lib/ui/theme.dart`.** Widgets read
+  `Palette.of(context)` and `Metrics`; none names a colour.
+
+## Look
+
+The bar follows the command palette in Shush, so the two apps read as
+one family: the same cool dark and warm light surfaces, amber for the
+row in focus and the letters that matched, JetBrains Mono (Open Font
+License, in `assets/fonts`) for key caps and the quieter half of a row,
+and a 110 ms fade as the bar arrives. The values are in
+`lib/ui/theme.dart`; no Shush code is copied.
+
+## Data
+
+`%APPDATA%\Watson\next\usage.json` holds how often each result was
+opened. It is written beside itself and renamed, and a file that cannot
+be read is set aside as `usage.json.corrupt`.
+
+## Where it stands
+
+Done:
+
+- Hotkey bar that takes focus and gives it back
+- Single instance
+- Start Menu apps with real icons
+- Fuzzy matching, ranked by match quality and then by use
+- Results under headings, with what you open most under "Recent"
+- Light and dark, following Windows
+- Notification-area icon: click to show, right-click for Show and Quit
+
+Not yet, in rough order:
+
+1. Icon cache on disk (reading them takes one to two seconds at each
+   launch, in the background)
+2. Store apps, which have no Start Menu shortcut
+3. Start at sign-in
+4. Settings window, with the hotkey choosable
+5. Calculator and unit conversion
+6. Web searches
+7. Clipboard history
+8. Snippets
+9. Files
+10. Open windows and browser tabs
+11. Notes
+12. Scenes and script commands
+13. Updater, installer and signing
+14. macOS, then Linux

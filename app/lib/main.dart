@@ -1,0 +1,35 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'platform/windows/windows_platform.dart';
+import 'search/usage.dart';
+import 'state/bar_controller.dart';
+import 'state/providers.dart';
+import 'timings.dart';
+import 'ui/app.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final data = watsonDataDirectory();
+  final container = ProviderContainer(
+    overrides: [
+      barWindowProvider.overrideWithValue(WindowsBarWindow()),
+      openerProvider.overrideWithValue(WindowsOpener()),
+      iconSourceProvider.overrideWithValue(WindowsIconSource()),
+      appCatalogProvider.overrideWithValue(StartMenuCatalog()),
+      usageStoreProvider.overrideWithValue(
+        UsageStore(file: File('${data.path}\\usage.json')),
+      ),
+      timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
+    ],
+  );
+
+  runApp(
+    UncontrolledProviderScope(container: container, child: const WatsonApp()),
+  );
+  unawaited(container.read(barControllerProvider.notifier).start());
+}

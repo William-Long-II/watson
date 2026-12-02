@@ -1,0 +1,586 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../search/result.dart';
+import '../state/bar_controller.dart';
+import '../state/icons.dart';
+import '../state/providers.dart';
+import 'theme.dart';
+
+/// The whole launcher: a search row, the results under their headings
+/// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
+/// runs the highlighted row, Esc closes.
+class Bar extends ConsumerStatefulWidget {
+  const Bar({super.key});
+
+  @override
+  ConsumerState<Bar> createState() => _BarState();
+}
+
+class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
+  final _query = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'bar');
+  final _scroll = ScrollController();
+  late final _appear = AnimationController(
+    vsync: this,
+    duration: Motion.appear,
+    value: ref.read(barControllerProvider).visible ? 1 : 0,
+  );
+  Brightness? _outlined;
+
+  BarController get _controller => ref.read(barControllerProvider.notifier);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The outline is drawn by Windows, which has to be told its colour.
+    final palette = Palette.of(context);
+    if (_outlined != palette.brightness) {
+      _outlined = palette.brightness;
+      unawaited(ref.read(barWindowProvider).setBorderColor(palette.borderRgb));
+    }
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _focus.dispose();
+    _scroll.dispose();
+    _appear.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    final timings = ref.read(timingsProvider);
+    final clock = timings.enabled ? (Stopwatch()..start()) : null;
+    _controller.setQuery(text);
+    if (clock == null) return;
+    WidgetsBinding.instance.endOfFrame.then((_) {
+      timings.ms('key', clock.elapsedMicroseconds / 1000, 'len=${text.length}');
+    });
+  }
+
+  void _onShown(double nativeMs) {
+    _focus.requestFocus();
+    final timings = ref.read(timingsProvider);
+    if (!timings.enabled) return;
+    final clock = Stopwatch()..start();
+    WidgetsBinding.instance.endOfFrame.then((_) {
+      timings.ms('show', nativeMs + clock.elapsedMicroseconds / 1000);
+    });
+  }
+
+  /// Scrolls just far enough to bring the highlighted row into view,
+  /// keeping its heading visible when it is the first under one.
+  void _reveal(int index) {
+    if (!_scroll.hasClients) return;
+    var y = Metrics.listPadding;
+    var i = 0;
+    double? top;
+    var firstInSection = false;
+    for (final section in ref.read(barControllerProvider).sections) {
+      y += Metrics.headerHeight;
+      for (var j = 0; j < section.results.length; j++) {
+        if (i == index) {
+          top = y;
+          firstInSection = j == 0;
+        }
+        y += Metrics.rowHeight;
+        i++;
+      }
+    }
+    if (top == null) return;
+    final view = _scroll.position;
+    final lead = firstInSection ? Metrics.headerHeight : 0.0;
+    double? target;
+    if (top - lead < view.pixels) {
+      target = index == 0 ? 0 : top - lead;
+    } else if (top + Metrics.rowHeight > view.pixels + view.viewportDimension) {
+      target =
+          top +
+          Metrics.rowHeight +
+          Metrics.listPadding -
+          view.viewportDimension;
+    }
+    if (target != null) {
+      _scroll.jumpTo(target.clamp(0.0, view.maxScrollExtent));
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final firstPress = event is KeyDownEvent;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _controller.move(1, wrap: true);
+      case LogicalKeyboardKey.arrowUp:
+        _controller.move(-1, wrap: true);
+      case LogicalKeyboardKey.pageDown:
+        _controller.move(8);
+      case LogicalKeyboardKey.pageUp:
+        _controller.move(-8);
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        if (firstPress) unawaited(_controller.openSelected());
+      case LogicalKeyboardKey.escape:
+        if (firstPress) unawaited(_controller.dismiss());
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(barControllerProvider.select((s) => s.query), (_, query) {
+      // Dismissing clears the query from outside the field.
+      if (_query.text != query) _query.text = query;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+    ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
+      _reveal(index);
+    });
+    ref.listen(barControllerProvider.select((s) => s.lastShown), (_, shown) {
+      if (shown != null) _onShown(shown.nativeMs);
+    });
+    ref.listen(barControllerProvider.select((s) => s.visible), (_, visible) {
+      // Hidden, the window keeps its last frame. Leaving it blank means
+      // the next show starts from blank instead of flashing the old bar.
+      if (visible) {
+        unawaited(_appear.forward(from: 0));
+      } else {
+        _appear.value = 0;
+      }
+    });
+
+    final palette = Palette.of(context);
+    final arrive = CurvedAnimation(parent: _appear, curve: Curves.easeOut);
+    return Scaffold(
+      body: FadeTransition(
+        opacity: arrive,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.98, end: 1.0).animate(arrive),
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SearchRow(
+                controller: _query,
+                focusNode: _focus,
+                onKey: _onKey,
+                onChanged: _onChanged,
+              ),
+              Container(height: 1, color: palette.line),
+              Expanded(child: _Results(scroll: _scroll)),
+              Container(height: 1, color: palette.line),
+              const _Footer(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchRow extends StatelessWidget {
+  const _SearchRow({
+    required this.controller,
+    required this.focusNode,
+    required this.onKey,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final FocusOnKeyEventCallback onKey;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    const size = 15.5;
+    return SizedBox(
+      height: Metrics.searchHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Icon(Icons.search_rounded, size: 18, color: palette.dim),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Focus(
+                onKeyEvent: onKey,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  onChanged: onChanged,
+                  cursorColor: palette.amber,
+                  cursorWidth: 1.5,
+                  style: TextStyle(
+                    fontSize: size,
+                    color: palette.text,
+                    height: 1.2,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    hintText: 'Search apps',
+                    hintStyle: TextStyle(
+                      fontSize: size,
+                      color: palette.faint,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const _KeyCap('Esc'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Results extends ConsumerWidget {
+  const _Results({required this.scroll});
+
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sections = ref.watch(barControllerProvider.select((s) => s.sections));
+    final selected = ref.watch(barControllerProvider.select((s) => s.selected));
+    final icons = ref.watch(iconsProvider);
+    if (sections.isEmpty) return const _Empty();
+
+    final controller = ref.read(barControllerProvider.notifier);
+    final rows = <Widget>[];
+    var index = 0;
+    for (final section in sections) {
+      rows.add(_Header(section.title));
+      for (final result in section.results) {
+        final i = index++;
+        rows.add(
+          _Row(
+            key: ValueKey('row-${section.title}-${result.id}'),
+            result: result,
+            icon: icons[result.iconPath],
+            selected: i == selected,
+            onHover: () => controller.select(i),
+            onTap: () {
+              controller.select(i);
+              unawaited(controller.openSelected());
+            },
+          ),
+        );
+      }
+    }
+    // At most fifty rows, so they are all built; headings make the
+    // heights uneven, which a lazy list would have to measure.
+    return ListView(
+      controller: scroll,
+      padding: const EdgeInsets.symmetric(vertical: Metrics.listPadding),
+      children: rows,
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: Metrics.headerHeight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.8,
+            color: Palette.of(context).faint,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    super.key,
+    required this.result,
+    required this.icon,
+    required this.selected,
+    required this.onHover,
+    required this.onTap,
+  });
+
+  final SearchResult result;
+  final ui.Image? icon;
+  final bool selected;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final subtitle = result.subtitle;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      // onHover, not onEnter: rows sliding under a still pointer while
+      // the user arrows through the list must not steal the highlight.
+      onHover: (_) {
+        if (!selected) onHover();
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: result.title,
+          child: Container(
+            height: Metrics.rowHeight,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? palette.rowSelected : null,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 2.5,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: selected ? palette.amber : null,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox.square(
+                  dimension: Metrics.iconSize,
+                  child: icon == null
+                      ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: palette.ink(0x0F),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        )
+                      : RawImage(
+                          image: icon,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  flex: 0,
+                  child: _Title(result: result, selected: selected),
+                ),
+                if (subtitle != null && subtitle.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mono(size: 11.5, color: palette.faint),
+                    ),
+                  ),
+                ] else
+                  const Spacer(),
+                if (selected) ...[
+                  const SizedBox(width: 10),
+                  Text('↵', style: mono(size: 11, color: palette.amber)),
+                  const SizedBox(width: 4),
+                  Text(
+                    result.action.label,
+                    style: TextStyle(fontSize: 11.5, color: palette.text),
+                  ),
+                ],
+                const SizedBox(width: 10),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A result's title with the letters the query matched picked out.
+class _Title extends StatelessWidget {
+  const _Title({required this.result, required this.selected});
+
+  final SearchResult result;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final base = TextStyle(
+      fontSize: 13.5,
+      color: palette.text,
+      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+    );
+    final matched = base.copyWith(
+      color: palette.amber,
+      fontWeight: FontWeight.w600,
+    );
+    final title = result.title;
+    final hits = result.highlights.toSet();
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (var i = 1; i <= title.length; i++) {
+      // Close a run where the matched-ness changes, and at the end.
+      if (i < title.length && hits.contains(i) == hits.contains(start)) {
+        continue;
+      }
+      spans.add(
+        TextSpan(
+          text: title.substring(start, i),
+          style: hits.contains(start) ? matched : base,
+        ),
+      );
+      start = i;
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+class _Empty extends ConsumerWidget {
+  const _Empty();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final indexing = ref.watch(barControllerProvider.select((s) => s.indexing));
+    final query = ref.watch(
+      barControllerProvider.select((s) => s.query.trim()),
+    );
+    final String headline;
+    final String? advice;
+    if (indexing) {
+      headline = 'Finding your apps…';
+      advice = null;
+    } else if (query.isEmpty) {
+      headline = 'No apps found';
+      advice = 'Watson lists the apps in your Start Menu.';
+    } else {
+      headline = 'No matches for “$query”';
+      advice = 'Try part of the name, or its initials.';
+    }
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(headline, style: TextStyle(fontSize: 13, color: palette.dim)),
+          if (advice != null) ...[
+            const SizedBox(height: 4),
+            Text(advice, style: TextStyle(fontSize: 12, color: palette.faint)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A key drawn as a small outlined cap.
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(label, style: mono(size: 10.5, color: palette.faint)),
+    );
+  }
+}
+
+class _Footer extends ConsumerWidget {
+  const _Footer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final taken = ref.watch(barControllerProvider.select((s) => s.hotkeyTaken));
+    final hotkey = ref.watch(barControllerProvider.select((s) => s.hotkey));
+    final action = ref.watch(
+      barControllerProvider.select((s) => s.selectedResult?.action.label),
+    );
+
+    Widget pair(String keys, String label) => Padding(
+      padding: const EdgeInsets.only(right: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _KeyCap(keys),
+          const SizedBox(width: 5),
+          Text(label, style: TextStyle(fontSize: 11.5, color: palette.faint)),
+        ],
+      ),
+    );
+
+    return SizedBox(
+      height: Metrics.footerHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            // The warning on the right matters more, so the hints are
+            // clipped when the two do not fit.
+            Expanded(
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  maxWidth: double.infinity,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      pair('↑↓', 'Move'),
+                      if (action != null) pair('↵', action),
+                      pair('Esc', 'Close'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (taken)
+              Text(
+                '${hotkey.label} is used by another app',
+                style: TextStyle(fontSize: 11.5, color: palette.warnText),
+              )
+            else
+              Text(hotkey.label, style: mono(size: 11, color: palette.faint)),
+          ],
+        ),
+      ),
+    );
+  }
+}
