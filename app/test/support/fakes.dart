@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/usage.dart';
+import 'package:watson/state/icon_store.dart';
 import 'package:watson/state/providers.dart';
 
 class FakeBarWindow implements BarWindow {
@@ -43,10 +44,15 @@ class FakeOpener implements Opener {
 }
 
 class FakeIconSource implements IconSource {
+  /// What the OS has for each path; a path left out has no icon.
+  final icons = <String, IconPixels>{};
+  int loads = 0;
+
   @override
-  Future<List<IconPixels?>> load(List<String> paths) async => [
-    for (final _ in paths) null,
-  ];
+  Future<List<IconPixels?>> load(List<String> paths) async {
+    loads++;
+    return [for (final path in paths) icons[path]];
+  }
 }
 
 class FakeAppCatalog implements AppCatalog {
@@ -68,13 +74,18 @@ class Fakes {
 
   final window = FakeBarWindow();
   final opener = FakeOpener();
+  final icons = FakeIconSource();
+
+  /// Keeps nothing unless a test gives it a file.
+  IconStore iconStore = IconStore();
   final FakeAppCatalog catalog;
   final UsageStore usage;
 
   List<Override> get overrides => [
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
-    iconSourceProvider.overrideWithValue(FakeIconSource()),
+    iconSourceProvider.overrideWithValue(icons),
+    iconStoreProvider.overrideWithValue(iconStore),
     appCatalogProvider.overrideWithValue(catalog),
     usageStoreProvider.overrideWithValue(usage),
   ];

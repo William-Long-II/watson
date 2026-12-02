@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'platform/windows/windows_platform.dart';
 import 'search/usage.dart';
 import 'state/bar_controller.dart';
+import 'state/icon_store.dart';
 import 'state/providers.dart';
 import 'timings.dart';
 import 'ui/app.dart';
@@ -20,6 +21,9 @@ void main() {
       barWindowProvider.overrideWithValue(WindowsBarWindow()),
       openerProvider.overrideWithValue(WindowsOpener()),
       iconSourceProvider.overrideWithValue(WindowsIconSource()),
+      iconStoreProvider.overrideWithValue(
+        IconStore(file: File('${data.path}\\icons.bin')),
+      ),
       appCatalogProvider.overrideWithValue(StartMenuCatalog()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),

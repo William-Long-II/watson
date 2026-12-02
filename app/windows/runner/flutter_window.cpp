@@ -6,6 +6,8 @@
 #include <windowsx.h>
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
@@ -17,6 +19,42 @@ constexpr UINT kTrayId = 1;
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuQuit = 2;
+constexpr UINT kMenuStartAtSignIn = 3;
+
+// Windows runs every command under this key when the user signs in.
+constexpr wchar_t kRunKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kRunValue[] = L"Watson";
+
+// This executable's path in quotes, as the Run key wants it.
+std::wstring RunCommand() {
+  std::vector<wchar_t> path(32768);
+  GetModuleFileName(nullptr, path.data(), static_cast<DWORD>(path.size()));
+  return L"\"" + std::wstring(path.data()) + L"\"";
+}
+
+// True only when the entry starts this copy of Watson, so a stale entry
+// left by a copy that has moved shows as off and is fixed by ticking it.
+bool StartsAtSignIn() {
+  std::vector<wchar_t> value(32768);
+  DWORD size = static_cast<DWORD>(value.size() * sizeof(wchar_t));
+  if (RegGetValue(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ,
+                  nullptr, value.data(), &size) != ERROR_SUCCESS) {
+    return false;
+  }
+  return _wcsicmp(value.data(), RunCommand().c_str()) == 0;
+}
+
+void SetStartsAtSignIn(bool on) {
+  if (on) {
+    const std::wstring command = RunCommand();
+    RegSetKeyValue(
+        HKEY_CURRENT_USER, kRunKey, kRunValue, REG_SZ, command.c_str(),
+        static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+  } else {
+    RegDeleteKeyValue(HKEY_CURRENT_USER, kRunKey, kRunValue);
+  }
+}
 
 int64_t Ticks() {
   LARGE_INTEGER now;
@@ -168,6 +206,10 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
   HMENU menu = CreatePopupMenu();
   AppendMenu(menu, MF_STRING, kMenuShow, L"Show Watson");
   AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
+  const bool at_sign_in = StartsAtSignIn();
+  AppendMenu(menu, MF_STRING | (at_sign_in ? MF_CHECKED : 0),
+             kMenuStartAtSignIn, L"Start at sign-in");
+  AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenu(menu, MF_STRING, kMenuQuit, L"Quit Watson");
   SetMenuDefaultItem(menu, kMenuShow, FALSE);
 
@@ -182,6 +224,8 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
 
   if (choice == kMenuShow) {
     ShowBar();
+  } else if (choice == kMenuStartAtSignIn) {
+    SetStartsAtSignIn(!at_sign_in);
   } else if (choice == kMenuQuit) {
     DestroyWindow(hwnd);
   }

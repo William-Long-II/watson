@@ -5,6 +5,7 @@ import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../search/usage.dart';
 import '../timings.dart';
+import 'icon_store.dart';
 
 // The operating system and the disk. `main` supplies the real ones and
 // tests supply fakes; nothing has a default, so a test cannot touch the
@@ -20,6 +21,10 @@ final openerProvider = Provider<Opener>(
 
 final iconSourceProvider = Provider<IconSource>(
   (ref) => throw UnimplementedError('iconSourceProvider has no override'),
+);
+
+final iconStoreProvider = Provider<IconStore>(
+  (ref) => throw UnimplementedError('iconStoreProvider has no override'),
 );
 
 final appCatalogProvider = Provider<AppCatalog>(

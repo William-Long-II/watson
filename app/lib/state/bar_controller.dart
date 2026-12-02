@@ -90,7 +90,9 @@ class BarController extends Notifier<BarState> {
         .setHotkey(state.hotkey);
     state = state.copyWith(hotkeyTaken: !registered);
 
+    final clock = Stopwatch()..start();
     await ref.read(searchEngineProvider).refresh();
+    ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
     state = state.copyWith(indexing: false);
     _search(state.query);
     unawaited(

@@ -76,6 +76,15 @@ and a 110 ms fade as the bar arrives. The values are in
 opened. It is written beside itself and renamed, and a file that cannot
 be read is set aside as `usage.json.corrupt`.
 
+`icons.bin` beside it holds the icons from the last run, so a launch
+draws them in about a tenth of a second and then asks Windows again in
+the background, replacing any that changed. It can be deleted at any
+time.
+
+"Start at sign-in" in the notification-area menu adds or removes a
+`Watson` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+that points at the running executable.
+
 ## Where it stands
 
 Done:
@@ -86,22 +95,21 @@ Done:
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
-- Notification-area icon: click to show, right-click for Show and Quit
+- Notification-area icon: click to show, right-click for Show, Start
+  at sign-in and Quit
+- Icons kept between launches
 
 Not yet, in rough order:
 
-1. Icon cache on disk (reading them takes one to two seconds at each
-   launch, in the background)
-2. Store apps, which have no Start Menu shortcut
-3. Start at sign-in
-4. Settings window, with the hotkey choosable
-5. Calculator and unit conversion
-6. Web searches
-7. Clipboard history
-8. Snippets
-9. Files
-10. Open windows and browser tabs
-11. Notes
-12. Scenes and script commands
-13. Updater, installer and signing
-14. macOS, then Linux
+1. Store apps, which have no Start Menu shortcut
+2. Settings window, with the hotkey choosable
+3. Calculator and unit conversion
+4. Web searches
+5. Clipboard history
+6. Snippets
+7. Files
+8. Open windows and browser tabs
+9. Notes
+10. Scenes and script commands
+11. Updater, installer and signing
+12. macOS, then Linux
