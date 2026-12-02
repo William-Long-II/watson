@@ -108,7 +108,7 @@ Done:
 
 - Hotkey bar that takes focus and gives it back
 - Single instance
-- Start Menu apps with real icons
+- Start Menu apps and packaged (Store) apps, with real icons
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
@@ -120,14 +120,13 @@ Done:
 
 Not yet, in rough order:
 
-1. Store apps, which have no Start Menu shortcut
-2. Calculator and unit conversion
-3. Web searches
-4. Clipboard history
-5. Snippets
-6. Files
-7. Open windows and browser tabs
-8. Notes
-9. Scenes and script commands
-10. Updater, installer and signing
-11. macOS, then Linux
+1. Calculator and unit conversion
+2. Web searches
+3. Clipboard history
+4. Snippets
+5. Files
+6. Open windows and browser tabs
+7. Notes
+8. Scenes and script commands
+9. Updater, installer and signing
+10. macOS, then Linux

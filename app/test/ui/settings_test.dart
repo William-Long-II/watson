@@ -164,6 +164,27 @@ void main() {
     expect(palette.accent, const Color(0xFF88C0D0));
   });
 
+  testWidgets('choosing a theme again leaves a colour scheme', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Nord'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nord'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().scheme, 'watson');
+    final palette = Palette.of(tester.element(find.text('Dark')));
+    expect(palette.surface, Palette.dark.surface);
+  });
+
   testWidgets('every scheme is offered', (tester) async {
     await pumpSettings(tester);
     await tester.tap(find.text('Appearance'));

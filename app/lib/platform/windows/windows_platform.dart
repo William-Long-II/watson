@@ -115,13 +115,16 @@ List<IconPixels?> _readIcons(List<String> paths) {
   return [for (final path in paths) reader.read(path)];
 }
 
-/// Start Menu shortcuts, for this user and for all users.
-class StartMenuCatalog implements AppCatalog {
+/// Start Menu shortcuts, for this user and for all users, and the
+/// packaged apps that have no shortcut, such as those from the Store.
+class WindowsAppCatalog implements AppCatalog {
   @override
-  Future<List<AppEntry>> scan() => Isolate.run(_scanStartMenu);
+  Future<List<AppEntry>> scan() => Isolate.run(_scanApps);
 }
 
-List<AppEntry> _scanStartMenu() {
+/// Runs in one go, with no awaits, so every shell call stays on the
+/// thread that initialised COM.
+List<AppEntry> _scanApps() {
   final env = Platform.environment;
   final roots = [
     '${env['ProgramData']}\\Microsoft\\Windows\\Start Menu\\Programs',
@@ -152,6 +155,14 @@ List<AppEntry> _scanStartMenu() {
     } on FileSystemException {
       // A folder this user cannot read; the rest still index.
     }
+  }
+  // A packaged app that also has a shortcut keeps the shortcut, which
+  // says where in the Start Menu it sits.
+  for (final app in packagedApps()) {
+    byName.putIfAbsent(
+      app.name.toLowerCase(),
+      () => AppEntry(name: app.name, path: app.path),
+    );
   }
   return byName.values.toList();
 }

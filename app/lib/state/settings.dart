@@ -124,7 +124,10 @@ class SettingsController extends Notifier<Settings> {
   @override
   Settings build() => ref.watch(settingsStoreProvider).read();
 
-  void setTheme(ThemeChoice theme) => _save(state.copyWith(theme: theme));
+  /// Also goes back to Watson's own colours: a named scheme ignores the
+  /// theme, so choosing a theme would otherwise change nothing.
+  void setTheme(ThemeChoice theme) =>
+      _save(state.copyWith(theme: theme, scheme: 'watson'));
 
   void setScheme(String id) => _save(state.copyWith(scheme: id));
 

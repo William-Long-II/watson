@@ -25,7 +25,7 @@ void main() {
       iconStoreProvider.overrideWithValue(
         IconStore(file: File('${data.path}\\icons.bin')),
       ),
-      appCatalogProvider.overrideWithValue(StartMenuCatalog()),
+      appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),

@@ -403,7 +403,8 @@ class _AppearancePage extends ConsumerWidget {
                       note: choice == ThemeChoice.system
                           ? 'Follows Windows'
                           : null,
-                      selected: choice == theme,
+                      // A named scheme has replaced the theme's colours.
+                      selected: choice == theme && chosen.palette == null,
                       onTap: () => settings.setTheme(choice),
                       preview: switch (choice) {
                         ThemeChoice.light => const _BarPreview(Palette.light),

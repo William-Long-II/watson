@@ -77,6 +77,182 @@ final _getDIBits = _gdi32
 final _deleteObject = _gdi32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('DeleteObject');
 
+final _coTaskMemFree = _ole32
+    .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
+      'CoTaskMemFree',
+    );
+final _shCreateItemFromParsingName = _shell32
+    .lookupFunction<
+      Int32 Function(
+        Pointer<Utf16>,
+        Pointer<Void>,
+        Pointer<Uint8>,
+        Pointer<Pointer<IntPtr>>,
+      ),
+      int Function(
+        Pointer<Utf16>,
+        Pointer<Void>,
+        Pointer<Uint8>,
+        Pointer<Pointer<IntPtr>>,
+      )
+    >('SHCreateItemFromParsingName');
+
+/// A GUID such as `43826D1E-E718-42EE-BC55-A1E261C37BFE` in the byte
+/// order COM expects. The caller frees it.
+Pointer<Uint8> _guid(String text) {
+  final hex = text.replaceAll('-', '');
+  int byte(int i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+  // The first three fields are little-endian; the rest is in order.
+  const order = [3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15];
+  final guid = calloc<Uint8>(16);
+  for (var i = 0; i < 16; i++) {
+    guid[i] = byte(order[i]);
+  }
+  return guid;
+}
+
+const _iidShellItem = '43826D1E-E718-42EE-BC55-A1E261C37BFE';
+const _iidEnumShellItems = '70629033-E363-4A28-A567-0DB78006E6D7';
+const _bhidEnumItems = '94F60519-2850-4924-AA5A-D15E84868039';
+const _iidShellItemImageFactory = 'BCC18B79-BA16-442F-80C4-8A59C30C463B';
+
+/// The address of method [slot] in a COM object's vtable.
+int _slot(Pointer<IntPtr> object, int slot) =>
+    Pointer<IntPtr>.fromAddress(object.value)[slot];
+
+void _release(Pointer<IntPtr> object) {
+  Pointer<NativeFunction<Uint32 Function(Pointer<IntPtr>)>>.fromAddress(
+    _slot(object, 2),
+  ).asFunction<int Function(Pointer<IntPtr>)>()(object);
+}
+
+/// The shell item [path] names, asked for as interface [iid]; null when
+/// there is no such item.
+Pointer<IntPtr>? _shellItem(String path, String iid) {
+  final name = path.toNativeUtf16();
+  final riid = _guid(iid);
+  final out = calloc<Pointer<IntPtr>>();
+  final hr = _shCreateItemFromParsingName(name, nullptr, riid, out);
+  final item = out.value;
+  calloc.free(name);
+  calloc.free(riid);
+  calloc.free(out);
+  return hr == 0 && item != nullptr ? item : null;
+}
+
+/// An app installed as a package, which is how Store apps arrive.
+typedef PackagedApp = ({String name, String path});
+
+/// Lists the packaged apps in the shell's Applications folder. Each
+/// [PackagedApp.path] opens with [shellOpen] and has an icon.
+///
+/// The folder also lists every Start Menu shortcut; those are left to
+/// the Start Menu scan, which knows their folders.
+List<PackagedApp> packagedApps() {
+  _coInitializeEx(nullptr, 2 /* COINIT_APARTMENTTHREADED */);
+  final folder = _shellItem('shell:AppsFolder', _iidShellItem);
+  if (folder == null) return const [];
+
+  final apps = <PackagedApp>[];
+  final handler = _guid(_bhidEnumItems);
+  final riid = _guid(_iidEnumShellItems);
+  final enumOut = calloc<Pointer<IntPtr>>();
+  final itemOut = calloc<Pointer<IntPtr>>();
+  final fetched = calloc<Uint32>();
+  try {
+    // IShellItem::BindToHandler is slot 3.
+    final bind =
+        Pointer<
+              NativeFunction<
+                Int32 Function(
+                  Pointer<IntPtr>,
+                  Pointer<Void>,
+                  Pointer<Uint8>,
+                  Pointer<Uint8>,
+                  Pointer<Pointer<IntPtr>>,
+                )
+              >
+            >.fromAddress(_slot(folder, 3))
+            .asFunction<
+              int Function(
+                Pointer<IntPtr>,
+                Pointer<Void>,
+                Pointer<Uint8>,
+                Pointer<Uint8>,
+                Pointer<Pointer<IntPtr>>,
+              )
+            >();
+    if (bind(folder, nullptr, handler, riid, enumOut) != 0) return apps;
+    final items = enumOut.value;
+    // IEnumShellItems::Next is slot 3.
+    final next =
+        Pointer<
+              NativeFunction<
+                Int32 Function(
+                  Pointer<IntPtr>,
+                  Uint32,
+                  Pointer<Pointer<IntPtr>>,
+                  Pointer<Uint32>,
+                )
+              >
+            >.fromAddress(_slot(items, 3))
+            .asFunction<
+              int Function(
+                Pointer<IntPtr>,
+                int,
+                Pointer<Pointer<IntPtr>>,
+                Pointer<Uint32>,
+              )
+            >();
+    while (next(items, 1, itemOut, fetched) == 0 && fetched.value == 1) {
+      final item = itemOut.value;
+      final name = _displayName(item, 0 /* SIGDN_NORMALDISPLAY */);
+      final id = _displayName(
+        item,
+        0x80018001 /* SIGDN_PARENTRELATIVEPARSING */,
+      );
+      _release(item);
+      // A packaged app's id is "PackageFamily!App". A name that is
+      // still a resource reference never resolved to real words.
+      if (name == null || id == null || !id.contains('!')) continue;
+      if (name.isEmpty || name.startsWith('ms-resource:')) continue;
+      apps.add((name: name, path: '$appsFolderPrefix$id'));
+    }
+    _release(items);
+  } finally {
+    _release(folder);
+    calloc.free(handler);
+    calloc.free(riid);
+    calloc.free(enumOut);
+    calloc.free(itemOut);
+    calloc.free(fetched);
+  }
+  return apps;
+}
+
+/// What a path to an item of the Applications folder starts with.
+const appsFolderPrefix = 'shell:AppsFolder\\';
+
+/// IShellItem::GetDisplayName, slot 5.
+String? _displayName(Pointer<IntPtr> item, int form) {
+  final out = calloc<Pointer<Utf16>>();
+  final hr =
+      Pointer<
+            NativeFunction<
+              Int32 Function(Pointer<IntPtr>, Uint32, Pointer<Pointer<Utf16>>)
+            >
+          >.fromAddress(_slot(item, 5))
+          .asFunction<
+            int Function(Pointer<IntPtr>, int, Pointer<Pointer<Utf16>>)
+          >()(item, form, out);
+  final text = out.value;
+  calloc.free(out);
+  if (hr != 0 || text == nullptr) return null;
+  final name = text.toDartString();
+  _coTaskMemFree(text.cast());
+  return name;
+}
+
 typedef _GetIconNative = Int32 Function(
   Pointer<IntPtr>,
   Int32,
@@ -125,6 +301,8 @@ class ShellIconReader {
 
   /// The icon for the file at [path], or null when the shell has none.
   IconPixels? read(String path) {
+    // Packaged apps are not files, so the image list cannot find them.
+    if (path.startsWith(appsFolderPrefix)) return _itemImage(path);
     final imageList = _imageList;
     final getIcon = _getIcon;
     if (imageList == null || getIcon == null) return null;
@@ -157,6 +335,30 @@ class ShellIconReader {
     }
   }
 
+  /// The 48 px picture the shell draws for the item at [path].
+  IconPixels? _itemImage(String path) {
+    final factory = _shellItem(path, _iidShellItemImageFactory);
+    if (factory == null) return null;
+    final out = calloc<IntPtr>();
+    // IShellItemImageFactory::GetImage is slot 3. Its SIZE argument is
+    // passed by value, which on x64 is one 64-bit integer: cx, then cy.
+    final hr =
+        Pointer<
+              NativeFunction<
+                Int32 Function(Pointer<IntPtr>, Int64, Int32, Pointer<IntPtr>)
+              >
+            >.fromAddress(_slot(factory, 3))
+            .asFunction<
+              int Function(Pointer<IntPtr>, int, int, Pointer<IntPtr>)
+            >()(factory, 48 | (48 << 32), 0, out);
+    final bitmap = out.value;
+    calloc.free(out);
+    _release(factory);
+    if (hr != 0 || bitmap == 0) return null;
+    // Unlike an icon's colour bitmap, this one is already premultiplied.
+    return _bitmapPixels(bitmap, premultiplied: true);
+  }
+
   IconPixels? _pixels(int icon) {
     // ICONINFO: hbmMask at byte 16, hbmColor at byte 24.
     final iconInfo = calloc<Uint8>(32);
@@ -167,12 +369,18 @@ class ShellIconReader {
     final mask = (iconInfo + 16).cast<IntPtr>().value;
     final color = (iconInfo + 24).cast<IntPtr>().value;
     calloc.free(iconInfo);
+    if (mask != 0) _deleteObject(mask);
+    if (color == 0) return null;
+    return _bitmapPixels(color, premultiplied: false);
+  }
 
+  /// Copies [bitmap] out as top-down BGRA and deletes it.
+  IconPixels? _bitmapPixels(int bitmap, {required bool premultiplied}) {
+    final color = bitmap;
     final dc = _getDC(0);
     final header = calloc<Uint8>(40 + 12);
     Pointer<Uint8>? bits;
     try {
-      if (color == 0) return null;
       final fields = header.cast<Int32>();
       fields[0] = 40;
       // With no buffer, GetDIBits fills in the bitmap's size.
@@ -192,14 +400,13 @@ class ShellIconReader {
       if (_getDIBits(dc, color, 0, height, bits, header, 0) == 0) return null;
 
       final bytes = Uint8List.fromList(bits.asTypedList(length));
-      _premultiply(bytes);
+      if (!premultiplied) _premultiply(bytes);
       return IconPixels(bytes, width, height);
     } finally {
       if (bits != null) calloc.free(bits);
       calloc.free(header);
       _releaseDC(0, dc);
-      if (color != 0) _deleteObject(color);
-      if (mask != 0) _deleteObject(mask);
+      _deleteObject(color);
     }
   }
 
