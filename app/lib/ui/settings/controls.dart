@@ -180,8 +180,11 @@ class SettingsRow extends StatelessWidget {
     this.detail,
     this.control,
     this.note,
+    this.leading,
   });
 
+  /// Before the title, such as the keyword that triggers the row.
+  final Widget? leading;
   final String title;
   final String? detail;
   final Widget? control;
@@ -199,6 +202,10 @@ class SettingsRow extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (leading != null) ...[
+                SizedBox(width: 44, child: Center(child: leading)),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,6 +222,8 @@ class SettingsRow extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         detail!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,
@@ -288,6 +297,82 @@ class SettingsSwitch extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A key or keyword drawn as a small outlined cap.
+class KeyCap extends StatelessWidget {
+  const KeyCap(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(label, style: mono(size: 10.5, color: palette.faint)),
+    );
+  }
+}
+
+/// A one-line text field in the style of the other controls.
+class SettingsInput extends StatelessWidget {
+  const SettingsInput({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.mono = false,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+
+  /// For things typed exactly: keywords and addresses.
+  final bool mono;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    TextStyle style(Color color) => TextStyle(
+      fontFamily: mono ? monoFamily : null,
+      fontSize: mono ? 11.5 : 12.5,
+      color: color,
+    );
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(7),
+      borderSide: BorderSide(color: color),
+    );
+    return SizedBox(
+      height: 30,
+      child: TextField(
+        controller: controller,
+        onSubmitted: (_) => onSubmitted?.call(),
+        cursorColor: palette.accent,
+        cursorWidth: 1.5,
+        style: style(palette.text),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: palette.ink(0x14),
+          hoverColor: Colors.transparent,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 8,
+          ),
+          hintText: hint,
+          hintStyle: style(palette.faint),
+          enabledBorder: border(Colors.transparent),
+          focusedBorder: border(palette.accent.withValues(alpha: 0.6)),
         ),
       ),
     );

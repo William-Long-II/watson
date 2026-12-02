@@ -42,9 +42,10 @@ class AppsSource implements SearchSource {
 
   @override
   List<SearchResult> search(String query) {
+    final typed = query.toLowerCase();
     final results = <SearchResult>[];
     for (final app in _apps) {
-      final match = fuzzyMatch(query, app.key);
+      final match = fuzzyMatch(typed, app.key);
       if (match == null) continue;
       results.add(
         SearchResult(

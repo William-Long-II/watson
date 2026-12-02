@@ -1,0 +1,103 @@
+import '../search/result.dart';
+import '../search/source.dart';
+import 'web_search.dart';
+
+/// Offers to search the web, or to open an address that was typed.
+class WebSource implements SearchSource {
+  WebSource({required this.searches, required this.offerForAnything});
+
+  /// The sites that can be searched, in the user's order.
+  final List<WebSearch> searches;
+
+  /// Whether the first of [searches] is offered for every query.
+  final bool offerForAnything;
+
+  /// A keyword search or a full address is what the user meant, so it
+  /// goes above any app. Under the calculator, which is surer still.
+  static const meantScore = 15000;
+
+  /// A bare `name.tld` is probably an address but may be a file or an
+  /// app, so app names that contain it come first.
+  static const likelyScore = 5500;
+
+  /// Last: below the weakest app match.
+  static const offerScore = 100;
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  List<SearchResult> search(String query) {
+    final text = query.trim();
+    if (text.isEmpty) return const [];
+    final results = <SearchResult>[];
+
+    final space = text.indexOf(' ');
+    if (space > 0) {
+      final keyword = text.substring(0, space).toLowerCase();
+      final terms = text.substring(space + 1).trim();
+      for (final search in searches) {
+        if (search.keyword != keyword || terms.isEmpty) continue;
+        results.add(_searchResult(search, terms, meantScore));
+      }
+    }
+
+    final address = _address(text);
+    if (address != null) {
+      results.add(
+        SearchResult(
+          id: 'web:open',
+          title: 'Open ${address.shown}',
+          subtitle: 'In your browser',
+          kind: ResultKind.web,
+          action: OpenUrl(address.url, label: 'Open'),
+          score: address.certain ? meantScore : likelyScore,
+          remembered: false,
+        ),
+      );
+    }
+
+    if (results.isEmpty && offerForAnything && searches.isNotEmpty) {
+      results.add(_searchResult(searches.first, text, offerScore));
+    }
+    return results;
+  }
+
+  SearchResult _searchResult(WebSearch search, String terms, int score) {
+    return SearchResult(
+      id: 'web:${search.keyword}',
+      title: 'Search ${search.name} for “$terms”',
+      kind: ResultKind.web,
+      action: OpenUrl(search.urlFor(terms), label: 'Search'),
+      score: score,
+      remembered: false,
+    );
+  }
+
+  static final _withScheme = RegExp(r'^https?://\S+$', caseSensitive: false);
+  static final _bare = RegExp(
+    r'^[a-z0-9-]+(\.[a-z0-9-]+)*\.([a-z]{2,})(:\d+)?(/\S*)?$',
+    caseSensitive: false,
+  );
+
+  /// Endings that look like a domain but name a file.
+  static const _fileEndings = {
+    'exe', 'lnk', 'msi', 'bat', 'cmd', 'dll', 'txt', 'pdf', 'zip', 'png', //
+    'jpg', 'jpeg', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv',
+    'json', 'md', 'log', 'ini', 'mp3', 'mp4',
+  };
+
+  static ({String url, String shown, bool certain})? _address(String text) {
+    if (_withScheme.hasMatch(text)) {
+      final shown = text.replaceFirst(
+        RegExp(r'^https?://', caseSensitive: false),
+        '',
+      );
+      return (url: text, shown: shown, certain: true);
+    }
+    final match = _bare.firstMatch(text);
+    if (match == null) return null;
+    if (_fileEndings.contains(match.group(2)!.toLowerCase())) return null;
+    return (url: 'https://$text', shown: text, certain: false);
+  }
+}

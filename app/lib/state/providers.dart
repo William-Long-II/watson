@@ -6,6 +6,7 @@ import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../search/usage.dart';
 import '../timings.dart';
+import '../web/web_source.dart';
 import 'icon_store.dart';
 import 'settings.dart';
 
@@ -62,7 +63,14 @@ final appsSourceProvider = Provider<AppsSource>(
 
 final searchEngineProvider = Provider<SearchEngine>(
   (ref) => SearchEngine(
-    [CalculatorSource(), ref.watch(appsSourceProvider)],
+    [
+      CalculatorSource(),
+      ref.watch(appsSourceProvider),
+      WebSource(
+        searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
+        offerForAnything: ref.watch(settingsProvider.select((s) => s.webOffer)),
+      ),
+    ],
     ref.watch(usageStoreProvider),
     rankByUse: ref.watch(settingsProvider.select((s) => s.rankByUse)),
   ),

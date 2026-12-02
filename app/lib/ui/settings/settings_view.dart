@@ -12,15 +12,37 @@ import '../../version.dart';
 import '../schemes.dart';
 import '../theme.dart';
 import 'controls.dart';
+import 'web_page.dart';
 
 enum SettingsSection {
-  general('General', Icons.tune_rounded),
-  appearance('Appearance', Icons.palette_outlined),
-  about('About', Icons.info_outline_rounded);
+  general(
+    'General',
+    Icons.tune_rounded,
+    'Starting Watson, opening it and what it lists first.',
+  ),
+  appearance(
+    'Appearance',
+    Icons.palette_outlined,
+    'How Watson looks on this computer.',
+  ),
+  web(
+    'Web searches',
+    Icons.travel_explore_rounded,
+    'Type a keyword, a space and what to look for: g flutter. '
+        'An address such as github.com opens in your browser.',
+  ),
+  about(
+    'About',
+    Icons.info_outline_rounded,
+    'A keyboard launcher for the apps on this computer.',
+  );
 
-  const SettingsSection(this.label, this.icon);
+  const SettingsSection(this.label, this.icon, this.summary);
   final String label;
   final IconData icon;
+
+  /// The line under the page's title.
+  final String summary;
 }
 
 /// Settings: the sections in a sidebar on the left, the chosen one on
@@ -74,57 +96,67 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           ),
           Container(width: 1, color: palette.line),
           Expanded(
-            child: Stack(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Positioned.fill(
+                // The heading stays put while the page scrolls under
+                // it, and drags the window like the sidebar does.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) =>
+                      unawaited(ref.read(barWindowProvider).startDrag()),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 20, 10, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: SettingsHeader(
+                            title: _section.label,
+                            subtitle: _section.summary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Transform.translate(
+                          offset: const Offset(0, -10),
+                          child: Tooltip(
+                            message: 'Back to search (Esc)',
+                            child: Pressable(
+                              label: 'Close settings',
+                              onPressed: _close,
+                              builder: (context, hovered, focused) => Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: hovered ? palette.ink(0x14) : null,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: focusRing(palette, focused),
+                                ),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: palette.dim,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
                   child: Scrollbar(
                     controller: _scroll,
                     child: SingleChildScrollView(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
                       child: switch (_section) {
                         SettingsSection.general => const _GeneralPage(),
                         SettingsSection.appearance => const _AppearancePage(),
+                        SettingsSection.web => const WebSearchesPage(),
                         SettingsSection.about => const _AboutPage(),
                       },
-                    ),
-                  ),
-                ),
-                // The page's heading drags the window too. Translucent,
-                // so anything scrolled under it still takes clicks.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 48,
-                  height: 56,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onPanStart: (_) =>
-                        unawaited(ref.read(barWindowProvider).startDrag()),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Tooltip(
-                    message: 'Back to search (Esc)',
-                    child: Pressable(
-                      label: 'Close settings',
-                      onPressed: _close,
-                      builder: (context, hovered, focused) => Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: hovered ? palette.ink(0x14) : null,
-                          borderRadius: BorderRadius.circular(7),
-                          border: focusRing(palette, focused),
-                        ),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: palette.dim,
-                        ),
-                      ),
                     ),
                   ),
                 ),
@@ -281,10 +313,6 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsHeader(
-          title: 'General',
-          subtitle: 'Starting Watson, opening it and what it lists first.',
-        ),
         SettingsGroup(
           title: 'Startup',
           children: [
@@ -384,10 +412,6 @@ class _AppearancePage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsHeader(
-          title: 'Appearance',
-          subtitle: 'How Watson looks on this computer.',
-        ),
         SettingsGroup(
           title: 'Theme',
           padding: const EdgeInsets.all(14),
@@ -642,10 +666,6 @@ class _AboutPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsHeader(
-          title: 'About',
-          subtitle: 'A keyboard launcher for the apps on this computer.',
-        ),
         SettingsGroup(
           title: 'Watson',
           children: [

@@ -15,6 +15,15 @@ final class OpenPath extends ResultAction {
   String get label => 'Open';
 }
 
+/// Opens a web address in the default browser.
+final class OpenUrl extends ResultAction {
+  const OpenUrl(this.url, {required this.label});
+  final String url;
+
+  @override
+  final String label;
+}
+
 /// Puts text on the clipboard.
 final class CopyText extends ResultAction {
   const CopyText(this.text);
@@ -26,7 +35,8 @@ final class CopyText extends ResultAction {
 
 enum ResultKind {
   app('Apps'),
-  calculator('Calculator');
+  calculator('Calculator'),
+  web('Web');
 
   const ResultKind(this.sectionTitle);
 

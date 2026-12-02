@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform.dart';
+import '../web/web_search.dart';
 import 'providers.dart';
 
 /// Which of the two looks to use.
@@ -23,6 +24,8 @@ class Settings {
     this.hotkey = Hotkey.altSpace,
     this.rankByUse = true,
     this.scheme = 'watson',
+    this.webSearches = WebSearch.defaults,
+    this.webOffer = true,
   });
 
   final ThemeChoice theme;
@@ -34,17 +37,27 @@ class Settings {
   /// Whether what is opened most rises in the list and fills "Recent".
   final bool rankByUse;
 
+  /// The sites the bar can search, in the order Settings lists them.
+  final List<WebSearch> webSearches;
+
+  /// Whether the first of [webSearches] is offered for anything typed.
+  final bool webOffer;
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
     bool? rankByUse,
     String? scheme,
+    List<WebSearch>? webSearches,
+    bool? webOffer,
   }) {
     return Settings(
       theme: theme ?? this.theme,
       hotkey: hotkey ?? this.hotkey,
       rankByUse: rankByUse ?? this.rankByUse,
       scheme: scheme ?? this.scheme,
+      webSearches: webSearches ?? this.webSearches,
+      webOffer: webOffer ?? this.webOffer,
     );
   }
 
@@ -53,6 +66,8 @@ class Settings {
     'hotkey': hotkey.toJson(),
     'rankByUse': rankByUse,
     'scheme': scheme,
+    'webSearches': [for (final search in webSearches) search.toJson()],
+    'webOffer': webOffer,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -61,11 +76,18 @@ class Settings {
     const defaults = Settings();
     final rankByUse = json['rankByUse'];
     final scheme = json['scheme'];
+    final webSearches = json['webSearches'];
+    final webOffer = json['webOffer'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
       rankByUse: rankByUse is bool ? rankByUse : defaults.rankByUse,
       scheme: scheme is String ? scheme : defaults.scheme,
+      // An empty list is a choice; a missing one is an older file.
+      webSearches: webSearches is List
+          ? [for (final entry in webSearches) ?WebSearch.fromJson(entry)]
+          : defaults.webSearches,
+      webOffer: webOffer is bool ? webOffer : defaults.webOffer,
     );
   }
 }
@@ -130,6 +152,11 @@ class SettingsController extends Notifier<Settings> {
       _save(state.copyWith(theme: theme, scheme: 'watson'));
 
   void setScheme(String id) => _save(state.copyWith(scheme: id));
+
+  void setWebSearches(List<WebSearch> searches) =>
+      _save(state.copyWith(webSearches: searches));
+
+  void setWebOffer(bool offer) => _save(state.copyWith(webOffer: offer));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

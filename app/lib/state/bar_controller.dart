@@ -139,6 +139,8 @@ class BarController extends Notifier<BarState> {
     switch (result.action) {
       case OpenPath(:final path):
         ref.read(openerProvider).open(path);
+      case OpenUrl(:final url):
+        ref.read(openerProvider).open(url);
       case CopyText(:final text):
         await ref.read(clipboardProvider).copy(text);
     }

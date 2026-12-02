@@ -9,6 +9,7 @@ import '../search/result.dart';
 import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
+import 'settings/controls.dart';
 import 'settings/settings_view.dart';
 import 'theme.dart';
 
@@ -240,7 +241,7 @@ class _SearchRow extends StatelessWidget {
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     filled: false,
-                    hintText: 'Search apps, or type a sum',
+                    hintText: 'Search apps and the web, or type a sum',
                     hintStyle: TextStyle(
                       fontSize: size,
                       color: palette.faint,
@@ -251,7 +252,7 @@ class _SearchRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const _KeyCap('Esc'),
+            const KeyCap('Esc'),
           ],
         ),
       ),
@@ -396,6 +397,11 @@ class _Row extends StatelessWidget {
                             size: Metrics.iconSize,
                             color: palette.accent,
                           ),
+                          ResultKind.web => Icon(
+                            Icons.public_rounded,
+                            size: Metrics.iconSize - 2,
+                            color: palette.dim,
+                          ),
                         }
                       : RawImage(
                           image: icon,
@@ -421,7 +427,7 @@ class _Row extends StatelessWidget {
                   const Spacer(),
                 if (selected) ...[
                   const SizedBox(width: 10),
-                  const _KeyCap('Enter'),
+                  const KeyCap('Enter'),
                   const SizedBox(width: 6),
                   Text(
                     result.action.label,
@@ -519,26 +525,6 @@ class _Empty extends ConsumerWidget {
   }
 }
 
-/// A key drawn as a small outlined cap.
-class _KeyCap extends StatelessWidget {
-  const _KeyCap(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: palette.line),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(label, style: mono(size: 10.5, color: palette.faint)),
-    );
-  }
-}
-
 class _Footer extends ConsumerWidget {
   const _Footer();
 
@@ -556,7 +542,7 @@ class _Footer extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _KeyCap(keys),
+          KeyCap(keys),
           const SizedBox(width: 5),
           Text(label, style: TextStyle(fontSize: 11.5, color: palette.faint)),
         ],

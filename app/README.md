@@ -36,6 +36,7 @@ Run it after any change to the window, focus or search path.
 | `lib/search` | Matching, ranking, usage counts, the `SearchSource` contract | Dart only |
 | `lib/apps` | The apps source and the `AppCatalog` contract | `search` |
 | `lib/calc` | Arithmetic, unit conversion and their source | `search` |
+| `lib/web` | Web searches and their source | `search` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
@@ -111,6 +112,8 @@ Done:
 - Single instance
 - Start Menu apps and packaged (Store) apps, with real icons
 - Arithmetic and unit conversions in the bar; Enter copies the answer
+- Web searches by keyword (`g flutter`), typed addresses, and a list of
+  search sites editable in Settings
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
@@ -122,12 +125,11 @@ Done:
 
 Not yet, in rough order:
 
-1. Web searches
-2. Clipboard history
-3. Snippets
-4. Files
-5. Open windows and browser tabs
-6. Notes
-7. Scenes and script commands
-8. Updater, installer and signing
-9. macOS, then Linux
+1. Clipboard history
+2. Snippets
+3. Files
+4. Open windows and browser tabs
+5. Notes
+6. Scenes and script commands
+7. Updater, installer and signing
+8. macOS, then Linux

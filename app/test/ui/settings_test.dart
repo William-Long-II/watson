@@ -9,6 +9,7 @@ import 'package:watson/ui/app.dart';
 import 'package:watson/ui/schemes.dart';
 import 'package:watson/ui/settings/controls.dart';
 import 'package:watson/ui/theme.dart';
+import 'package:watson/web/web_search.dart';
 
 import '../support/fakes.dart';
 
@@ -201,6 +202,44 @@ void main() {
     await tester.drag(find.text('Settings'), const Offset(40, 30));
 
     expect(fakes.window.drags, 1);
+  });
+
+  testWidgets('a web search is added, used and removed', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Web searches'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wikipedia', skipOffstage: false), findsOneWidget);
+
+    final fields = find.byType(TextField, skipOffstage: false);
+    await tester.ensureVisible(fields.at(2));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(0), 'so');
+    await tester.enterText(fields.at(1), 'Stack Overflow');
+    await tester.enterText(fields.at(2), 'stackoverflow.com/search?q={query}');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The address must start with https:// or http://.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      fields.at(2),
+      'https://stackoverflow.com/search?q={query}',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().webSearches.last.keyword, 'so');
+
+    final remove = find.bySemanticsLabel('Remove Stack Overflow');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(
+      fakes.settings.read().webSearches,
+      hasLength(WebSearch.defaults.length),
+    );
   });
 
   testWidgets('Clear forgets what was opened', (tester) async {

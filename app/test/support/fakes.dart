@@ -108,7 +108,10 @@ class Fakes {
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
-  final settings = SettingsStore();
+
+  /// Without the web search offered for everything, so a test about
+  /// apps sees only apps; web tests write their own settings.
+  final settings = SettingsStore()..write(const Settings(webOffer: false));
 
   /// Keeps nothing unless a test gives it a file.
   IconStore iconStore = IconStore();
