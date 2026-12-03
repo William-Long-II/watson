@@ -59,6 +59,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call, result) ?? result(FlutterMethodNotImplemented)
     }
+    // Flutter would otherwise start only when the window first shows, and
+    // until it has, there is no hotkey to show the window with.
+    controller.engine.run(withEntrypoint: nil)
     addStatusItem()
 
     super.awakeFromNib()
