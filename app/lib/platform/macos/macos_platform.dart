@@ -6,14 +6,15 @@ import 'package:flutter/services.dart';
 import '../../apps/apps_source.dart';
 import '../platform.dart';
 
-/// Carbon's modifier bits (`optionKey`, `controlKey`, `shiftKey`) and
-/// virtual key code, which is the key's place on the keyboard and not
+/// Carbon's modifier bits (`optionKey`, `controlKey`, `shiftKey`,
+/// `cmdKey`) and virtual key code, which is the key's place on the keyboard and not
 /// its letter. Alt is the Option key.
 ({int modifiers, int key}) macHotkeyCodes(Hotkey hotkey) => (
   modifiers:
       (hotkey.alt ? 0x0800 : 0) |
       (hotkey.ctrl ? 0x1000 : 0) |
-      (hotkey.shift ? 0x0200 : 0),
+      (hotkey.shift ? 0x0200 : 0) |
+      (hotkey.cmd ? 0x0100 : 0),
   key: _keyCodes[hotkey.key]!,
 );
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -414,7 +415,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
             SettingsRow(
               title: 'Open Watson',
               detail:
-                  'Click, then press Ctrl, Alt or Shift with a letter, '
+                  'Click, then press ${Platform.isMacOS ? 'Cmd, ' : ''}Ctrl, Alt or Shift with a letter, '
                   'a digit, Space or F1 to F12.',
               note: hotkeyNote,
               control: HotkeyRecorder(

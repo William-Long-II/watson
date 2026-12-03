@@ -6,12 +6,14 @@ import '../update/release.dart';
 
 import 'dart:typed_data';
 
-/// A global key combination: some of Ctrl, Alt and Shift with one key.
+/// A global key combination: some of Ctrl, Alt, Shift and, on a Mac,
+/// Command with one key.
 class Hotkey {
   const Hotkey({
     this.ctrl = false,
     this.alt = false,
     this.shift = false,
+    this.cmd = false,
     required this.key,
   });
 
@@ -20,6 +22,7 @@ class Hotkey {
   final bool ctrl;
   final bool alt;
   final bool shift;
+  final bool cmd;
 
   /// `Space`, a capital letter, a digit, or `F1` to `F12`.
   final String key;
@@ -30,16 +33,22 @@ class Hotkey {
   static bool isKey(String key) => _keys.hasMatch(key);
 
   /// Without a modifier the key could no longer be typed anywhere.
-  bool get isUsable => (ctrl || alt || shift) && isKey(key);
+  bool get isUsable => (ctrl || alt || shift || cmd) && isKey(key);
 
   /// How the combination is written for the user.
-  String get label =>
-      [if (ctrl) 'Ctrl', if (alt) 'Alt', if (shift) 'Shift', key].join('+');
+  String get label => [
+    if (ctrl) 'Ctrl',
+    if (alt) 'Alt',
+    if (shift) 'Shift',
+    if (cmd) 'Cmd',
+    key,
+  ].join('+');
 
   Map<String, Object> toJson() => {
     'ctrl': ctrl,
     'alt': alt,
     'shift': shift,
+    'cmd': cmd,
     'key': key,
   };
 
@@ -52,6 +61,7 @@ class Hotkey {
       ctrl: json['ctrl'] == true,
       alt: json['alt'] == true,
       shift: json['shift'] == true,
+      cmd: json['cmd'] == true,
       key: key,
     );
     return hotkey.isUsable ? hotkey : null;
@@ -63,10 +73,11 @@ class Hotkey {
       other.ctrl == ctrl &&
       other.alt == alt &&
       other.shift == shift &&
+      other.cmd == cmd &&
       other.key == key;
 
   @override
-  int get hashCode => Object.hash(ctrl, alt, shift, key);
+  int get hashCode => Object.hash(ctrl, alt, shift, cmd, key);
 }
 
 sealed class BarWindowEvent {
