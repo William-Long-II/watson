@@ -1,0 +1,156 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import '../../apps/apps_source.dart';
+import '../platform.dart';
+
+/// Carbon's modifier bits (`optionKey`, `controlKey`, `shiftKey`,
+/// `cmdKey`) and virtual key code, which is the key's place on the keyboard and not
+/// its letter. Alt is the Option key.
+({int modifiers, int key}) macHotkeyCodes(Hotkey hotkey) => (
+  modifiers:
+      (hotkey.alt ? 0x0800 : 0) |
+      (hotkey.ctrl ? 0x1000 : 0) |
+      (hotkey.shift ? 0x0200 : 0) |
+      (hotkey.cmd ? 0x0100 : 0),
+  key: _keyCodes[hotkey.key]!,
+);
+
+const _keyCodes = {
+  'Space': 49,
+  'A': 0, 'S': 1, 'D': 2, 'F': 3, 'H': 4, 'G': 5, 'Z': 6, 'X': 7, //
+  'C': 8, 'V': 9, 'B': 11, 'Q': 12, 'W': 13, 'E': 14, 'R': 15, 'Y': 16,
+  'T': 17, 'O': 31, 'U': 32, 'I': 34, 'P': 35, 'L': 37, 'J': 38, 'K': 40,
+  'N': 45, 'M': 46,
+  '1': 18, '2': 19, '3': 20, '4': 21, '6': 22, '5': 23, '9': 25, '7': 26, //
+  '8': 28, '0': 29,
+  'F1': 122, 'F2': 120, 'F3': 99, 'F4': 118, 'F5': 96, 'F6': 97, //
+  'F7': 98, 'F8': 100, 'F9': 101, 'F10': 109, 'F11': 103, 'F12': 111,
+};
+
+/// `open`, which does what a double click in Finder does.
+class MacOpener implements Opener {
+  @override
+  bool open(String path) {
+    try {
+      // `--` so a name that starts with a dash is not read as an option.
+      return Process.runSync('/usr/bin/open', ['--', path]).exitCode == 0;
+    } on ProcessException {
+      return false;
+    }
+  }
+
+  @override
+  void reveal(String path) {
+    unawaited(
+      Process.start('/usr/bin/open', [
+        '-R',
+        '--',
+        path,
+      ]).then<void>((_) {}, onError: (Object _) {}),
+    );
+  }
+}
+
+UserFolders macUserFolders() {
+  final home = Platform.environment['HOME'] ?? '';
+  return UserFolders(
+    home: home,
+    usual: [
+      for (final name in ['Desktop', 'Documents', 'Downloads'])
+        if (Directory('$home/$name').existsSync()) '$home/$name',
+    ],
+  );
+}
+
+/// The apps in the folders Finder and Launchpad show them from.
+class MacAppCatalog implements AppCatalog {
+  @override
+  Future<List<AppEntry>> scan() async {
+    final home = Platform.environment['HOME'] ?? '';
+    final byName = <String, AppEntry>{};
+    // The user's own first: a copy there is the one they chose.
+    for (final root in [
+      '$home/Applications',
+      '/Applications',
+      '/System/Applications',
+      '/System/Library/CoreServices/Applications',
+    ]) {
+      await _scan(Directory(root), root, 0, byName);
+    }
+    // Finder is an app like any other, kept where no folder above looks.
+    const finder = '/System/Library/CoreServices/Finder.app';
+    if (Directory(finder).existsSync()) {
+      byName.putIfAbsent(
+        'finder',
+        () => AppEntry(name: 'Finder', path: finder),
+      );
+    }
+    return byName.values.toList();
+  }
+
+  /// Apps sit at the top or a folder or two down, as in Utilities.
+  static const _deepest = 2;
+
+  Future<void> _scan(
+    Directory folder,
+    String root,
+    int depth,
+    Map<String, AppEntry> byName,
+  ) async {
+    final List<FileSystemEntity> entries;
+    try {
+      entries = await folder.list(followLinks: false).toList();
+    } on FileSystemException {
+      // Not there, or not this user's to read.
+      return;
+    }
+    for (final entry in entries) {
+      final path = entry.path;
+      final file = path.substring(path.lastIndexOf('/') + 1);
+      if (file.startsWith('.')) continue;
+      if (file.endsWith('.app')) {
+        final name = file.substring(0, file.length - 4);
+        final within = folder.path.length > root.length
+            ? folder.path.substring(root.length + 1).replaceAll('/', ' › ')
+            : null;
+        byName.putIfAbsent(
+          name.toLowerCase(),
+          () => AppEntry(name: name, path: path, folder: within),
+        );
+      } else if (entry is Directory && depth < _deepest) {
+        await _scan(entry, root, depth + 1, byName);
+      }
+    }
+  }
+}
+
+/// The runner asks the workspace for each icon and draws it.
+class MacIconSource implements IconSource {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<List<IconPixels?>> load(List<String> paths) async {
+    if (paths.isEmpty) return const [];
+    final found = await _channel.invokeListMethod<Object?>('loadIcons', paths);
+    return [
+      for (final (index, _) in paths.indexed)
+        switch (found != null && index < found.length ? found[index] : null) {
+          {
+            'bytes': final Uint8List bytes,
+            'width': final int width,
+            'height': final int height,
+          } =>
+            IconPixels(bytes, width, height),
+          _ => null,
+        },
+    ];
+  }
+}
+
+/// Where this user's Watson data is kept.
+Directory macDataDirectory() => Directory(
+  '${Platform.environment['HOME']}/Library/Application Support/Watson',
+);

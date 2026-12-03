@@ -1,0 +1,359 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
+import 'package:watson/ui/app.dart';
+import 'package:watson/ui/schemes.dart';
+import 'package:watson/ui/settings/controls.dart';
+import 'package:watson/ui/theme.dart';
+import 'package:watson/web/web_search.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  late ProviderContainer container;
+
+  /// The bar, shown, with Settings opened by its shortcut.
+  Future<Fakes> pumpSettings(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(720, 468);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final fakes = Fakes(apps: ['Calc', 'Paint']);
+    container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const WatsonApp()),
+    );
+    await container.read(barControllerProvider.notifier).start();
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    return fakes;
+  }
+
+  Finder switchFor(String label) => find.byWidgetPredicate(
+    (widget) => widget is SettingsSwitch && widget.label == label,
+  );
+
+  testWidgets('Ctrl+comma opens Settings and Esc goes back to search', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    expect(find.text('Start at sign-in'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('the gear in the footer opens Settings', (tester) async {
+    await pumpSettings(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start at sign-in'), findsOneWidget);
+  });
+
+  testWidgets('the sign-in switch changes what the OS holds', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.tap(switchFor('Start at sign-in'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.signIn.enabled, isTrue);
+    expect(
+      tester.widget<SettingsSwitch>(switchFor('Start at sign-in')).value,
+      isTrue,
+    );
+  });
+
+  testWidgets('a new hotkey is typed into the recorder', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.tap(find.text('Alt+Space'));
+    await tester.pump();
+    expect(find.text('Press keys…'), findsOneWidget);
+    expect(fakes.window.hotkeys.last, isNull, reason: 'old hotkey let go');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ctrl+K'), findsOneWidget);
+    expect(fakes.settings.read().hotkey, isNot(Hotkey.altSpace));
+    expect(container.read(settingsProvider).hotkey.label, 'Ctrl+K');
+  });
+
+  testWidgets('Esc while recording keeps the hotkey and stays in Settings', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Alt+Space'));
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text('Start at sign-in'), findsOneWidget);
+    expect(fakes.window.hotkeys.last, Hotkey.altSpace);
+  });
+
+  testWidgets('a hotkey another app holds is reported and not kept', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    fakes.window.taken.add(const Hotkey(ctrl: true, key: 'K'));
+    await tester.tap(find.text('Alt+Space'));
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Ctrl+K is used by another app. Still using Alt+Space.'),
+      findsOneWidget,
+    );
+    expect(find.text('Alt+Space'), findsOneWidget);
+  });
+
+  testWidgets('choosing Dark turns the window dark', (tester) async {
+    await pumpSettings(tester);
+
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(settingsProvider).theme, ThemeChoice.dark);
+    final context = tester.element(find.text('Dark'));
+    expect(Theme.of(context).brightness, Brightness.dark);
+  });
+
+  testWidgets('a colour scheme recolours the window and is saved', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Nord'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nord'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().scheme, 'nord');
+    final palette = Palette.of(tester.element(find.text('Nord')));
+    expect(palette.accent, const Color(0xFF88C0D0));
+  });
+
+  testWidgets('choosing a theme again leaves a colour scheme', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Nord'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nord'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().scheme, 'watson');
+    final palette = Palette.of(tester.element(find.text('Dark')));
+    expect(palette.surface, Palette.dark.surface);
+  });
+
+  testWidgets('every scheme is offered', (tester) async {
+    await pumpSettings(tester);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    for (final scheme in Scheme.all) {
+      expect(find.text(scheme.name, skipOffstage: false), findsOneWidget);
+    }
+  });
+
+  testWidgets('dragging the sidebar moves the window', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.drag(find.text('Settings'), const Offset(40, 30));
+
+    expect(fakes.window.drags, 1);
+  });
+
+  testWidgets('a web search is added, used and removed', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Web searches'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wikipedia', skipOffstage: false), findsOneWidget);
+
+    final fields = find.byType(TextField, skipOffstage: false);
+    await tester.ensureVisible(fields.at(2));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(0), 'so');
+    await tester.enterText(fields.at(1), 'Stack Overflow');
+    await tester.enterText(fields.at(2), 'stackoverflow.com/search?q={query}');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The address must start with https:// or http://.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      fields.at(2),
+      'https://stackoverflow.com/search?q={query}',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().webSearches.last.keyword, 'so');
+
+    final remove = find.bySemanticsLabel('Remove Stack Overflow');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(
+      fakes.settings.read().webSearches,
+      hasLength(WebSearch.defaults.length),
+    );
+  });
+
+  testWidgets('a snippet is added, changed and removed', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Snippets'));
+    await tester.pumpAndSettle();
+    expect(find.text('No snippets'), findsOneWidget);
+
+    final fields = find.byType(TextField, skipOffstage: false);
+    await tester.enterText(fields.at(0), 'Sig');
+    await tester.enterText(fields.at(1), 'Signature');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give it some text to paste.'), findsOneWidget);
+
+    await tester.enterText(fields.at(2), 'Kind regards,\nSam');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    final added = fakes.settings.read().snippets.single;
+    expect((added.keyword, added.name), ('sig', 'Signature'));
+    expect(added.text, 'Kind regards,\nSam');
+
+    await tester.tap(find.bySemanticsLabel('Change Signature'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(1), 'Sign-off');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().snippets.single.name, 'Sign-off');
+
+    await tester.tap(find.bySemanticsLabel('Remove Sign-off'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().snippets, isEmpty);
+  });
+
+  testWidgets('a folder is chosen, removed and the usual ones restored', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('C:\\Users\\sam\\Documents'), findsOneWidget);
+
+    fakes.folders.choice = 'D:\\Work';
+    await tester.ensureVisible(find.text('Choose…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose…'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().fileFolders, [
+      'C:\\Users\\sam\\Documents',
+      'C:\\Users\\sam\\Desktop',
+      'D:\\Work',
+    ]);
+    expect(fakes.files.scans.last, hasLength(3));
+
+    // Closing the dialog, or choosing a folder already there, adds none.
+    await tester.tap(find.text('Choose…'));
+    fakes.folders.choice = null;
+    await tester.tap(find.text('Choose…'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().fileFolders, hasLength(3));
+
+    final remove = find.bySemanticsLabel('Remove Documents');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().fileFolders, [
+      'C:\\Users\\sam\\Desktop',
+      'D:\\Work',
+    ]);
+
+    await tester.ensureVisible(find.text('Restore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().fileFolders, hasLength(2));
+    expect(find.text('Work'), findsNothing);
+  });
+
+  testWidgets('turning files off hides the folders', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 files and folders found'), findsOneWidget);
+
+    await tester.tap(switchFor('Find files'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().files, isFalse);
+    expect(find.text('Choose…'), findsNothing);
+  });
+
+  testWidgets('Clear forgets what was opened', (tester) async {
+    final fakes = await pumpSettings(tester);
+    fakes.usage.record('app:c:\\apps\\paint.lnk');
+
+    await tester.ensureVisible(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+
+    expect(fakes.usage.isEmpty, isTrue);
+    expect(find.text('Cleared'), findsOneWidget);
+  });
+
+  testWidgets('About opens the data folder', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+
+    expect(fakes.opener.opened, ['C:\\data']);
+  });
+}

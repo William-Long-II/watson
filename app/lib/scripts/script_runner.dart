@@ -1,0 +1,98 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../platform/platform.dart';
+import 'script_command.dart';
+
+/// Runs scripts as processes of the user's own, with no window.
+class ProcessScriptRunner implements ScriptRunner {
+  const ProcessScriptRunner();
+
+  /// More than this printed is a script gone wrong.
+  static const _most = 1024 * 1024;
+
+  /// As much of what it wrote to stderr as an error row keeps.
+  static const _mostError = 16 * 1024;
+
+  @override
+  Future<String> run(
+    String program,
+    List<String> arguments, {
+    required String query,
+    required Duration timeout,
+    Future<void>? stop,
+  }) async {
+    final script = arguments.isEmpty ? program : arguments.last;
+    final folder = File(script).parent;
+    final Process process;
+    try {
+      process = await Process.start(
+        program,
+        [...arguments, query],
+        workingDirectory: folder.existsSync() ? folder.path : null,
+        environment: {'WATSON_QUERY': query},
+        // Batch files, and anything else the shell knows how to start.
+        runInShell:
+            !program.toLowerCase().endsWith('.exe') && arguments.isEmpty,
+      );
+    } on ProcessException catch (error) {
+      throw ScriptFailure('Could not start $program: ${error.message}');
+    }
+    unawaited(process.stdin.close().catchError((Object _) {}));
+
+    var tooMuch = false;
+    final printed = BytesBuilder(copy: false);
+    final errors = BytesBuilder(copy: false);
+    final out = process.stdout.listen((bytes) {
+      if (tooMuch) return;
+      printed.add(bytes);
+      if (printed.length > _most) {
+        tooMuch = true;
+        process.kill();
+      }
+    });
+    // Read to the end, so a script that says a lot there is not left
+    // waiting for room.
+    final err = process.stderr.listen((bytes) {
+      if (errors.length < _mostError) errors.add(bytes);
+    });
+
+    // Asked for now: a stream that has ended tells nobody who asks after.
+    final read = Future.wait([out.asFuture<void>(), err.asFuture<void>()]);
+
+    var stopped = false;
+    unawaited(
+      stop?.then((_) {
+        stopped = true;
+        process.kill();
+      }),
+    );
+    final int code;
+    try {
+      code = await process.exitCode.timeout(timeout);
+      await read;
+    } on TimeoutException {
+      process.kill();
+      unawaited(out.cancel());
+      unawaited(err.cancel());
+      throw ScriptFailure(
+        'It was still running after ${timeout.inSeconds} seconds.',
+      );
+    }
+    if (stopped) throw const ScriptFailure('Stopped.');
+    if (tooMuch) throw const ScriptFailure('It printed more than 1 MB.');
+    if (code != 0) {
+      final said = utf8.decode(errors.takeBytes(), allowMalformed: true).trim();
+      throw ScriptFailure(
+        said.isEmpty ? 'It ended with status $code.' : 'Status $code: $said',
+      );
+    }
+    try {
+      return utf8.decode(printed.takeBytes());
+    } on FormatException {
+      throw const ScriptFailure('What it printed is not UTF-8.');
+    }
+  }
+}

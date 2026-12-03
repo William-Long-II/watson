@@ -1,0 +1,67 @@
+name: CI (Flutter app)
+
+# Checks the Flutter Watson under app/ and builds it for each OS. The
+# Mac build is kept for a week as an artifact, for trying on a Mac.
+
+on:
+  push:
+    branches: [main, flutter-rewrite]
+    paths: ['app/**', '.github/workflows/app-ci.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/app-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build windows --release
+
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      # The rest of the tests are run on Windows; this one needs a Mac.
+      - run: flutter test test/platform/mac_update_test.dart
+      - run: flutter build macos --release
+      # ditto keeps what makes the folder an app; zip alone does not.
+      - name: Zip the app
+        run: |
+          cd build/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent watson.app "$GITHUB_WORKSPACE/Watson-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Watson-macos
+          path: Watson-macos.zip
+          retention-days: 7
+          if-no-files-found: error

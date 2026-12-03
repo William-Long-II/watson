@@ -1,0 +1,222 @@
+import '../notes/note_store.dart';
+import '../platform/platform.dart';
+import '../scenes/scene.dart';
+
+/// What pressing Enter on a result does.
+sealed class ResultAction {
+  const ResultAction();
+
+  /// The verb shown beside the Enter key, such as "Open".
+  String get label;
+}
+
+/// Opens a file, shortcut or folder the way File Explorer would.
+final class OpenPath extends ResultAction {
+  const OpenPath(this.path);
+  final String path;
+
+  @override
+  String get label => 'Open';
+}
+
+/// Opens a web address in the default browser.
+final class OpenUrl extends ResultAction {
+  const OpenUrl(this.url, {required this.label});
+  final String url;
+
+  @override
+  final String label;
+}
+
+/// Puts text on the clipboard.
+final class CopyText extends ResultAction {
+  const CopyText(this.text);
+  final String text;
+
+  @override
+  String get label => 'Copy';
+}
+
+/// Nothing: the row is there to say something, and Enter leaves it be.
+final class NoAction extends ResultAction {
+  const NoAction();
+
+  @override
+  String get label => '';
+}
+
+/// Puts text on the clipboard and pastes it into the app the user
+/// came from.
+final class PasteText extends ResultAction {
+  const PasteText(this.text);
+  final String text;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Puts files on the clipboard, as copying them in the file manager
+/// would, and pastes them into the app the user came from.
+final class PasteFiles extends ResultAction {
+  const PasteFiles(this.paths);
+  final List<String> paths;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Puts the picture in the PNG file at [path] on the clipboard and
+/// pastes it into the app the user came from.
+final class PasteImage extends ResultAction {
+  const PasteImage(this.path);
+  final String path;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Fills in a snippet's variables, then pastes it as [PasteText] would.
+final class PasteSnippet extends ResultAction {
+  const PasteSnippet(this.template);
+  final String template;
+
+  @override
+  String get label => 'Paste';
+}
+
+/// Opens everything in a scene, one thing after another.
+final class RunScene extends ResultAction {
+  const RunScene(this.scene);
+  final Scene scene;
+
+  @override
+  String get label => 'Start';
+}
+
+/// Brings an open window to the front.
+final class FocusWindow extends ResultAction {
+  const FocusWindow(this.id);
+
+  /// See `OpenWindow.id`.
+  final int id;
+
+  @override
+  String get label => 'Switch';
+}
+
+/// Shows a browser tab, and brings its window to the front.
+final class FocusTab extends ResultAction {
+  const FocusTab(this.tab);
+  final BrowserTab tab;
+
+  @override
+  String get label => 'Switch';
+}
+
+/// Opens a note to be written in: [note], or a new one that starts
+/// with [text]. The window stays open.
+final class EditNote extends ResultAction {
+  const EditNote({this.note, this.text = ''});
+  final Note? note;
+  final String text;
+
+  @override
+  String get label => note == null ? 'Write' : 'Edit';
+}
+
+/// Replaces what is typed in the bar, which stays open.
+final class ShowQuery extends ResultAction {
+  const ShowQuery(this.query);
+  final String query;
+
+  @override
+  String get label => 'Show';
+}
+
+/// Something Watson does itself.
+enum BarCommand { settings, quit, update }
+
+final class RunCommand extends ResultAction {
+  const RunCommand(this.command);
+  final BarCommand command;
+
+  @override
+  String get label => switch (command) {
+    BarCommand.settings => 'Open',
+    BarCommand.quit => 'Quit',
+    BarCommand.update => 'Install',
+  };
+}
+
+enum ResultKind {
+  app('Apps'),
+  window('Windows'),
+  tab('Browser tabs'),
+  file('Files'),
+  note('Notes'),
+  calculator('Calculator'),
+  web('Web'),
+  clipboard('Clipboard'),
+  snippet('Snippets'),
+  scene('Scenes'),
+  script('Scripts'),
+  command('Watson');
+
+  const ResultKind(this.sectionTitle);
+
+  /// The heading results of this kind are listed under.
+  final String sectionTitle;
+}
+
+/// One row in the bar.
+class SearchResult {
+  const SearchResult({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.action,
+    required this.score,
+    this.subtitle,
+    this.highlights = const [],
+    this.iconPath,
+    this.picturePath,
+    this.remembered = true,
+    this.exclusive = false,
+  });
+
+  /// Stable across runs; usage counts are kept under it.
+  final String id;
+  final String title;
+
+  /// Quieter text after the title, such as the folder an app is in.
+  final String? subtitle;
+  final ResultKind kind;
+  final ResultAction action;
+
+  /// How well the title matched the query; see `FuzzyMatch.score`.
+  final int score;
+
+  /// Indexes into [title] of the characters the query matched.
+  final List<int> highlights;
+
+  /// The file whose shell icon represents this result, if any.
+  final String? iconPath;
+
+  /// An image file to show small in place of an icon, if any.
+  final String? picturePath;
+
+  /// Whether opening this counts towards usage. False for answers,
+  /// which are never the same thing twice.
+  final bool remembered;
+
+  /// Whether this answers a keyword the user typed on purpose. When any
+  /// result is exclusive, only the exclusive ones are shown.
+  final bool exclusive;
+}
+
+/// Results under one heading.
+class ResultSection {
+  const ResultSection(this.title, this.results);
+  final String title;
+  final List<SearchResult> results;
+}

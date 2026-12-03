@@ -1,0 +1,132 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+
+import '../../apps/apps_source.dart';
+import '../platform.dart';
+import 'win32.dart';
+
+/// Win32 `MOD_ALT`, `MOD_CONTROL` and `MOD_SHIFT`, and the virtual-key
+/// code: letters and digits are their own character codes, F1 is 0x70.
+({int modifiers, int key}) windowsHotkeyCodes(Hotkey hotkey) => (
+  modifiers:
+      (hotkey.alt ? 0x1 : 0) |
+      (hotkey.ctrl ? 0x2 : 0) |
+      (hotkey.shift ? 0x4 : 0),
+  key: switch (hotkey.key) {
+    'Space' => 0x20,
+    final key when key.length == 1 => key.codeUnitAt(0),
+    final key => 0x6F + int.parse(key.substring(1)),
+  },
+);
+
+/// Runs the Inno Setup installer of a newer Watson without its
+/// pages. It closes this copy if it is still open, and opens the
+/// new one when it is done.
+class WindowsUpdateInstaller implements UpdateInstaller {
+  @override
+  Future<void> install(String path) async {
+    try {
+      await Process.start(path, const [
+        '/SILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+      ], mode: ProcessStartMode.detached);
+    } on ProcessException catch (error) {
+      throw UpdateFailure(
+        'The installer could not be started: ${error.message}',
+      );
+    }
+  }
+}
+
+class WindowsOpener implements Opener {
+  @override
+  bool open(String path) => shellOpen(path);
+
+  @override
+  void reveal(String path) {
+    unawaited(Process.start('explorer.exe', ['/select,', path]));
+  }
+}
+
+UserFolders windowsUserFolders() => UserFolders(
+  home: Platform.environment['USERPROFILE'] ?? '',
+  usual: [
+    ?knownFolder(folderDesktop),
+    ?knownFolder(folderDocuments),
+    ?knownFolder(folderDownloads),
+  ],
+);
+
+class WindowsIconSource implements IconSource {
+  @override
+  Future<List<IconPixels?>> load(List<String> paths) {
+    return Isolate.run(() => _readIcons(paths));
+  }
+}
+
+/// Runs in one go, with no awaits, so every shell call stays on the
+/// thread that initialised COM.
+List<IconPixels?> _readIcons(List<String> paths) {
+  final reader = ShellIconReader();
+  return [for (final path in paths) reader.read(path)];
+}
+
+/// Start Menu shortcuts, for this user and for all users, and the
+/// packaged apps that have no shortcut, such as those from the Store.
+class WindowsAppCatalog implements AppCatalog {
+  @override
+  Future<List<AppEntry>> scan() => Isolate.run(_scanApps);
+}
+
+/// Runs in one go, with no awaits, so every shell call stays on the
+/// thread that initialised COM.
+List<AppEntry> _scanApps() {
+  final env = Platform.environment;
+  final roots = [
+    '${env['ProgramData']}\\Microsoft\\Windows\\Start Menu\\Programs',
+    '${env['APPDATA']}\\Microsoft\\Windows\\Start Menu\\Programs',
+  ];
+  final byName = <String, AppEntry>{};
+  for (final root in roots) {
+    final dir = Directory(root);
+    if (!dir.existsSync()) continue;
+    try {
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final path = entity.path;
+        if (!path.toLowerCase().endsWith('.lnk')) continue;
+        final slash = path.lastIndexOf('\\');
+        final file = path.substring(slash + 1);
+        final name = file.substring(0, file.length - 4);
+        if (name.toLowerCase().contains('uninstall')) continue;
+        // "Accessories\System Tools" reads "Accessories › System Tools".
+        final folder = slash > root.length
+            ? path.substring(root.length + 1, slash).replaceAll('\\', ' › ')
+            : null;
+        byName.putIfAbsent(
+          name.toLowerCase(),
+          () => AppEntry(name: name, path: path, folder: folder),
+        );
+      }
+    } on FileSystemException {
+      // A folder this user cannot read; the rest still index.
+    }
+  }
+  // A packaged app that also has a shortcut keeps the shortcut, which
+  // says where in the Start Menu it sits.
+  for (final app in packagedApps()) {
+    byName.putIfAbsent(
+      app.name.toLowerCase(),
+      () => AppEntry(name: app.name, path: app.path),
+    );
+  }
+  return byName.values.toList();
+}
+
+/// Where this user's Watson data is kept. The Tauri app keeps its own
+/// in a `Watson` folder beside this, so the two never share a file.
+Directory watsonDataDirectory() {
+  return Directory('${Platform.environment['APPDATA']}\\Watson\\next');
+}

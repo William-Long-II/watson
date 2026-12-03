@@ -1,0 +1,166 @@
+name: Release (Flutter app)
+
+# Builds, signs and packages the Flutter Watson under app/, and makes a
+# draft release holding the Windows installer, a zip of the Mac app and
+# the manifest the updater reads. Nothing is public until the draft is
+# published by hand.
+#
+# The version is the one in app/pubspec.yaml; raise it there, and in
+# app/lib/version.dart, before running this.
+#
+# Signing is Azure Artifact Signing (formerly Trusted Signing), signed
+# in to with OpenID Connect. It needs, in this repository's settings:
+#   secrets    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#   variables  SIGNING_ENDPOINT   such as https://eus.codesigning.azure.net/
+#              SIGNING_ACCOUNT    the signing account's name
+#              SIGNING_PROFILE    the certificate profile's name
+# and the app registration needs a federated credential for this
+# repository and the role "Artifact Signing Certificate Profile Signer".
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  # Not signed or notarised yet: macOS will not open it from a download
+  # without being told to.
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Check
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test test/platform/mac_update_test.dart
+
+      - name: Build
+        run: flutter build macos --release
+
+      # ditto keeps what makes the folder an app; zip alone does not.
+      - name: Zip the app
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          cd build/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent watson.app "$GITHUB_WORKSPACE/Watson-$version-macos.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: Watson-*-macos.zip
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    needs: macos
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Read the version
+        id: version
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+)\+' | Select-Object -First 1
+          if (-not $line) { throw 'pubspec.yaml has no version like 2.0.0+1.' }
+          $version = $line.Matches[0].Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "v$version has already been released; raise the version." }
+          $global:LASTEXITCODE = 0
+
+      - name: Check
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build
+        run: flutter build windows --release
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Watson
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\app\build\windows\x64\runner\Release\watson.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Package
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+          ./tool/package.ps1 -SkipBuild
+
+      - name: Sign the installer
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\app\build\installer\Watson-${{ steps.version.outputs.version }}-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Check the signatures
+        run: |
+          foreach ($file in 'build\windows\x64\runner\Release\watson.exe',
+                            'build\installer\Watson-${{ steps.version.outputs.version }}-setup.exe') {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid') { throw "$file is not signed: $($signature.StatusMessage)" }
+          }
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: app/build/installer
+
+      # After signing: the manifest holds the hash of the signed file.
+      - name: Write the manifest
+        run: ./tool/package.ps1 -ManifestOnly
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          gh release create "v$version" `
+            "build/installer/Watson-$version-setup.exe" `
+            "build/installer/Watson-$version-macos.zip" `
+            "build/installer/watson-update.json" `
+            --draft --target "${{ github.sha }}" `
+            --title "Watson $version" --generate-notes

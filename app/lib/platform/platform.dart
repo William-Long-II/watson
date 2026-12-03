@@ -1,0 +1,323 @@
+/// What the app needs from the operating system. Each OS implements
+/// these in its own folder; tests use fakes.
+library;
+
+import '../update/release.dart';
+
+import 'dart:typed_data';
+
+/// A global key combination: some of Ctrl, Alt, Shift and, on a Mac,
+/// Command with one key.
+class Hotkey {
+  const Hotkey({
+    this.ctrl = false,
+    this.alt = false,
+    this.shift = false,
+    this.cmd = false,
+    required this.key,
+  });
+
+  static const altSpace = Hotkey(alt: true, key: 'Space');
+
+  final bool ctrl;
+  final bool alt;
+  final bool shift;
+  final bool cmd;
+
+  /// `Space`, a capital letter, a digit, or `F1` to `F12`.
+  final String key;
+
+  static final _keys = RegExp(r'^(Space|[A-Z]|[0-9]|F[1-9]|F1[0-2])$');
+
+  /// Whether [key] is one a hotkey can end in.
+  static bool isKey(String key) => _keys.hasMatch(key);
+
+  /// Without a modifier the key could no longer be typed anywhere.
+  bool get isUsable => (ctrl || alt || shift || cmd) && isKey(key);
+
+  /// How the combination is written for the user.
+  String get label => [
+    if (ctrl) 'Ctrl',
+    if (alt) 'Alt',
+    if (shift) 'Shift',
+    if (cmd) 'Cmd',
+    key,
+  ].join('+');
+
+  Map<String, Object> toJson() => {
+    'ctrl': ctrl,
+    'alt': alt,
+    'shift': shift,
+    'cmd': cmd,
+    'key': key,
+  };
+
+  /// Null when [json] is not a hotkey this version can register.
+  static Hotkey? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final key = json['key'];
+    if (key is! String) return null;
+    final hotkey = Hotkey(
+      ctrl: json['ctrl'] == true,
+      alt: json['alt'] == true,
+      shift: json['shift'] == true,
+      cmd: json['cmd'] == true,
+      key: key,
+    );
+    return hotkey.isUsable ? hotkey : null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Hotkey &&
+      other.ctrl == ctrl &&
+      other.alt == alt &&
+      other.shift == shift &&
+      other.cmd == cmd &&
+      other.key == key;
+
+  @override
+  int get hashCode => Object.hash(ctrl, alt, shift, cmd, key);
+}
+
+sealed class BarWindowEvent {
+  const BarWindowEvent();
+}
+
+/// The hotkey was pressed and the bar is now on screen.
+final class BarShown extends BarWindowEvent {
+  const BarShown({required this.nativeMs, required this.tookFocus});
+
+  /// Milliseconds from the key press to the window being shown.
+  final double nativeMs;
+  final bool tookFocus;
+}
+
+/// The user clicked or switched to another window.
+final class BarBlurred extends BarWindowEvent {
+  const BarBlurred();
+}
+
+/// The hotkey was pressed while the bar was already on screen.
+final class BarHotkeyWhileOpen extends BarWindowEvent {
+  const BarHotkeyWhileOpen();
+}
+
+/// "Settings" was chosen from the notification-area menu.
+final class SettingsRequested extends BarWindowEvent {
+  const SettingsRequested();
+}
+
+/// The user copied [text] somewhere. Not sent for copies an app marked
+/// as private, as password managers do.
+final class ClipboardCopied extends BarWindowEvent {
+  const ClipboardCopied(this.text);
+  final String text;
+}
+
+/// The user copied a picture somewhere; [png] is the whole of it.
+final class ClipboardImageCopied extends BarWindowEvent {
+  const ClipboardImageCopied(this.png, this.width, this.height);
+  final Uint8List png;
+  final int width;
+  final int height;
+}
+
+/// The user copied files or folders in the file manager.
+final class ClipboardFilesCopied extends BarWindowEvent {
+  const ClipboardFilesCopied(this.paths);
+  final List<String> paths;
+}
+
+/// The bar's native window.
+abstract interface class BarWindow {
+  Stream<BarWindowEvent> get events;
+
+  /// Makes [hotkey] show the bar, in place of any earlier one. False
+  /// when another app already holds that combination. With null, no
+  /// hotkey is held, which is how a new one can be typed.
+  Future<bool> setHotkey(Hotkey? hotkey);
+
+  /// Hides the bar once the current frame is drawn, and gives focus
+  /// back to the window the user came from.
+  Future<void> hide();
+
+  /// Colours the window's one-pixel outline; [rgb] is 0xRRGGBB.
+  Future<void> setBorderColor(int rgb);
+
+  /// Lets the user drag the window, starting from the mouse press now
+  /// in progress. The next show puts it back in the middle.
+  Future<void> startDrag();
+
+  /// Chooses which kinds of copy are reported as events. None are
+  /// until this is called.
+  Future<void> setClipboardKinds({
+    required bool text,
+    required bool images,
+    required bool files,
+  });
+
+  /// Presses the paste shortcut in whichever window has the keyboard.
+  /// Call after [hide], which hands the keyboard back.
+  Future<void> paste();
+
+  Future<void> quit();
+}
+
+/// Whether the OS starts the app when the user signs in.
+abstract interface class SignInLaunch {
+  Future<bool> isEnabled();
+  Future<void> setEnabled(bool enabled);
+}
+
+/// The system clipboard.
+abstract interface class TextClipboard {
+  Future<void> copy(String text);
+
+  /// The text on the clipboard now, if it holds any.
+  Future<String?> read();
+
+  /// Copies the picture in the PNG file at [pngPath].
+  Future<void> copyImage(String pngPath);
+
+  /// Copies files and folders, as the file manager would.
+  Future<void> copyFiles(List<String> paths);
+}
+
+/// Opens things with the app the OS associates with them.
+abstract interface class Opener {
+  /// False when the OS refused, for example because the file is gone.
+  bool open(String path);
+
+  /// Shows [path] selected in its folder, in the file manager.
+  void reveal(String path);
+}
+
+/// Runs a program of the user's and gives back what it printed.
+abstract interface class ScriptRunner {
+  /// Starts [program] with [arguments] and then [query], which is
+  /// also in the environment as `WATSON_QUERY`. Ends it when it
+  /// takes longer than [timeout], or when [stop] completes.
+  ///
+  /// Throws a `ScriptFailure` when it cannot be started, is ended,
+  /// or ends with anything but success.
+  Future<String> run(
+    String program,
+    List<String> arguments, {
+    required String query,
+    required Duration timeout,
+    Future<void>? stop,
+  });
+}
+
+/// Why looking for an update, or fetching one, did not work, in words
+/// for the user.
+class UpdateFailure implements Exception {
+  const UpdateFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Where releases are published.
+abstract interface class UpdateFeed {
+  /// The text that describes the newest release.
+  Future<String> manifest();
+
+  /// Fetches the installer of [release] and gives back where it was
+  /// put, having checked it is the file that was published.
+  Future<String> download(
+    Release release, {
+    void Function(double done)? onProgress,
+  });
+}
+
+/// Runs an installer that replaces this copy of Watson.
+abstract interface class UpdateInstaller {
+  /// Starts the installer at [path] and leaves it running. Watson
+  /// should close straight after.
+  Future<void> install(String path);
+}
+
+/// The folders the OS gives each user.
+class UserFolders {
+  const UserFolders({required this.home, required this.usual});
+
+  /// The user's own folder, which the others are usually inside.
+  final String home;
+
+  /// Where people keep files: the desktop, documents and downloads.
+  final List<String> usual;
+}
+
+/// A window of another app.
+class OpenWindow {
+  const OpenWindow({
+    required this.id,
+    required this.title,
+    required this.program,
+    required this.path,
+  });
+
+  /// What the OS knows the window by, for as long as it is open.
+  final int id;
+  final String title;
+
+  /// What the app calls itself, such as "Google Chrome".
+  final String program;
+
+  /// The app's program file, whose icon is the window's. Empty when the
+  /// OS will not say.
+  final String path;
+}
+
+/// A tab in a browser window.
+class BrowserTab {
+  const BrowserTab({
+    required this.window,
+    required this.index,
+    required this.title,
+  });
+
+  final OpenWindow window;
+
+  /// Its place among the window's tabs when they were read.
+  final int index;
+  final String title;
+}
+
+/// What is open on the desktop, and bringing it to the front.
+abstract interface class WindowSwitcher {
+  /// Other apps' windows, the most recently used first.
+  Future<List<OpenWindow>> windows();
+
+  /// The tabs of each of [browsers], which are browser windows.
+  Future<List<BrowserTab>> tabs(List<OpenWindow> browsers);
+
+  /// Call while the bar is still up: the OS lets the app with the
+  /// keyboard hand it on, and no other.
+  Future<void> focus(int windowId);
+
+  Future<void> focusTab(BrowserTab tab);
+}
+
+/// The OS's own window for choosing a folder.
+abstract interface class FolderPicker {
+  /// Null when the user closed it without choosing.
+  Future<String?> pick();
+}
+
+/// An icon as premultiplied BGRA pixels.
+class IconPixels {
+  const IconPixels(this.bytes, this.width, this.height);
+  final Uint8List bytes;
+  final int width;
+  final int height;
+}
+
+/// Reads the icons the OS shows for files.
+abstract interface class IconSource {
+  /// The icon of each path, in order; null where the OS has none.
+  Future<List<IconPixels?>> load(List<String> paths);
+}

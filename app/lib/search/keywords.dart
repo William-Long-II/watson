@@ -1,0 +1,93 @@
+/// The lists the bar opens on a keyword of Watson's own, with the
+/// keyword each starts out with.
+enum Keyword {
+  clipboard('cb', 'Clipboard history', 'What was copied'),
+  snippets('sn', 'Snippets', 'The text kept to paste'),
+  scenes('sc', 'Scenes', 'The sets of things opened together'),
+  windows('w', 'Open windows', 'Windows and browser tabs to switch to'),
+  files('f', 'Files', 'Files and folders alone'),
+  notes('n', 'Notes', 'A new note, and the ones written');
+
+  const Keyword(this.standard, this.label, this.lists);
+
+  /// The keyword until the user chooses another.
+  final String standard;
+  final String label;
+
+  /// What typing the keyword shows, for Settings.
+  final String lists;
+}
+
+/// The keyword each of Watson's lists answers to: its own, unless the
+/// user changed it to free the letters for something else.
+class Keywords {
+  const Keywords([this._changed = const {}]);
+
+  final Map<Keyword, String> _changed;
+
+  String operator [](Keyword keyword) => _changed[keyword] ?? keyword.standard;
+
+  /// Every keyword in use, in the order of [Keyword.values].
+  Set<String> get all => {for (final keyword in Keyword.values) this[keyword]};
+
+  bool get isStandard => _changed.isEmpty;
+
+  /// These, but with [keyword] answering to [value].
+  Keywords change(Keyword keyword, String value) => Keywords({
+    for (final MapEntry(:key, value: other) in _changed.entries)
+      if (key != keyword) key: other,
+    if (value != keyword.standard) keyword: value,
+  });
+
+  static final _space = RegExp(r'\s');
+
+  /// What is wrong with [value] as the keyword for [keyword], or null.
+  /// [taken] is the keywords of web searches and snippets, each with
+  /// what it belongs to, as in `{'g': 'the web search Google'}`.
+  String? problem(
+    Keyword keyword,
+    String value, {
+    Map<String, String> taken = const {},
+  }) {
+    if (value.isEmpty) return 'A keyword needs at least one letter.';
+    if (value.contains(_space)) return 'A keyword cannot contain a space.';
+    if (value != value.toLowerCase()) return 'Use small letters.';
+    for (final other in Keyword.values) {
+      if (other != keyword && this[other] == value) {
+        return '“$value” already lists ${other.label.toLowerCase()}.';
+      }
+    }
+    if (taken[value] case final owner?) {
+      return '“$value” is already the keyword for $owner.';
+    }
+    return null;
+  }
+
+  /// Only what differs from the keywords Watson came with.
+  Map<String, String> toJson() => {
+    for (final MapEntry(:key, :value) in _changed.entries) key.name: value,
+  };
+
+  /// Anything not understood, or that would give two lists one
+  /// keyword, keeps Watson's own.
+  factory Keywords.fromJson(Object? json) {
+    var keywords = const Keywords();
+    if (json is! Map) return keywords;
+    for (final keyword in Keyword.values) {
+      final value = json[keyword.name];
+      if (value is! String) continue;
+      final changed = keywords.change(keyword, value);
+      if (keywords.problem(keyword, value) == null) keywords = changed;
+    }
+    return keywords;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Keywords &&
+      Keyword.values.every((keyword) => other[keyword] == this[keyword]);
+
+  @override
+  int get hashCode =>
+      Object.hashAll([for (final keyword in Keyword.values) this[keyword]]);
+}

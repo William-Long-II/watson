@@ -1,0 +1,543 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../notes/note_store.dart';
+import '../platform/platform.dart';
+import '../search/result.dart';
+import '../scenes/scene.dart';
+import '../snippets/snippet.dart';
+import 'icons.dart';
+import 'providers.dart';
+import 'settings.dart';
+import 'update_controller.dart';
+
+/// Which of the window's two faces is up.
+enum BarPage { search, settings, note }
+
+/// What the bar is showing.
+class BarState {
+  BarState({
+    this.query = '',
+    this.sections = const [],
+    this.selected = 0,
+    this.indexing = true,
+    this.hotkey = Hotkey.altSpace,
+    this.hotkeyTaken = false,
+    this.lastShown,
+    this.visible = false,
+    this.page = BarPage.search,
+    this.fileCount = 0,
+    this.filesScanning = false,
+    this.note,
+    this.noteText = '',
+  }) : results = [for (final section in sections) ...section.results];
+
+  final String query;
+  final List<ResultSection> sections;
+
+  /// Every row of [sections] in order, which is what the highlight and
+  /// the arrow keys move through.
+  final List<SearchResult> results;
+
+  /// Index into [results] of the highlighted row.
+  final int selected;
+
+  /// True until the first scan of the sources finishes.
+  final bool indexing;
+
+  final Hotkey hotkey;
+
+  /// True when another app holds [hotkey], so it cannot open the bar.
+  final bool hotkeyTaken;
+
+  /// The most recent time the bar came on screen.
+  final BarShown? lastShown;
+
+  /// False from the moment the bar starts closing until it is next shown.
+  final bool visible;
+
+  final BarPage page;
+
+  /// How many files and folders the last look through found, and
+  /// whether another is under way.
+  final int fileCount;
+  final bool filesScanning;
+
+  /// On the note page: the note being written in, null while it is new
+  /// and not yet kept, and what it says now.
+  final Note? note;
+  final String noteText;
+
+  static const _keep = Object();
+
+  SearchResult? get selectedResult =>
+      selected < results.length ? results[selected] : null;
+
+  BarState copyWith({
+    String? query,
+    List<ResultSection>? sections,
+    int? selected,
+    bool? indexing,
+    Hotkey? hotkey,
+    bool? hotkeyTaken,
+    BarShown? lastShown,
+    bool? visible,
+    BarPage? page,
+    int? fileCount,
+    bool? filesScanning,
+    Object? note = _keep,
+    String? noteText,
+  }) {
+    return BarState(
+      query: query ?? this.query,
+      sections: sections ?? this.sections,
+      selected: selected ?? this.selected,
+      indexing: indexing ?? this.indexing,
+      hotkey: hotkey ?? this.hotkey,
+      hotkeyTaken: hotkeyTaken ?? this.hotkeyTaken,
+      lastShown: lastShown ?? this.lastShown,
+      visible: visible ?? this.visible,
+      page: page ?? this.page,
+      fileCount: fileCount ?? this.fileCount,
+      filesScanning: filesScanning ?? this.filesScanning,
+      note: identical(note, _keep) ? this.note : note as Note?,
+      noteText: noteText ?? this.noteText,
+    );
+  }
+}
+
+final barControllerProvider = NotifierProvider<BarController, BarState>(
+  BarController.new,
+);
+
+class BarController extends Notifier<BarState> {
+  bool _dismissing = false;
+
+  /// How long a look through the folders is trusted before the bar
+  /// being opened starts another.
+  static const _filesFresh = Duration(minutes: 5);
+  DateTime? _filesScanned;
+
+  /// A note being written is kept this long after the last key, and
+  /// its folder read again this long after the last time.
+  static const _noteIdle = Duration(seconds: 2);
+  static const _notesFresh = Duration(minutes: 1);
+  Timer? _noteTimer;
+  DateTime? _notesRead;
+  Future<void> _iconsLoaded = Future.value();
+
+  @override
+  BarState build() {
+    final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
+    ref.onDispose(subscription.cancel);
+    ref.onDispose(() => _noteTimer?.cancel());
+    ref.listen(
+      settingsProvider.select((s) => s.notesFolder),
+      (_, _) => _readNotes(),
+    );
+    ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
+    ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
+    ref.listen(settingsProvider.select((s) => s.openWindows), (_, find) {
+      if (!find) ref.read(windowsSourceProvider).forget();
+    });
+    ref.listen(
+      settingsProvider.select((s) => s.fileFolders),
+      (_, _) => scanFiles(),
+    );
+    return BarState(hotkey: ref.read(settingsProvider).hotkey);
+  }
+
+  /// Claims the hotkey and fills the sources. Call once, at launch.
+  Future<void> start() async {
+    unawaited(_watchClipboard(ref.read(settingsProvider)));
+    final registered = await ref
+        .read(barWindowProvider)
+        .setHotkey(state.hotkey);
+    state = state.copyWith(hotkeyTaken: !registered);
+
+    final clock = Stopwatch()..start();
+    await ref.read(searchEngineProvider).refresh();
+    ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
+    state = state.copyWith(indexing: false);
+    _search(state.query);
+    _loadIcons();
+    await Future.wait([scanFiles(), _readNotes()]);
+    unawaited(ref.read(updateProvider.notifier).lookIfDue());
+  }
+
+  /// Fetches the newer Watson that was found and hands over to its
+  /// installer, which opens Watson again when it is done.
+  Future<void> installUpdate() async {
+    if (await ref.read(updateProvider.notifier).install()) await quit();
+  }
+
+  /// Reads the notes folder, which may have changed or been edited by
+  /// another app.
+  Future<void> _readNotes() async {
+    _notesRead = ref.read(nowProvider)();
+    final folder = notesFolderOf(
+      ref.read(settingsProvider),
+      ref.read(dataFolderProvider),
+    );
+    await ref.read(noteStoreProvider).open(Directory(folder));
+  }
+
+  /// Shows the note page on [action]'s note, or on a new one.
+  void openNote(EditNote action) {
+    _leaveNote();
+    final note = action.note;
+    state = state.copyWith(
+      page: BarPage.note,
+      note: note,
+      noteText: note == null
+          ? action.text
+          : ref.read(noteStoreProvider).read(note),
+    );
+  }
+
+  /// The note page's text is now [text]. It is kept once typing stops.
+  void noteChanged(String text) {
+    state = state.copyWith(noteText: text);
+    _noteTimer?.cancel();
+    _noteTimer = Timer(_noteIdle, _saveNote);
+  }
+
+  /// Keeps the note and goes back to the search field.
+  void closeNote() {
+    _leaveNote();
+    state = state.copyWith(page: BarPage.search);
+    _search(state.query);
+  }
+
+  /// Removes the note on the note page and goes back to search.
+  void deleteNote() {
+    _noteTimer?.cancel();
+    final note = state.note;
+    if (note != null) ref.read(noteStoreProvider).delete(note);
+    state = state.copyWith(page: BarPage.search, note: null, noteText: '');
+    _search(state.query);
+  }
+
+  /// Writes the note page's text to its file. Emptied, a note is only
+  /// removed when [leaving]: the user may be about to type it afresh.
+  void _saveNote({bool leaving = false}) {
+    _noteTimer?.cancel();
+    if (state.page != BarPage.note) return;
+    if (!leaving && state.noteText.trim().isEmpty) return;
+    final saved = ref.read(noteStoreProvider).save(state.note, state.noteText);
+    state = state.copyWith(note: saved);
+  }
+
+  void _leaveNote() {
+    if (state.page != BarPage.note) return;
+    _saveNote(leaving: true);
+    state = state.copyWith(note: null, noteText: '');
+  }
+
+  /// Looks through the chosen folders again, or forgets them when files
+  /// are turned off.
+  Future<void> scanFiles() async {
+    final source = ref.read(filesSourceProvider);
+    final settings = ref.read(settingsProvider);
+    final wanted = settings.files;
+    // Read from the settings themselves: told of a change, this runs
+    // before a provider made from them has caught up.
+    final folders = settings.fileFolders ?? ref.read(userFoldersProvider).usual;
+    _filesScanned = ref.read(nowProvider)();
+    state = state.copyWith(filesScanning: wanted);
+    final clock = Stopwatch()..start();
+    await source.scan(wanted ? folders : const []);
+    if (!ref.mounted) return;
+    ref
+        .read(timingsProvider)
+        .ms('files', clock.elapsedMicroseconds / 1000, 'count=${source.count}');
+    state = state.copyWith(fileCount: source.count, filesScanning: false);
+    if (source.iconPaths.isNotEmpty) _loadIcons();
+  }
+
+  /// Asks what is open now. Run as the bar comes up, so the answer is
+  /// there by the time anything is typed.
+  Future<void> _lookAtWindows() async {
+    final settings = ref.read(settingsProvider);
+    if (!settings.openWindows) return;
+    final source = ref.read(windowsSourceProvider);
+    await source.look(tabs: settings.browserTabs);
+    if (!ref.mounted) return;
+    // Typed before the answer came: show it, unless the user has
+    // already moved down the list.
+    if (state.query.trim().isNotEmpty && state.selected == 0) {
+      _search(state.query);
+    }
+    final known = ref.read(iconsProvider);
+    final unseen = [
+      for (final path in source.iconPaths)
+        if (!known.containsKey(path)) path,
+    ];
+    if (unseen.isNotEmpty) _loadIcons(only: unseen);
+  }
+
+  /// One load after another: each saves the icons it was asked for, and
+  /// two at once would save over each other.
+  ///
+  /// With [only], those are read and kept beside the rest; without,
+  /// every icon a row can show is read afresh.
+  void _loadIcons({List<String>? only}) {
+    final paths =
+        only ??
+        [
+          ...ref.read(appsSourceProvider).iconPaths,
+          ...ref.read(filesSourceProvider).iconPaths,
+          ...ref.read(windowsSourceProvider).iconPaths,
+        ];
+    _iconsLoaded = _iconsLoaded.then((_) async {
+      if (!ref.mounted) return;
+      await ref.read(iconsProvider.notifier).load(paths, adding: only != null);
+    });
+  }
+
+  void setQuery(String query) => _search(query);
+
+  /// Moves the highlight by [delta] rows. With [wrap], stepping past
+  /// either end comes round to the other; otherwise it stops there.
+  void move(int delta, {bool wrap = false}) {
+    final count = state.results.length;
+    if (count == 0) return;
+    final next = wrap
+        ? (state.selected + delta) % count
+        : (state.selected + delta).clamp(0, count - 1);
+    state = state.copyWith(selected: next);
+  }
+
+  void select(int index) {
+    if (index < 0 || index >= state.results.length) return;
+    state = state.copyWith(selected: index);
+  }
+
+  /// Runs the highlighted result's action and closes the bar. With
+  /// [reveal], a file is shown in its folder instead of opened.
+  Future<void> openSelected({bool reveal = false}) async {
+    final result = state.selectedResult;
+    if (result == null) return;
+    final action = result.action;
+    if (action is NoAction) return;
+    if (result.remembered) ref.read(usageStoreProvider).record(result.id);
+    // These three keep the window open.
+    if (action is ShowQuery) return _search(action.query);
+    if (action is EditNote) {
+      _search('');
+      return openNote(action);
+    }
+    if (action is RunCommand && action.command == BarCommand.settings) {
+      _search('');
+      return openSettings();
+    }
+    // Before the bar goes: only the app with the keyboard may hand it
+    // to a window of its choosing.
+    if (action is FocusWindow) {
+      await ref.read(windowSwitcherProvider).focus(action.id);
+      return dismiss();
+    }
+    if (action is FocusTab) {
+      await ref.read(windowSwitcherProvider).focusTab(action.tab);
+      return dismiss();
+    }
+    await dismiss();
+    switch (action) {
+      case OpenPath(:final path):
+        if (reveal && result.kind == ResultKind.file) {
+          ref.read(openerProvider).reveal(path);
+        } else {
+          ref.read(openerProvider).open(path);
+        }
+      case OpenUrl(:final url):
+        ref.read(openerProvider).open(url);
+      case CopyText(:final text):
+        await ref.read(clipboardProvider).copy(text);
+      case PasteText(:final text):
+        await ref.read(clipboardProvider).copy(text);
+        // The bar is hidden by now and the user's window has the keys.
+        await ref.read(barWindowProvider).paste();
+      case PasteSnippet(:final template):
+        final clipboard = ref.read(clipboardProvider);
+        final text = expandSnippet(
+          template,
+          now: ref.read(nowProvider)(),
+          clipboard: snippetUsesClipboard(template)
+              ? await clipboard.read()
+              : null,
+        );
+        await clipboard.copy(text);
+        await ref.read(barWindowProvider).paste();
+      case PasteFiles(:final paths):
+        await ref.read(clipboardProvider).copyFiles(paths);
+        await ref.read(barWindowProvider).paste();
+      case PasteImage(:final path):
+        await ref.read(clipboardProvider).copyImage(path);
+        await ref.read(barWindowProvider).paste();
+      case RunScene(:final scene):
+        await _start(scene);
+      case RunCommand(command: BarCommand.quit):
+        await quit();
+      case RunCommand(command: BarCommand.update):
+        await installUpdate();
+      case ShowQuery() ||
+          RunCommand() ||
+          NoAction() ||
+          FocusWindow() ||
+          FocusTab() ||
+          EditNote():
+        break;
+    }
+  }
+
+  /// Opens each thing in [scene] in turn. One that cannot be found is
+  /// passed over, so the rest still open.
+  Future<void> _start(Scene scene) async {
+    final opener = ref.read(openerProvider);
+    final gap = ref.read(sceneGapProvider);
+    var first = true;
+    for (final step in scene.steps) {
+      final target = switch (SceneStep.parse(step)) {
+        OpenLink(:final address) => address,
+        OpenFile(:final path) => path,
+        OpenApp(:final name) => ref.read(appsSourceProvider).find(name)?.path,
+      };
+      if (target == null) continue;
+      if (!first && gap > Duration.zero) await Future<void>.delayed(gap);
+      first = false;
+      opener.open(target);
+    }
+  }
+
+  void openSettings() {
+    _leaveNote();
+    state = state.copyWith(page: BarPage.settings);
+  }
+
+  /// Back to the search field, with results that follow any change
+  /// just made.
+  void closeSettings() {
+    state = state.copyWith(page: BarPage.search);
+    _search(state.query);
+  }
+
+  /// Makes [hotkey] the one that opens the bar, and remembers it. False,
+  /// with the old hotkey back in place, when another app holds it.
+  Future<bool> changeHotkey(Hotkey hotkey) async {
+    final window = ref.read(barWindowProvider);
+    if (!await window.setHotkey(hotkey)) {
+      await resumeHotkey();
+      return false;
+    }
+    ref.read(settingsProvider.notifier).setHotkey(hotkey);
+    state = state.copyWith(hotkey: hotkey, hotkeyTaken: false);
+    return true;
+  }
+
+  /// Lets go of the hotkey, so pressing it can be read as a new choice.
+  Future<void> suspendHotkey() => ref.read(barWindowProvider).setHotkey(null);
+
+  Future<void> resumeHotkey() async {
+    final registered = await ref
+        .read(barWindowProvider)
+        .setHotkey(state.hotkey);
+    state = state.copyWith(hotkeyTaken: !registered);
+  }
+
+  /// Clears the bar and hides it.
+  Future<void> dismiss() async {
+    // Opening an app also takes focus away, which would dismiss twice.
+    if (_dismissing) return;
+    _dismissing = true;
+    try {
+      _leaveNote();
+      state = state.copyWith(visible: false, page: BarPage.search);
+      _search('');
+      await ref.read(barWindowProvider).hide();
+    } finally {
+      _dismissing = false;
+    }
+  }
+
+  Future<void> quit() => ref.read(barWindowProvider).quit();
+
+  void _onEvent(BarWindowEvent event) {
+    switch (event) {
+      case BarShown():
+        state = state.copyWith(lastShown: event, visible: true);
+        unawaited(_lookAtWindows());
+        unawaited(ref.read(updateProvider.notifier).lookIfDue());
+        // A script's list may have changed since it was last asked.
+        ref.read(scriptsSourceProvider).forget();
+        final read = _notesRead;
+        if (read != null &&
+            state.page != BarPage.note &&
+            ref.read(nowProvider)().difference(read) > _notesFresh) {
+          unawaited(_readNotes());
+        }
+        final scanned = _filesScanned;
+        if (scanned != null &&
+            ref.read(settingsProvider).files &&
+            ref.read(nowProvider)().difference(scanned) > _filesFresh) {
+          unawaited(scanFiles());
+        }
+      case BarBlurred():
+        // Settings and a note stay up while the user looks at another
+        // window; the note is kept in case they never come back.
+        if (state.page == BarPage.search) unawaited(dismiss());
+        _saveNote();
+      case BarHotkeyWhileOpen():
+        unawaited(dismiss());
+      case SettingsRequested():
+        openSettings();
+      case ClipboardCopied(:final text):
+        if (ref.read(settingsProvider).clipboardHistory) {
+          ref.read(clipboardHistoryProvider).addText(text);
+        }
+      case ClipboardImageCopied(:final png, :final width, :final height):
+        final settings = ref.read(settingsProvider);
+        if (settings.clipboardHistory && settings.clipboardImages) {
+          ref.read(clipboardHistoryProvider).addImage(png, width, height);
+        }
+      case ClipboardFilesCopied(:final paths):
+        final settings = ref.read(settingsProvider);
+        if (settings.clipboardHistory && settings.clipboardFiles) {
+          ref.read(clipboardHistoryProvider).addFiles(paths);
+        }
+    }
+  }
+
+  /// Has the window report only the kinds of copy that are kept, so a
+  /// large picture is not read just to be thrown away.
+  Future<void> _watchClipboard(Settings settings) {
+    final keep = settings.clipboardHistory;
+    return ref
+        .read(barWindowProvider)
+        .setClipboardKinds(
+          text: keep,
+          images: keep && settings.clipboardImages,
+          files: keep && settings.clipboardFiles,
+        );
+  }
+
+  /// Runs the script the list is waiting for, and shows what it
+  /// printed if the same words are still typed.
+  Future<void> _runScript() async {
+    final source = ref.read(scriptsSourceProvider);
+    if (!source.waiting) return;
+    final query = state.query;
+    if (!await source.answer() || !ref.mounted) return;
+    if (state.query == query) _search(query);
+  }
+
+  void _search(String query) {
+    state = state.copyWith(
+      query: query,
+      sections: ref.read(searchEngineProvider).search(query),
+      selected: 0,
+    );
+    unawaited(_runScript());
+  }
+}

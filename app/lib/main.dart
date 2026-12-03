@@ -1,0 +1,95 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+
+import 'clipboard/clipboard_history.dart';
+import 'files/file_catalog.dart';
+import 'notes/note_store.dart';
+import 'platform/channel_platform.dart';
+import 'platform/macos/mac_update.dart';
+import 'platform/macos/macos_platform.dart';
+import 'platform/windows/windows_platform.dart';
+import 'scripts/script_runner.dart';
+import 'search/usage.dart';
+import 'state/bar_controller.dart';
+import 'state/icon_store.dart';
+import 'state/providers.dart';
+import 'state/settings.dart';
+import 'timings.dart';
+import 'ui/app.dart';
+import 'update/update_feed.dart';
+import 'version.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final data = Platform.isMacOS ? macDataDirectory() : watsonDataDirectory();
+  String at(String name) => '${data.path}${Platform.pathSeparator}$name';
+
+  final container = ProviderContainer(
+    overrides: [
+      ...Platform.isMacOS ? _mac() : _windows(),
+      clipboardProvider.overrideWithValue(SystemClipboard()),
+      iconStoreProvider.overrideWithValue(
+        IconStore(file: File(at('icons.bin'))),
+      ),
+      fileCatalogProvider.overrideWithValue(DiskFileCatalog()),
+      folderPickerProvider.overrideWithValue(ChannelFolderPicker()),
+      windowSwitcherProvider.overrideWithValue(ChannelWindowSwitcher()),
+      noteStoreProvider.overrideWithValue(NoteStore()),
+      scriptRunnerProvider.overrideWithValue(const ProcessScriptRunner()),
+      updateFeedProvider.overrideWithValue(
+        HttpUpdateFeed(
+          version: watsonVersion,
+          folder: Directory(at('updates')),
+        ),
+      ),
+      usageStoreProvider.overrideWithValue(
+        UsageStore(file: File(at('usage.json'))),
+      ),
+      clipboardHistoryProvider.overrideWithValue(
+        ClipboardHistory(
+          file: File(at('clipboard.json')),
+          images: Directory(at('clipboard')),
+        ),
+      ),
+      settingsStoreProvider.overrideWithValue(
+        SettingsStore(file: File(at('settings.json'))),
+      ),
+      signInLaunchProvider.overrideWithValue(ChannelSignInLaunch()),
+      dataFolderProvider.overrideWithValue(data.path),
+      timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
+    ],
+  );
+
+  runApp(
+    UncontrolledProviderScope(container: container, child: const WatsonApp()),
+  );
+  unawaited(container.read(barControllerProvider.notifier).start());
+}
+
+List<Override> _windows() => [
+  barWindowProvider.overrideWithValue(
+    ChannelBarWindow(hotkeyCodes: windowsHotkeyCodes),
+  ),
+  openerProvider.overrideWithValue(WindowsOpener()),
+  iconSourceProvider.overrideWithValue(WindowsIconSource()),
+  appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
+  userFoldersProvider.overrideWithValue(windowsUserFolders()),
+  updateInstallerProvider.overrideWithValue(WindowsUpdateInstaller()),
+];
+
+List<Override> _mac() => [
+  barWindowProvider.overrideWithValue(
+    ChannelBarWindow(hotkeyCodes: macHotkeyCodes),
+  ),
+  openerProvider.overrideWithValue(MacOpener()),
+  iconSourceProvider.overrideWithValue(MacIconSource()),
+  appCatalogProvider.overrideWithValue(MacAppCatalog()),
+  userFoldersProvider.overrideWithValue(macUserFolders()),
+  updateInstallerProvider.overrideWithValue(MacUpdateInstaller()),
+  updatePlatformProvider.overrideWithValue('macos'),
+];

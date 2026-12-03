@@ -1,0 +1,362 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_riverpod/misc.dart';
+import 'package:watson/apps/apps_source.dart';
+import 'package:watson/clipboard/clipboard_history.dart';
+import 'package:watson/files/files_source.dart';
+import 'package:watson/notes/note_store.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/scenes/scene.dart';
+import 'package:watson/scripts/script_command.dart';
+import 'package:watson/search/usage.dart';
+import 'package:watson/state/icon_store.dart';
+import 'package:watson/state/providers.dart';
+import 'package:watson/state/settings.dart';
+import 'package:watson/update/release.dart';
+
+class FakeBarWindow implements BarWindow {
+  final _events = StreamController<BarWindowEvent>.broadcast(sync: true);
+
+  /// What [setHotkey] answers.
+  bool hotkeyFree = true;
+
+  /// Hotkeys that another app holds, whatever [hotkeyFree] says.
+  final taken = <Hotkey>{};
+
+  /// Every call to [setHotkey], in order.
+  final hotkeys = <Hotkey?>[];
+  int hides = 0;
+  int quits = 0;
+  int drags = 0;
+  int pastes = 0;
+
+  /// The last kinds asked for, as `(text, images, files)`.
+  (bool, bool, bool)? clipboardKinds;
+
+  void emit(BarWindowEvent event) => _events.add(event);
+
+  @override
+  Stream<BarWindowEvent> get events => _events.stream;
+
+  @override
+  Future<bool> setHotkey(Hotkey? hotkey) async {
+    hotkeys.add(hotkey);
+    return hotkey == null || (hotkeyFree && !taken.contains(hotkey));
+  }
+
+  @override
+  Future<void> hide() async => hides++;
+
+  @override
+  Future<void> setBorderColor(int rgb) async {}
+
+  @override
+  Future<void> startDrag() async => drags++;
+
+  @override
+  Future<void> setClipboardKinds({
+    required bool text,
+    required bool images,
+    required bool files,
+  }) async => clipboardKinds = (text, images, files);
+
+  @override
+  Future<void> paste() async => pastes++;
+
+  @override
+  Future<void> quit() async => quits++;
+}
+
+class FakeSignInLaunch implements SignInLaunch {
+  bool enabled = false;
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<void> setEnabled(bool value) async => enabled = value;
+}
+
+class FakeClipboard implements TextClipboard {
+  final copied = <String>[];
+
+  @override
+  Future<void> copy(String text) async => copied.add(text);
+
+  /// What [read] finds.
+  String? text;
+
+  @override
+  Future<String?> read() async => text;
+
+  final copiedImages = <String>[];
+  final copiedFiles = <List<String>>[];
+
+  @override
+  Future<void> copyImage(String pngPath) async => copiedImages.add(pngPath);
+
+  @override
+  Future<void> copyFiles(List<String> paths) async => copiedFiles.add(paths);
+}
+
+class FakeOpener implements Opener {
+  final opened = <String>[];
+
+  @override
+  bool open(String path) {
+    opened.add(path);
+    return true;
+  }
+
+  final revealed = <String>[];
+
+  @override
+  void reveal(String path) => revealed.add(path);
+}
+
+/// Answers with [files] whatever folders it is asked about, and keeps
+/// what it was asked.
+class FakeFileCatalog implements FileCatalog {
+  /// Whole paths; one that ends in a backslash is a folder.
+  var files = <String>[];
+  final scans = <List<String>>[];
+
+  @override
+  Future<List<FileEntry>> scan(List<String> folders) async {
+    scans.add(folders);
+    return [
+      for (final path in files)
+        if (path.endsWith('\\'))
+          _entry(path.substring(0, path.length - 1), isFolder: true)
+        else
+          _entry(path),
+    ];
+  }
+
+  static FileEntry _entry(String path, {bool isFolder = false}) {
+    final slash = path.lastIndexOf('\\');
+    return FileEntry(
+      name: path.substring(slash + 1),
+      folder: path.substring(0, slash),
+      isFolder: isFolder,
+    );
+  }
+}
+
+class FakeWindowSwitcher implements WindowSwitcher {
+  var open = <OpenWindow>[];
+
+  /// Tab titles by the id of the window they are in.
+  var tabTitles = <int, List<String>>{};
+
+  int looks = 0;
+
+  /// The windows whose tabs were asked for, each time.
+  final asked = <List<int>>[];
+  final focused = <int>[];
+  final focusedTabs = <BrowserTab>[];
+
+  @override
+  Future<List<OpenWindow>> windows() async {
+    looks++;
+    return open;
+  }
+
+  @override
+  Future<List<BrowserTab>> tabs(List<OpenWindow> browsers) async {
+    asked.add([for (final window in browsers) window.id]);
+    return [
+      for (final window in browsers)
+        for (final (index, title)
+            in (tabTitles[window.id] ?? const <String>[]).indexed)
+          BrowserTab(window: window, index: index, title: title),
+    ];
+  }
+
+  @override
+  Future<void> focus(int windowId) async => focused.add(windowId);
+
+  @override
+  Future<void> focusTab(BrowserTab tab) async => focusedTabs.add(tab);
+}
+
+class FakeFolderPicker implements FolderPicker {
+  /// What the user chooses next; null is closing the dialog.
+  String? choice;
+
+  @override
+  Future<String?> pick() async => choice;
+}
+
+class FakeIconSource implements IconSource {
+  /// What the OS has for each path; a path left out has no icon.
+  final icons = <String, IconPixels>{};
+  int loads = 0;
+
+  /// The paths of each [load], in order.
+  final asked = <List<String>>[];
+
+  @override
+  Future<List<IconPixels?>> load(List<String> paths) async {
+    loads++;
+    asked.add(paths);
+    return [for (final path in paths) icons[path]];
+  }
+}
+
+class FakeAppCatalog implements AppCatalog {
+  FakeAppCatalog(this.names);
+
+  final List<String> names;
+
+  @override
+  Future<List<AppEntry>> scan() async => [
+    for (final name in names) AppEntry(name: name, path: 'C:\\apps\\$name.lnk'),
+  ];
+}
+
+/// Prints [printed] for every run, or fails with [failure], and keeps
+/// what it was asked to run.
+class FakeScriptRunner implements ScriptRunner {
+  /// What a run prints; given the query.
+  String Function(String query) printed = (query) => '';
+  String? failure;
+
+  /// When set, a run does not end until it completes.
+  Completer<void>? hold;
+
+  /// Each run, as the program, its arguments and the query.
+  final runs = <List<String>>[];
+
+  @override
+  Future<String> run(
+    String program,
+    List<String> arguments, {
+    required String query,
+    required Duration timeout,
+    Future<void>? stop,
+  }) async {
+    runs.add([program, ...arguments, query]);
+    await hold?.future;
+    if (failure case final failure?) throw ScriptFailure(failure);
+    return printed(query);
+  }
+}
+
+/// Publishes [manifest], or nothing, and keeps what was fetched and
+/// installed.
+class FakeUpdates implements UpdateFeed, UpdateInstaller {
+  /// What is published; null is no release at all.
+  String? manifest_;
+
+  /// Why a download fails, when it should.
+  String? downloadFailure;
+  int looks = 0;
+  final downloaded = <String>[];
+  final installed = <String>[];
+
+  /// Publishes [version] for Windows.
+  void publish(String version) => manifest_ =
+      '{"version": "$version", "platforms": {"windows-x64": {"url": '
+      '"https://github.com/William-Long-II/watson/releases/download/'
+      'v$version/Watson-$version-setup.exe", "sha256": "${'ab' * 32}"}}}';
+
+  @override
+  Future<String> manifest() async {
+    looks++;
+    return manifest_ ??
+        (throw const UpdateFailure('No release has been published yet.'));
+  }
+
+  @override
+  Future<String> download(
+    Release release, {
+    void Function(double done)? onProgress,
+  }) async {
+    if (downloadFailure case final failure?) throw UpdateFailure(failure);
+    downloaded.add(release.url);
+    onProgress?.call(1);
+    return 'C:\\data\\updates\\setup-${release.version}.exe';
+  }
+
+  @override
+  Future<void> install(String path) async => installed.add(path);
+}
+
+/// Everything a test needs in place of the real machine.
+class Fakes {
+  Fakes({
+    List<String> apps = const [],
+    DateTime Function()? now,
+    Directory? clipboardImages,
+  }) : _now = now,
+       catalog = FakeAppCatalog(apps),
+       usage = UsageStore(now: now),
+       history = ClipboardHistory(images: clipboardImages, now: now),
+       notes = NoteStore(memory: true, now: now);
+
+  final window = FakeBarWindow();
+  final opener = FakeOpener();
+  final clipboard = FakeClipboard();
+  final icons = FakeIconSource();
+  final signIn = FakeSignInLaunch();
+  final files = FakeFileCatalog();
+  final folders = FakeFolderPicker();
+  final switcher = FakeWindowSwitcher();
+  final scripts = FakeScriptRunner();
+  final updates = FakeUpdates();
+
+  /// The files and folders a scene is told are there. One whose name
+  /// has a dot in it is a file.
+  final existing = <String>{};
+
+  /// Without the web search offered for everything, so a test about
+  /// apps sees only apps; web tests write their own settings.
+  final settings = SettingsStore()..write(const Settings(webOffer: false));
+
+  /// Keeps nothing unless a test gives it a file.
+  IconStore iconStore = IconStore();
+  final FakeAppCatalog catalog;
+  final DateTime Function()? _now;
+  final UsageStore usage;
+  final ClipboardHistory history;
+  final NoteStore notes;
+
+  List<Override> get overrides => [
+    barWindowProvider.overrideWithValue(window),
+    openerProvider.overrideWithValue(opener),
+    clipboardProvider.overrideWithValue(clipboard),
+    iconSourceProvider.overrideWithValue(icons),
+    iconStoreProvider.overrideWithValue(iconStore),
+    appCatalogProvider.overrideWithValue(catalog),
+    usageStoreProvider.overrideWithValue(usage),
+    clipboardHistoryProvider.overrideWithValue(history),
+    settingsStoreProvider.overrideWithValue(settings),
+    signInLaunchProvider.overrideWithValue(signIn),
+    fileCatalogProvider.overrideWithValue(files),
+    folderPickerProvider.overrideWithValue(folders),
+    windowSwitcherProvider.overrideWithValue(switcher),
+    noteStoreProvider.overrideWithValue(notes),
+    userFoldersProvider.overrideWithValue(
+      const UserFolders(
+        home: 'C:\\Users\\sam',
+        usual: ['C:\\Users\\sam\\Documents', 'C:\\Users\\sam\\Desktop'],
+      ),
+    ),
+    dataFolderProvider.overrideWithValue('C:\\data'),
+    sceneGapProvider.overrideWithValue(Duration.zero),
+    scriptRunnerProvider.overrideWithValue(scripts),
+    updateFeedProvider.overrideWithValue(updates),
+    updateInstallerProvider.overrideWithValue(updates),
+    scriptPauseProvider.overrideWithValue(Duration.zero),
+    pathKindProvider.overrideWithValue(
+      (path) => !existing.contains(path)
+          ? PathKind.missing
+          : path.split('\\').last.contains('.')
+          ? PathKind.file
+          : PathKind.folder,
+    ),
+    if (_now case final now?) nowProvider.overrideWithValue(now),
+  ];
+}

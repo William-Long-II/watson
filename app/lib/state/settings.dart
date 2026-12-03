@@ -1,0 +1,368 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../platform/platform.dart';
+import '../search/keywords.dart';
+import '../scenes/scene.dart';
+import '../scripts/script_command.dart';
+import '../snippets/snippet.dart';
+import '../web/web_search.dart';
+import 'providers.dart';
+
+/// Which of the two looks to use.
+enum ThemeChoice {
+  system('System'),
+  light('Light'),
+  dark('Dark');
+
+  const ThemeChoice(this.label);
+  final String label;
+}
+
+/// What the user chose in Settings.
+class Settings {
+  const Settings({
+    this.theme = ThemeChoice.system,
+    this.hotkey = Hotkey.altSpace,
+    this.rankByUse = true,
+    this.checkForUpdates = true,
+    this.scheme = 'watson',
+    this.webSearches = WebSearch.defaults,
+    this.webOffer = true,
+    this.clipboardHistory = true,
+    this.clipboardImages = true,
+    this.clipboardFiles = true,
+    this.snippets = const [],
+    this.scenes = const [],
+    this.scripts = const [],
+    this.files = true,
+    this.fileFolders,
+    this.openWindows = true,
+    this.browserTabs = true,
+    this.notesFolder,
+    this.keywords = const Keywords(),
+  });
+
+  final ThemeChoice theme;
+
+  /// The id of the colour scheme; see `ui/schemes.dart`.
+  final String scheme;
+  final Hotkey hotkey;
+
+  /// Whether what is opened most rises in the list and fills "Recent".
+  final bool rankByUse;
+
+  /// Whether Watson looks for a newer release without being asked.
+  final bool checkForUpdates;
+
+  /// The sites the bar can search, in the order Settings lists them.
+  final List<WebSearch> webSearches;
+
+  /// Whether the first of [webSearches] is offered for anything typed.
+  final bool webOffer;
+
+  /// Whether what is copied is remembered for `cb`.
+  final bool clipboardHistory;
+
+  /// Whether that includes pictures, and files copied in the file
+  /// manager. Neither matters while [clipboardHistory] is off.
+  final bool clipboardImages;
+  final bool clipboardFiles;
+
+  /// Text kept to paste again, in the order Settings lists it.
+  final List<Snippet> snippets;
+
+  /// Sets of things opened together, in the order Settings lists them.
+  final List<Scene> scenes;
+
+  /// Scripts of the user's own, each run by a keyword.
+  final List<ScriptCommand> scripts;
+
+  /// Whether files and folders are found by name.
+  final bool files;
+
+  /// The folders looked in. Null until the user changes them, which
+  /// means the ones the OS gives everybody.
+  final List<String>? fileFolders;
+
+  /// Whether open windows are found by title, and browser tabs with
+  /// them. The second does not matter while the first is off.
+  final bool openWindows;
+  final bool browserTabs;
+
+  /// Where notes are kept. Null is a folder of Watson's own, beside
+  /// its other files.
+  final String? notesFolder;
+
+  /// What is typed to open each of Watson's own lists.
+  final Keywords keywords;
+
+  static const _keep = Object();
+
+  Settings copyWith({
+    ThemeChoice? theme,
+    Hotkey? hotkey,
+    bool? rankByUse,
+    bool? checkForUpdates,
+    String? scheme,
+    List<WebSearch>? webSearches,
+    bool? webOffer,
+    bool? clipboardHistory,
+    bool? clipboardImages,
+    bool? clipboardFiles,
+    List<Snippet>? snippets,
+    List<Scene>? scenes,
+    List<ScriptCommand>? scripts,
+    bool? files,
+    List<String>? fileFolders,
+    bool? openWindows,
+    bool? browserTabs,
+    Object? notesFolder = _keep,
+    Keywords? keywords,
+  }) {
+    return Settings(
+      theme: theme ?? this.theme,
+      hotkey: hotkey ?? this.hotkey,
+      rankByUse: rankByUse ?? this.rankByUse,
+      checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+      scheme: scheme ?? this.scheme,
+      webSearches: webSearches ?? this.webSearches,
+      webOffer: webOffer ?? this.webOffer,
+      clipboardHistory: clipboardHistory ?? this.clipboardHistory,
+      clipboardImages: clipboardImages ?? this.clipboardImages,
+      clipboardFiles: clipboardFiles ?? this.clipboardFiles,
+      snippets: snippets ?? this.snippets,
+      scenes: scenes ?? this.scenes,
+      scripts: scripts ?? this.scripts,
+      files: files ?? this.files,
+      fileFolders: fileFolders ?? this.fileFolders,
+      openWindows: openWindows ?? this.openWindows,
+      browserTabs: browserTabs ?? this.browserTabs,
+      notesFolder: identical(notesFolder, _keep)
+          ? this.notesFolder
+          : notesFolder as String?,
+      keywords: keywords ?? this.keywords,
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'theme': theme.name,
+    'hotkey': hotkey.toJson(),
+    'rankByUse': rankByUse,
+    'checkForUpdates': checkForUpdates,
+    'scheme': scheme,
+    'webSearches': [for (final search in webSearches) search.toJson()],
+    'webOffer': webOffer,
+    'clipboardHistory': clipboardHistory,
+    'clipboardImages': clipboardImages,
+    'clipboardFiles': clipboardFiles,
+    'snippets': [for (final snippet in snippets) snippet.toJson()],
+    'scenes': [for (final scene in scenes) scene.toJson()],
+    'scripts': [for (final script in scripts) script.toJson()],
+    'files': files,
+    'fileFolders': ?fileFolders,
+    'openWindows': openWindows,
+    'browserTabs': browserTabs,
+    'notesFolder': ?notesFolder,
+    'keywords': keywords.toJson(),
+  };
+
+  /// Anything missing or not understood keeps its default, so a file
+  /// from a newer or older version still loads.
+  factory Settings.fromJson(Map<String, Object?> json) {
+    const defaults = Settings();
+    final rankByUse = json['rankByUse'];
+    final checkForUpdates = json['checkForUpdates'];
+    final scheme = json['scheme'];
+    final webSearches = json['webSearches'];
+    final webOffer = json['webOffer'];
+    final clipboardHistory = json['clipboardHistory'];
+    final clipboardImages = json['clipboardImages'];
+    final clipboardFiles = json['clipboardFiles'];
+    final snippets = json['snippets'];
+    final scenes = json['scenes'];
+    final scripts = json['scripts'];
+    final files = json['files'];
+    final fileFolders = json['fileFolders'];
+    final openWindows = json['openWindows'];
+    final browserTabs = json['browserTabs'];
+    final notesFolder = json['notesFolder'];
+    return Settings(
+      theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
+      hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
+      rankByUse: rankByUse is bool ? rankByUse : defaults.rankByUse,
+      checkForUpdates: checkForUpdates is bool
+          ? checkForUpdates
+          : defaults.checkForUpdates,
+      scheme: scheme is String ? scheme : defaults.scheme,
+      // An empty list is a choice; a missing one is an older file.
+      webSearches: webSearches is List
+          ? [for (final entry in webSearches) ?WebSearch.fromJson(entry)]
+          : defaults.webSearches,
+      webOffer: webOffer is bool ? webOffer : defaults.webOffer,
+      clipboardHistory: clipboardHistory is bool
+          ? clipboardHistory
+          : defaults.clipboardHistory,
+      clipboardImages: clipboardImages is bool
+          ? clipboardImages
+          : defaults.clipboardImages,
+      clipboardFiles: clipboardFiles is bool
+          ? clipboardFiles
+          : defaults.clipboardFiles,
+      snippets: snippets is List
+          ? [for (final entry in snippets) ?Snippet.fromJson(entry)]
+          : defaults.snippets,
+      scenes: scenes is List
+          ? [for (final entry in scenes) ?Scene.fromJson(entry)]
+          : defaults.scenes,
+      scripts: scripts is List
+          ? [for (final entry in scripts) ?ScriptCommand.fromJson(entry)]
+          : defaults.scripts,
+      files: files is bool ? files : defaults.files,
+      fileFolders: fileFolders is List
+          ? fileFolders.whereType<String>().toList()
+          : null,
+      openWindows: openWindows is bool ? openWindows : defaults.openWindows,
+      browserTabs: browserTabs is bool ? browserTabs : defaults.browserTabs,
+      notesFolder: notesFolder is String && notesFolder.isNotEmpty
+          ? notesFolder
+          : null,
+      keywords: Keywords.fromJson(json['keywords']),
+    );
+  }
+}
+
+/// Settings as one small JSON file. With no [file] they last only as
+/// long as this object, which is what tests want.
+class SettingsStore {
+  SettingsStore({this.file});
+
+  final File? file;
+  Settings _unsaved = const Settings();
+
+  /// The saved settings, or the defaults when there are none to read.
+  Settings read() {
+    final file = this.file;
+    if (file == null) return _unsaved;
+    if (!file.existsSync()) return const Settings();
+    try {
+      final json = jsonDecode(file.readAsStringSync());
+      if (json is Map<String, Object?>) return Settings.fromJson(json);
+    } on FormatException {
+      // Falls through to the defaults; the next change rewrites the file.
+    } on FileSystemException {
+      // The same.
+    }
+    return const Settings();
+  }
+
+  void write(Settings settings) {
+    final file = this.file;
+    if (file == null) {
+      _unsaved = settings;
+      return;
+    }
+    try {
+      file.parent.createSync(recursive: true);
+      // Written beside the file and renamed, so a crash part-way leaves
+      // the old one whole.
+      final temp = File('${file.path}.tmp');
+      temp.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(settings.toJson()),
+        flush: true,
+      );
+      temp.renameSync(file.path);
+    } on FileSystemException {
+      // The choice still holds until the app closes.
+    }
+  }
+}
+
+final settingsProvider = NotifierProvider<SettingsController, Settings>(
+  SettingsController.new,
+);
+
+class SettingsController extends Notifier<Settings> {
+  @override
+  Settings build() => ref.watch(settingsStoreProvider).read();
+
+  /// Also goes back to Watson's own colours: a named scheme ignores the
+  /// theme, so choosing a theme would otherwise change nothing.
+  void setTheme(ThemeChoice theme) =>
+      _save(state.copyWith(theme: theme, scheme: 'watson'));
+
+  void setScheme(String id) => _save(state.copyWith(scheme: id));
+
+  void setWebSearches(List<WebSearch> searches) =>
+      _save(state.copyWith(webSearches: searches));
+
+  void setWebOffer(bool offer) => _save(state.copyWith(webOffer: offer));
+
+  void setClipboardHistory(bool keep) =>
+      _save(state.copyWith(clipboardHistory: keep));
+
+  void setClipboardImages(bool keep) =>
+      _save(state.copyWith(clipboardImages: keep));
+
+  void setClipboardFiles(bool keep) =>
+      _save(state.copyWith(clipboardFiles: keep));
+
+  void setSnippets(List<Snippet> snippets) =>
+      _save(state.copyWith(snippets: snippets));
+
+  void setScenes(List<Scene> scenes) => _save(state.copyWith(scenes: scenes));
+
+  void setScripts(List<ScriptCommand> scripts) =>
+      _save(state.copyWith(scripts: scripts));
+
+  void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
+
+  void setBrowserTabs(bool find) => _save(state.copyWith(browserTabs: find));
+
+  void setKeywords(Keywords keywords) =>
+      _save(state.copyWith(keywords: keywords));
+
+  /// Null goes back to Watson's own folder.
+  void setNotesFolder(String? folder) =>
+      _save(state.copyWith(notesFolder: folder));
+
+  void setFiles(bool files) => _save(state.copyWith(files: files));
+
+  void setFileFolders(List<String> folders) =>
+      _save(state.copyWith(fileFolders: folders));
+
+  void setCheckForUpdates(bool check) =>
+      _save(state.copyWith(checkForUpdates: check));
+
+  void setRankByUse(bool rankByUse) =>
+      _save(state.copyWith(rankByUse: rankByUse));
+
+  /// Records the hotkey. Registering it is the bar's job; see
+  /// `BarController.changeHotkey`.
+  void setHotkey(Hotkey hotkey) => _save(state.copyWith(hotkey: hotkey));
+
+  void _save(Settings settings) {
+    state = settings;
+    ref.read(settingsStoreProvider).write(settings);
+  }
+}
+
+/// Whether Watson starts when the user signs in, as the OS has it.
+final signInLaunchEnabledProvider =
+    AsyncNotifierProvider<SignInLaunchController, bool>(
+      SignInLaunchController.new,
+    );
+
+class SignInLaunchController extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() => ref.watch(signInLaunchProvider).isEnabled();
+
+  Future<void> set(bool enabled) async {
+    final launch = ref.read(signInLaunchProvider);
+    await launch.setEnabled(enabled);
+    // Read back, so the switch shows what the OS actually holds.
+    state = AsyncData(await launch.isEnabled());
+  }
+}

@@ -1,0 +1,266 @@
+# Watson
+
+Watson 2, written in Flutter. It replaced the Tauri app that was
+Watson 1 and shares no code or data files with it; that app is in this
+repository's history, last at the tag `v1.8.0`.
+
+Windows and macOS.
+
+## Run, test, time
+
+Needs the Flutter SDK and the Visual Studio C++ build tools.
+
+```
+flutter test
+flutter build windows --release
+build\windows\x64\runner\Release\watson.exe
+```
+
+Alt+Space opens the bar. Esc, Alt+Space again, or clicking elsewhere
+closes it. Ctrl+Q quits. A second copy exits at once.
+
+`tool\drive.ps1` presses real keys against the release build and prints
+hotkey-to-visible time, whether focus was taken and given back, memory,
+and keystroke-to-frame time:
+
+```
+powershell -ExecutionPolicy Bypass -File tool\drive.ps1 -Rounds 20
+```
+
+Run it after any change to the window, focus or search path.
+
+## Layout
+
+| Folder | Holds | May import |
+|---|---|---|
+| `lib/search` | Matching, ranking, usage counts, the `SearchSource` contract | Dart only |
+| `lib/apps` | The apps source and the `AppCatalog` contract | `search` |
+| `lib/calc` | Arithmetic, unit conversion and their source | `search` |
+| `lib/web` | Web searches and their source | `search` |
+| `lib/clipboard` | Clipboard history and its source | `search` |
+| `lib/switcher` | Open windows and browser tabs as results | `search`, `platform` |
+| `lib/files` | Files and folders by name, and the walk that finds them | `search` |
+| `lib/notes` | Notes as text files, and their source | `search` |
+| `lib/snippets` | Snippets, their variables and their source | `search` |
+| `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |
+| `lib/scripts` | Script commands: how one is run and what it may print | `search`, `platform` |
+| `lib/update` | Releases: reading the manifest, fetching and checking an installer | `platform` |
+| `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
+| `lib/platform` | Contracts for what the OS provides | Dart only |
+| `lib/platform/channel_platform.dart` | The contracts that only talk to the runner, shared by every OS | `platform` |
+| `lib/platform/macos` | The Mac side of the contracts that differ; the runner is `macos/Runner` | `platform`, `apps` |
+| `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
+| `lib/state` | Riverpod providers and the bar's controller | everything above |
+| `lib/ui` | Widgets and the theme | `state`, `search` |
+| `windows/runner` | The native window: hotkey, show, hide, focus | |
+
+`main.dart` is the only place the real Windows classes are named.
+
+## Rules
+
+- **A source answers a keystroke from memory.** `SearchSource.search`
+  runs on the UI thread on every key. Anything slow goes in `refresh`,
+  which fills the snapshot `search` reads. The Tauri app's slow
+  keystrokes came from breaking this.
+- **The OS sits behind a contract.** Providers for the window, opener,
+  icons, app catalog and usage file have no default, so a test that
+  forgets a fake fails instead of touching the machine. Fakes are in
+  `test/support/fakes.dart`.
+- **No plugins.** Plugin builds need Windows Developer Mode. Native
+  work goes in `windows/runner` or in hand-bound FFI under
+  `lib/platform/windows`.
+- **The window never resizes.** It is 720 x 468 logical pixels; the
+  list scrolls inside it.
+- **Colours and sizes come from `lib/ui/theme.dart`.** Widgets read
+  `Palette.of(context)` and `Metrics`; none names a colour.
+
+## Look
+
+The bar follows the command palette in Shush, so the two apps read as
+one family: the same cool dark and warm light surfaces, amber for the
+row in focus and the letters that matched, JetBrains Mono (Open Font
+License, in `assets/fonts`) for key caps and the quieter half of a row,
+and a 110 ms fade as the bar arrives. The values are in
+`lib/ui/theme.dart`; no Shush code is copied.
+
+## Data
+
+`%APPDATA%\Watson\next\usage.json` holds how often each result was
+opened. It is written beside itself and renamed, and a file that cannot
+be read is set aside as `usage.json.corrupt`.
+
+`clipboard.json` holds the last hundred things copied: text as it was,
+files as their paths, and pictures as the names of PNGs in the
+`clipboard` folder beside it (the last twenty). None of it is
+encrypted. Turning the history off in Settings stops recording, and
+images and files each have their own switch; "Empty" there clears the
+file and the pictures.
+
+`icons.bin` beside it holds the icons from the last run, so a launch
+draws them in about a tenth of a second and then asks Windows again in
+the background, replacing any that changed. It can be deleted at any
+time.
+
+`settings.json` holds the theme, the colour scheme, the hotkey, whether
+use affects the order, the web searches, the snippets and the folders
+files are looked for in. Anything in it that this version does not understand keeps
+its default.
+
+"Start at sign-in" is not in that file: Windows holds it, as a `Watson`
+value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+that points at the running executable.
+
+## Settings
+
+Ctrl+, in the bar, the gear in its footer, or "Settings" in the
+notification-area menu. Settings takes the bar's place in the same
+window, with sections down the left as in Shush; Esc goes back to
+search. While it is up the window stays open when another window takes
+focus, and the hotkey closes it. Drag it by the sidebar or the page
+heading; the next show puts the window back in the middle.
+
+A colour scheme is a `Palette` in `lib/ui/schemes.dart`. "Watson"
+follows the light or dark theme; each of the others brings all its own
+colours, accent included.
+
+## Where it stands
+
+Done:
+
+- Hotkey bar that takes focus and gives it back
+- Single instance
+- Start Menu apps and packaged (Store) apps, with real icons
+- Arithmetic and unit conversions in the bar; Enter copies the answer
+- Web searches by keyword (`g flutter`), typed addresses, and a list of
+  search sites editable in Settings
+- Clipboard history: `cb` lists copied text, pictures and files, and
+  Enter pastes one into the app you came from; copies marked private
+  are never recorded
+- Snippets: text kept in Settings, found by name or by a keyword of
+  its own, or listed with `sn`; Enter pastes it, with `{date}`,
+  `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
+  `strftime` format)
+- Scenes: apps, folders, files and web addresses kept together in
+  Settings, one on each line, found by name or by a keyword of their
+  own, or listed with `sc` and a space; Enter opens them all in order
+- Script commands: a keyword runs a script of your own with what is
+  typed after it, and the JSON it prints becomes the list
+- Open windows by title or app, and the tabs of Chrome, Edge, Brave,
+  Firefox, Vivaldi and Opera by title; `w` and a space lists them
+  all, the last used first; Enter switches
+- Notes: `n words` starts one, `n` and a space lists them; each is a
+  `.md` file in the notes folder, found by its first line and written
+  in a page of the window that saves as it is left
+- Files and folders by name, from Desktop, Documents and Downloads or
+  the folders chosen in Settings; listed under apps, or alone with
+  `f name`; Enter opens one and Ctrl+Enter shows it in its folder
+- The keywords of Watson's own lists (`cb`, `sn`, `sc`, `w`, `f`, `n`) can
+  be changed in Settings, and no two things may share one
+- Watson's own commands by name: Settings, Clipboard History,
+  Snippets, Scenes, Quit
+- Fuzzy matching, ranked by match quality and then by use
+- Results under headings, with what you open most under "Recent"
+- Light and dark, following Windows
+- Notification-area icon: click to show, right-click for Show,
+  Settings and Quit
+- Settings: start at sign-in, a hotkey you choose, rank by use, clear
+  usage history, what the clipboard history keeps, theme, ten colour
+  schemes
+- Icons kept between launches
+- An installer for Windows, and updates from inside the app: it
+  looks for a newer release, and installs one when told to
+
+Not yet, in rough order:
+
+1. macOS: built in CI and tried by a few people, not yet widely.
+   Windows are listed by title once Watson is allowed under
+   Accessibility (until then an app stands for its windows), and the
+   tabs of Safari and the Chrome family are read by AppleScript, which
+   macOS asks about once for each browser; Firefox offers no tabs.
+   Still to do there: a signed and notarised build, and Watson's own
+   icon
+2. Linux
+
+## Installing and updating
+
+`tool\package.ps1` builds `build\installer\Watson-<version>-setup.exe`
+with Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and, beside
+it, `watson-update.json`. The installer is for the current user and
+asks for no administrator; it puts Watson in
+`%LOCALAPPDATA%\Programs\Watson` and leaves the data folder alone
+when it is removed.
+
+Watson looks for a newer release when it starts and twice a day after,
+unless that is switched off in Settings under About. It reads
+`watson-update.json` from the newest release on GitHub, and offers a
+version newer than its own there and as "Update Watson" in the bar.
+Nothing is installed until you say so. The installer is taken only
+from this repository's releases, must hash to what the manifest says,
+and is run without its pages; it waits for Watson to close, replaces
+it and opens the new one.
+
+On the Mac the download is a zip of the app. Watson unpacks it beside
+itself, and once it has closed the new app is put where the old one
+was, under the same name, and opened; if the new one will not go in,
+the old one is put back. Watson must be somewhere it can write to, such
+as Applications, and not still where it was downloaded to. Until the
+build is signed, macOS takes each version for a different app and asks
+again for Accessibility after an update.
+
+The manifest names a download for each platform:
+
+```json
+{
+  "version": "2.1.0",
+  "notes": "https://github.com/William-Long-II/watson/releases/tag/v2.1.0",
+  "platforms": {
+    "windows-x64": { "url": "https://github.com/…/Watson-2.1.0-setup.exe", "sha256": "…" },
+    "macos": { "url": "https://github.com/…/Watson-2.1.0-macos.zip", "sha256": "…" }
+  }
+}
+```
+
+To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
+then run the "Release (Flutter app)" workflow. It tests, builds, signs
+`watson.exe` and the installer with Azure Artifact Signing, builds and
+zips the Mac app (not yet signed), and makes a draft release with the
+installer, the zip and the manifest; publishing the draft is what makes it
+the newest. What the workflow needs set up is written at its top.
+
+## Script commands
+
+A script command gives a keyword to a script of your own. Typing the
+keyword, a space and some words runs the script and lists what it
+prints. Add one in Settings under Scripts.
+
+The words are the script's last argument and are also in
+`WATSON_QUERY`. It runs in its own folder, with nothing on stdin, and
+is ended after five seconds. It is started by `python`, `node`,
+`ruby`, `sh` or `powershell -File` according to its extension, by the
+program given in Settings if there is one, and otherwise as a program
+itself. It runs as you and is not sandboxed: add only scripts you
+trust.
+
+It prints one JSON object, or the list of items alone:
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "london",
+      "title": "London: 14 degrees, light rain",
+      "subtitle": "Enter opens the forecast",
+      "action": { "type": "open_url", "url": "https://example.com/london" }
+    }
+  ]
+}
+```
+
+Only `title` is required. `action` is one of `open_url` (`url`: http,
+https or mailto), `copy_clipboard` (`content`) or `open_file` (`path`,
+where `~` is your home folder); without one, Enter copies the title.
+At most 50 items are shown, and fields Watson does not know are passed
+over. Printing nothing means nothing was found. A script that fails,
+runs too long or prints something else gets one row saying so, and
+Enter on it copies the whole message.

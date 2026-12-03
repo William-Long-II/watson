@@ -1,0 +1,692 @@
+import Carbon.HIToolbox
+import Cocoa
+import FlutterMacOS
+import QuartzCore
+import ServiceManagement
+
+/// The bar: one borderless window that the hotkey shows over whatever
+/// is in front, and that hides when it is left. It answers the
+/// `watson/window` channel, as `windows/runner/flutter_window.cpp`
+/// does on Windows.
+class MainFlutterWindow: NSWindow, NSWindowDelegate {
+  private static let barSize = NSSize(width: 720, height: 468)
+
+  private var channel: FlutterMethodChannel!
+  private var hotKey: EventHotKeyRef?
+  private var hotKeyHandler: EventHandlerRef?
+  private var statusItem: NSStatusItem?
+
+  /// The app that was in front when the bar came up, to hand back to.
+  private var cameFrom: NSRunningApplication?
+
+  /// Set while a panel of ours is up, or the bar is going away, when
+  /// losing the keyboard is not the user leaving.
+  private var leavingOnPurpose = false
+
+  private var pasteboardTimer: Timer?
+  private var pasteboardCount = NSPasteboard.general.changeCount
+  private var wantText = false
+  private var wantImages = false
+  private var wantFiles = false
+
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
+
+  override func awakeFromNib() {
+    let controller = FlutterViewController()
+    controller.backgroundColor = .clear
+    contentViewController = controller
+    RegisterGeneratedPlugins(registry: controller)
+
+    styleMask = [.borderless]
+    setContentSize(MainFlutterWindow.barSize)
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = true
+    level = .floating
+    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    isReleasedWhenClosed = false
+    delegate = self
+    if let view = contentView {
+      view.wantsLayer = true
+      view.layer?.cornerRadius = 10
+      view.layer?.masksToBounds = true
+      view.layer?.borderWidth = 1
+    }
+
+    channel = FlutterMethodChannel(
+      name: "watson/window", binaryMessenger: controller.engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result) ?? result(FlutterMethodNotImplemented)
+    }
+    // Flutter would otherwise start only when the window first shows, and
+    // until it has, there is no hotkey to show the window with.
+    controller.engine.run(withEntrypoint: nil)
+    addStatusItem()
+
+    super.awakeFromNib()
+  }
+
+  // MARK: Showing and hiding
+
+  private func show() {
+    let start = CACurrentMediaTime()
+    let front = NSWorkspace.shared.frontmostApplication
+    if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+      cameFrom = front
+    }
+    // In the upper middle of the screen the pointer is on.
+    let mouse = NSEvent.mouseLocation
+    let screen =
+      NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    if let area = screen?.visibleFrame {
+      setFrameOrigin(
+        NSPoint(
+          x: area.midX - frame.width / 2,
+          y: area.midY - frame.height / 2 + area.height * 0.08))
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    makeKeyAndOrderFront(nil)
+    channel.invokeMethod(
+      "shown",
+      arguments: [
+        "nativeMs": (CACurrentMediaTime() - start) * 1000,
+        "foreground": isKeyWindow,
+      ])
+  }
+
+  private func hideBar() {
+    leavingOnPurpose = true
+    orderOut(nil)
+    leavingOnPurpose = false
+    cameFrom?.activate(options: [])
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    if isVisible && !leavingOnPurpose {
+      channel.invokeMethod("blur", arguments: nil)
+    }
+  }
+
+  // MARK: The hotkey
+
+  fileprivate func hotKeyPressed() {
+    if isVisible && isKeyWindow {
+      channel.invokeMethod("hotkey", arguments: nil)
+    } else {
+      show()
+    }
+  }
+
+  /// Takes [key] with [modifiers], Carbon's own numbers for them, in
+  /// place of whatever was held; or nothing, when [held] is false.
+  private func setHotKey(modifiers: UInt32, key: UInt32, held: Bool) -> Bool {
+    if let old = hotKey {
+      UnregisterEventHotKey(old)
+      hotKey = nil
+    }
+    if !held { return true }
+    if hotKeyHandler == nil {
+      var kind = EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+      InstallEventHandler(
+        GetApplicationEventTarget(),
+        { _, _, context in
+          if let context = context {
+            Unmanaged<MainFlutterWindow>.fromOpaque(context).takeUnretainedValue()
+              .hotKeyPressed()
+          }
+          return noErr
+        }, 1, &kind, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
+    }
+    // "WTSN".
+    let name = EventHotKeyID(signature: OSType(0x5754_534E), id: 1)
+    var taken: EventHotKeyRef?
+    let status = RegisterEventHotKey(
+      key, modifiers, name, GetApplicationEventTarget(), 0, &taken)
+    if status != noErr { return false }
+    hotKey = taken
+    return true
+  }
+
+  // MARK: The icon in the menu bar
+
+  private func addStatusItem() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    if let image = NSImage(
+      systemSymbolName: "magnifyingglass", accessibilityDescription: "Watson")
+    {
+      image.isTemplate = true
+      item.button?.image = image
+    } else {
+      item.button?.title = "W"
+    }
+    let menu = NSMenu()
+    for (title, action) in [
+      ("Show Watson", #selector(showFromMenu)),
+      ("Settings…", #selector(settingsFromMenu)),
+    ] {
+      let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
+      entry.target = self
+      menu.addItem(entry)
+    }
+    menu.addItem(NSMenuItem.separator())
+    let quit = NSMenuItem(title: "Quit Watson", action: #selector(quitFromMenu), keyEquivalent: "")
+    quit.target = self
+    menu.addItem(quit)
+    item.menu = menu
+    statusItem = item
+  }
+
+  @objc private func showFromMenu() { show() }
+
+  @objc private func settingsFromMenu() {
+    show()
+    channel.invokeMethod("settings", arguments: nil)
+  }
+
+  @objc private func quitFromMenu() { NSApp.terminate(nil) }
+
+  // MARK: The channel
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let map = call.arguments as? [String: Any]
+    switch call.method {
+    case "hide":
+      hideBar()
+      result(nil)
+    case "setHotkey":
+      let modifiers = (map?["modifiers"] as? NSNumber)?.uint32Value ?? 0
+      let key = (map?["key"] as? NSNumber)?.uint32Value ?? 0
+      let held = (map?["held"] as? Bool) ?? false
+      result(setHotKey(modifiers: modifiers, key: key, held: held))
+    case "setBorderColor":
+      let rgb = (call.arguments as? NSNumber)?.intValue ?? 0
+      contentView?.layer?.borderColor =
+        CGColor(
+          red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+          blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+      result(nil)
+    case "startDrag":
+      if let event = NSApp.currentEvent { performDrag(with: event) }
+      result(nil)
+    case "getStartAtSignIn":
+      if #available(macOS 13.0, *) {
+        result(SMAppService.mainApp.status == .enabled)
+      } else {
+        result(false)
+      }
+    case "setStartAtSignIn":
+      if #available(macOS 13.0, *) {
+        let on = (call.arguments as? Bool) ?? false
+        do {
+          if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+          result(nil)
+        } catch {
+          result(FlutterError(code: "sign-in", message: error.localizedDescription, details: nil))
+        }
+      } else {
+        result(nil)
+      }
+    case "setClipboardKinds":
+      wantText = (map?["text"] as? Bool) ?? false
+      wantImages = (map?["images"] as? Bool) ?? false
+      wantFiles = (map?["files"] as? Bool) ?? false
+      watchPasteboard(wantText || wantImages || wantFiles)
+      result(nil)
+    case "copyImage":
+      if let png = (map?["png"] as? FlutterStandardTypedData)?.data {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setData(png, forType: .png)
+        if let tiff = NSImage(data: png)?.tiffRepresentation {
+          board.setData(tiff, forType: .tiff)
+        }
+        // Our own copy is not one to remember again.
+        pasteboardCount = board.changeCount
+      }
+      result(nil)
+    case "copyFiles":
+      let paths = (call.arguments as? [String]) ?? []
+      let board = NSPasteboard.general
+      board.clearContents()
+      board.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
+      pasteboardCount = board.changeCount
+      result(nil)
+    case "paste":
+      paste()
+      result(nil)
+    case "pickFolder":
+      result(pickFolder())
+    case "loadIcons":
+      let paths = (call.arguments as? [String]) ?? []
+      DispatchQueue.global(qos: .userInitiated).async {
+        let icons = paths.map { MainFlutterWindow.icon(of: $0) }
+        DispatchQueue.main.async { result(icons) }
+      }
+    case "listWindows":
+      let ask = askForAccessibilityOnce()
+      work.async {
+        let found = MainFlutterWindow.openWindows(trusted: ask)
+        DispatchQueue.main.async {
+          self.listed = found
+          self.tabWindows = [:]
+          result(
+            found.enumerated().map { index, window in
+              [
+                "id": index + 1, "title": window.title, "program": window.program,
+                "path": window.path,
+              ]
+            })
+        }
+      }
+    case "focusWindow":
+      let id = (call.arguments as? NSNumber)?.intValue ?? 0
+      // The bar goes first, or it would take the keyboard straight back.
+      leavingOnPurpose = true
+      orderOut(nil)
+      leavingOnPurpose = false
+      if id >= 1 && id <= listed.count {
+        let window = listed[id - 1]
+        if let element = window.element {
+          AXUIElementSetAttributeValue(
+            element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+          AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        }
+        NSRunningApplication(processIdentifier: window.pid)?.activate(
+          options: window.element == nil ? [.activateAllWindows] : [])
+      }
+      result(nil)
+    case "listTabs":
+      let ids = (call.arguments as? [NSNumber])?.map { $0.intValue } ?? []
+      let windows = listed
+      work.async {
+        let (titles, places) = MainFlutterWindow.tabs(of: ids, among: windows)
+        DispatchQueue.main.async {
+          self.tabWindows = places
+          result(titles)
+        }
+      }
+    case "selectTab":
+      let id = (map?["window"] as? NSNumber)?.intValue ?? 0
+      let index = (map?["index"] as? NSNumber)?.intValue ?? 0
+      let title = (map?["title"] as? String) ?? ""
+      guard let place = tabWindows[id] else {
+        result(false)
+        return
+      }
+      work.async {
+        let done = MainFlutterWindow.selectTab(place, index: index, title: title)
+        DispatchQueue.main.async { result(done) }
+      }
+    case "quit":
+      result(nil)
+      NSApp.terminate(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // MARK: The clipboard
+
+  private func watchPasteboard(_ watch: Bool) {
+    pasteboardTimer?.invalidate()
+    pasteboardTimer = nil
+    if !watch { return }
+    pasteboardCount = NSPasteboard.general.changeCount
+    // The pasteboard tells nobody when it changes; it has to be asked.
+    pasteboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) {
+      [weak self] _ in self?.readPasteboardIfChanged()
+    }
+  }
+
+  private func readPasteboardIfChanged() {
+    let board = NSPasteboard.general
+    if board.changeCount == pasteboardCount { return }
+    pasteboardCount = board.changeCount
+    let types = board.types ?? []
+    // How password managers mark what must not be kept: nspasteboard.org.
+    for marked in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+      if types.contains(NSPasteboard.PasteboardType(marked)) { return }
+    }
+    if wantFiles,
+      let urls = board.readObjects(
+        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+      !urls.isEmpty
+    {
+      channel.invokeMethod("clipboardFiles", arguments: urls.map { $0.path })
+      return
+    }
+    // Text before a picture: a spreadsheet's cells are copied as both.
+    if let text = board.string(forType: .string), !text.isEmpty {
+      if wantText { channel.invokeMethod("clipboard", arguments: text) }
+      return
+    }
+    if wantImages {
+      var png = board.data(forType: .png)
+      if png == nil, let tiff = board.data(forType: .tiff) {
+        png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+      }
+      if let png = png {
+        channel.invokeMethod(
+          "clipboardImage", arguments: ["png": FlutterStandardTypedData(bytes: png)])
+      }
+    }
+  }
+
+  /// Presses Command-V in whichever app has the keyboard. macOS lets
+  /// an app do this only once the user has allowed it under Privacy &
+  /// Security, Accessibility; asking shows them where.
+  private func paste() {
+    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    if !AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) { return }
+    let source = CGEventSource(stateID: .combinedSessionState)
+    let v = CGKeyCode(kVK_ANSI_V)
+    for down in [true, false] {
+      let event = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: down)
+      event?.flags = .maskCommand
+      event?.post(tap: .cgAnnotatedSessionEventTap)
+    }
+  }
+
+  // MARK: Folders, icons and apps
+
+  private func pickFolder() -> String? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.prompt = "Choose"
+    leavingOnPurpose = true
+    let answer = panel.runModal()
+    leavingOnPurpose = false
+    makeKeyAndOrderFront(nil)
+    return answer == .OK ? panel.url?.path : nil
+  }
+
+  /// The icon Finder shows for [path], as 64 by 64 premultiplied BGRA
+  /// pixels from the top row down; nil when nothing is there.
+  private static func icon(of path: String) -> [String: Any]? {
+    if !FileManager.default.fileExists(atPath: path) { return nil }
+    let side = 64
+    let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    guard
+      let context = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info),
+      let pixels = context.data
+    else { return nil }
+    let image = NSWorkspace.shared.icon(forFile: path)
+    let graphics = NSGraphicsContext(cgContext: context, flipped: false)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = graphics
+    image.draw(
+      in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy,
+      fraction: 1)
+    NSGraphicsContext.restoreGraphicsState()
+    let bytes = Data(bytes: pixels, count: side * side * 4)
+    return ["bytes": FlutterStandardTypedData(bytes: bytes), "width": side, "height": side]
+  }
+
+  // MARK: Other apps' windows
+
+  /// A window of another app, or the app itself when macOS will not
+  /// say what its windows are.
+  fileprivate struct Listed {
+    let pid: pid_t
+    let bundle: String
+    let title: String
+    let program: String
+    let path: String
+    let element: AXUIElement?
+  }
+
+  /// Where a browser window's tabs are to its own scripting: the
+  /// browser, and the window's place among its windows.
+  fileprivate struct TabPlace {
+    let bundle: String
+    let window: Int
+  }
+
+  /// What the last "listWindows" answered, in order; a window's id is
+  /// its place here, from one.
+  private var listed: [Listed] = []
+  private var tabWindows: [Int: TabPlace] = [:]
+
+  /// Asking other apps can take a moment, and must not hold up typing.
+  private let work = DispatchQueue(label: "watson.windows")
+
+  /// Whether Watson may read other apps' windows. The first time ever,
+  /// macOS is asked to show the user where to allow it; after that it
+  /// is their choice, and they are not asked each time the bar opens.
+  private func askForAccessibilityOnce() -> Bool {
+    if AXIsProcessTrusted() { return true }
+    let asked = "askedForAccessibility"
+    if !UserDefaults.standard.bool(forKey: asked) {
+      UserDefaults.standard.set(true, forKey: asked)
+      let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+      _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    }
+    return false
+  }
+
+  /// Every app's windows by title, the app in front first. Without
+  /// leave to read them, each app stands for its windows.
+  private static func openWindows(trusted: Bool) -> [Listed] {
+    let me = ProcessInfo.processInfo.processIdentifier
+    var order: [pid_t] = []
+    let onScreen =
+      CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+      as? [[String: Any]] ?? []
+    for window in onScreen {
+      let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
+      if layer != 0 { continue }
+      if let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+        !order.contains(pid)
+      {
+        order.append(pid)
+      }
+    }
+    let apps = NSWorkspace.shared.runningApplications.filter {
+      $0.activationPolicy == .regular && $0.processIdentifier != me
+    }.sorted {
+      (order.firstIndex(of: $0.processIdentifier) ?? Int.max)
+        < (order.firstIndex(of: $1.processIdentifier) ?? Int.max)
+    }
+
+    var found: [Listed] = []
+    for app in apps {
+      let name = app.localizedName ?? ""
+      let path = app.bundleURL?.path ?? ""
+      let bundle = app.bundleIdentifier ?? ""
+      var windows: [Listed] = []
+      if trusted {
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        // An app that is busy must not hold the list up.
+        AXUIElementSetMessagingTimeout(element, 0.3)
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
+          == .success, let all = value as? [AXUIElement]
+        {
+          for window in all {
+            var text: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &text)
+            let title = (text as? String) ?? ""
+            if title.isEmpty { continue }
+            windows.append(
+              Listed(
+                pid: app.processIdentifier, bundle: bundle, title: title, program: name,
+                path: path, element: window))
+          }
+        }
+      }
+      if windows.isEmpty {
+        // No window with a name, or no leave to ask: the app itself.
+        windows.append(
+          Listed(
+            pid: app.processIdentifier, bundle: bundle, title: name,
+            program: app.isHidden ? "Hidden" : "App", path: path, element: nil))
+      }
+      found.append(contentsOf: windows)
+    }
+    return found
+  }
+
+  // MARK: Browser tabs
+
+  /// The browsers whose tabs can be asked for, and the word each uses
+  /// for a tab's title and for the tab in front.
+  private static let browsers: [String: (title: String, front: String)] = [
+    "com.apple.Safari": ("name", "current tab"),
+    "com.google.Chrome": ("title", "active tab"),
+    "com.microsoft.edgemac": ("title", "active tab"),
+    "com.brave.Browser": ("title", "active tab"),
+    "com.vivaldi.Vivaldi": ("title", "active tab"),
+    "com.operasoftware.Opera": ("title", "active tab"),
+    "org.chromium.Chromium": ("title", "active tab"),
+  ]
+
+  private static let windowMark = "«watson-window»"
+
+  /// Runs AppleScript in a process of its own, so a browser that is
+  /// slow, or a question macOS is asking the user, holds nothing up.
+  /// Values go in through the environment, never into the script.
+  private static func runScript(_ source: String, _ values: [String: String] = [:]) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    process.arguments = ["-e", source]
+    var environment = ProcessInfo.processInfo.environment
+    for (name, value) in values { environment[name] = value }
+    process.environment = environment
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch { return nil }
+
+    final class Box { var data = Data() }
+    let box = Box()
+    let read = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+      box.data = output.fileHandleForReading.readDataToEndOfFile()
+      read.signal()
+    }
+    if read.wait(timeout: .now() + 3) == .timedOut {
+      process.terminate()
+      return nil
+    }
+    process.waitUntilExit()
+    if process.terminationStatus != 0 { return nil }
+    return String(data: box.data, encoding: .utf8)
+  }
+
+  /// Each window of the browser [bundle]: the title of the tab in
+  /// front, then of every tab. Nil when it cannot be asked.
+  private static func scriptedTabs(_ bundle: String) -> [(front: String, titles: [String])]? {
+    guard let words = browsers[bundle] else { return nil }
+    let source = """
+      set text item delimiters to linefeed
+      set found to {}
+      tell application id "\(bundle)"
+        repeat with w in windows
+          try
+            set names to \(words.title) of tabs of w
+            set end of found to "\(windowMark)"
+            set end of found to (\(words.title) of \(words.front) of w) as text
+            set end of found to names as text
+          end try
+        end repeat
+      end tell
+      return found as text
+      """
+    guard let printed = runScript(source) else { return nil }
+    var windows: [(front: String, titles: [String])] = []
+    var lines: [String]? = nil
+    func close() {
+      if let lines = lines, let front = lines.first {
+        windows.append((front, Array(lines.dropFirst())))
+      }
+    }
+    for line in printed.components(separatedBy: "\n") {
+      if line == windowMark {
+        close()
+        lines = []
+      } else {
+        lines?.append(line)
+      }
+    }
+    // osascript ends what it prints with a line of its own.
+    if var last = lines, last.last == "" {
+      last.removeLast()
+      lines = last
+    }
+    close()
+    return windows
+  }
+
+  /// The tabs of the windows with these ids, and where each window is
+  /// to its browser. A window is matched to the browser's own by the
+  /// title of its tab in front, which is how its title starts.
+  private static func tabs(of ids: [Int], among listed: [Listed])
+    -> ([[String: Any]], [Int: TabPlace])
+  {
+    var titles: [[String: Any]] = []
+    var places: [Int: TabPlace] = [:]
+    var byBrowser: [String: [Int]] = [:]
+    for id in ids where id >= 1 && id <= listed.count {
+      let window = listed[id - 1]
+      if window.element != nil && browsers[window.bundle] != nil {
+        byBrowser[window.bundle, default: []].append(id)
+      }
+    }
+    for (bundle, wanted) in byBrowser {
+      guard let scripted = scriptedTabs(bundle) else { continue }
+      var free = Array(scripted.indices)
+      for id in wanted {
+        let title = listed[id - 1].title
+        let matches = free.filter {
+          !scripted[$0].front.isEmpty && title.hasPrefix(scripted[$0].front)
+        }
+        // The longest is the surest: "Mail" also starts "Mail - Inbox".
+        guard let at = matches.max(by: { scripted[$0].front.count < scripted[$1].front.count })
+        else { continue }
+        free.removeAll { $0 == at }
+        titles.append(["window": id, "titles": scripted[at].titles])
+        places[id] = TabPlace(bundle: bundle, window: at + 1)
+      }
+    }
+    return (titles, places)
+  }
+
+  /// Brings the tab called [title] to the front of its window: the one
+  /// at [index], counted from nought, if that is still its name, or
+  /// else the first with that name.
+  private static func selectTab(_ place: TabPlace, index: Int, title: String) -> Bool {
+    guard let words = browsers[place.bundle] else { return false }
+    let choose =
+      place.bundle == "com.apple.Safari"
+      ? "set current tab of w to tab n of w" : "set active tab index of w to n"
+    let source = """
+      set wanted to system attribute "WATSON_TAB_TITLE"
+      set n to (system attribute "WATSON_TAB_INDEX") as integer
+      tell application id "\(place.bundle)"
+        set w to window \(place.window)
+        set total to count of tabs of w
+        if n > total or (\(words.title) of tab n of w) is not wanted then
+          set n to 0
+          repeat with i from 1 to total
+            if (\(words.title) of tab i of w) is wanted then
+              set n to i
+              exit repeat
+            end if
+          end repeat
+        end if
+        if n is 0 then return "no"
+        \(choose)
+        return "yes"
+      end tell
+      """
+    let answer = runScript(
+      source, ["WATSON_TAB_TITLE": title, "WATSON_TAB_INDEX": String(index + 1)])
+    return answer?.trimmingCharacters(in: .whitespacesAndNewlines) == "yes"
+  }
+}

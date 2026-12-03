@@ -1,0 +1,238 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../apps/apps_source.dart';
+import '../calc/calculator_source.dart';
+import '../clipboard/clipboard_history.dart';
+import '../commands/commands_source.dart';
+import '../files/files_source.dart';
+import '../notes/note_store.dart';
+import '../notes/notes_source.dart';
+import '../platform/platform.dart';
+import '../search/engine.dart';
+import '../scenes/scene.dart';
+import '../scenes/scenes_source.dart';
+import '../scripts/scripts_source.dart';
+import '../search/keywords.dart';
+import '../snippets/snippets_source.dart';
+import '../switcher/windows_source.dart';
+import '../search/usage.dart';
+import '../timings.dart';
+import '../web/web_source.dart';
+import 'icon_store.dart';
+import 'settings.dart';
+import 'update_controller.dart';
+
+// The operating system and the disk. `main` supplies the real ones and
+// tests supply fakes; nothing has a default, so a test cannot touch the
+// real machine by forgetting an override.
+
+final barWindowProvider = Provider<BarWindow>(
+  (ref) => throw UnimplementedError('barWindowProvider has no override'),
+);
+
+final openerProvider = Provider<Opener>(
+  (ref) => throw UnimplementedError('openerProvider has no override'),
+);
+
+final clipboardProvider = Provider<TextClipboard>(
+  (ref) => throw UnimplementedError('clipboardProvider has no override'),
+);
+
+final iconSourceProvider = Provider<IconSource>(
+  (ref) => throw UnimplementedError('iconSourceProvider has no override'),
+);
+
+final iconStoreProvider = Provider<IconStore>(
+  (ref) => throw UnimplementedError('iconStoreProvider has no override'),
+);
+
+final appCatalogProvider = Provider<AppCatalog>(
+  (ref) => throw UnimplementedError('appCatalogProvider has no override'),
+);
+
+final usageStoreProvider = Provider<UsageStore>(
+  (ref) => throw UnimplementedError('usageStoreProvider has no override'),
+);
+
+final settingsStoreProvider = Provider<SettingsStore>(
+  (ref) => throw UnimplementedError('settingsStoreProvider has no override'),
+);
+
+final signInLaunchProvider = Provider<SignInLaunch>(
+  (ref) => throw UnimplementedError('signInLaunchProvider has no override'),
+);
+
+/// Where the app keeps its files, for "Open" in Settings.
+final dataFolderProvider = Provider<String>(
+  (ref) => throw UnimplementedError('dataFolderProvider has no override'),
+);
+
+final clipboardHistoryProvider = Provider<ClipboardHistory>(
+  (ref) => throw UnimplementedError('clipboardHistoryProvider has no override'),
+);
+
+final fileCatalogProvider = Provider<FileCatalog>(
+  (ref) => throw UnimplementedError('fileCatalogProvider has no override'),
+);
+
+final userFoldersProvider = Provider<UserFolders>(
+  (ref) => throw UnimplementedError('userFoldersProvider has no override'),
+);
+
+final noteStoreProvider = Provider<NoteStore>(
+  (ref) => throw UnimplementedError('noteStoreProvider has no override'),
+);
+
+/// Where notes are kept: the folder chosen in [settings], or one of
+/// Watson's own in [dataFolder].
+String notesFolderOf(Settings settings, String dataFolder) =>
+    settings.notesFolder ?? '$dataFolder${Platform.pathSeparator}notes';
+
+final notesFolderProvider = Provider<String>(
+  (ref) =>
+      notesFolderOf(ref.watch(settingsProvider), ref.watch(dataFolderProvider)),
+);
+
+final windowSwitcherProvider = Provider<WindowSwitcher>(
+  (ref) => throw UnimplementedError('windowSwitcherProvider has no override'),
+);
+
+final scriptRunnerProvider = Provider<ScriptRunner>(
+  (ref) => throw UnimplementedError('scriptRunnerProvider has no override'),
+);
+
+final updateFeedProvider = Provider<UpdateFeed>(
+  (ref) => throw UnimplementedError('updateFeedProvider has no override'),
+);
+
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => throw UnimplementedError('updateInstallerProvider has no override'),
+);
+
+/// Which build of a release this copy takes, as the manifest names it.
+final updatePlatformProvider = Provider<String>((ref) => 'windows-x64');
+
+final folderPickerProvider = Provider<FolderPicker>(
+  (ref) => throw UnimplementedError('folderPickerProvider has no override'),
+);
+
+/// The time now; a test puts its own clock here.
+final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// What is at a path: a file, a folder or nothing.
+final pathKindProvider = Provider<PathKind Function(String)>(
+  (ref) =>
+      (path) => switch (FileSystemEntity.typeSync(path)) {
+        FileSystemEntityType.notFound => PathKind.missing,
+        FileSystemEntityType.directory => PathKind.folder,
+        _ => PathKind.file,
+      },
+);
+
+/// How long a scene waits between one thing it opens and the next,
+/// so their windows come up in order.
+final sceneGapProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 150),
+);
+
+/// How long typing rests before a script is run for it.
+final scriptPauseProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 200),
+);
+
+final timingsProvider = Provider<Timings>((ref) => const Timings.off());
+
+final appsSourceProvider = Provider<AppsSource>(
+  (ref) => AppsSource(ref.watch(appCatalogProvider)),
+);
+
+final scriptsSourceProvider = Provider<ScriptsSource>(
+  (ref) => ScriptsSource(
+    ref.watch(scriptRunnerProvider),
+    home: ref.watch(userFoldersProvider).home,
+    pause: ref.watch(scriptPauseProvider),
+  ),
+);
+
+final windowsSourceProvider = Provider<WindowsSource>(
+  (ref) => WindowsSource(ref.watch(windowSwitcherProvider)),
+);
+
+final filesSourceProvider = Provider<FilesSource>(
+  (ref) => FilesSource(
+    ref.watch(fileCatalogProvider),
+    home: ref.watch(userFoldersProvider).home,
+  ),
+);
+
+/// The folders files are looked for in: the user's choice, or the
+/// usual ones until they make one.
+final fileFoldersProvider = Provider<List<String>>(
+  (ref) =>
+      ref.watch(settingsProvider.select((s) => s.fileFolders)) ??
+      ref.watch(userFoldersProvider).usual,
+);
+
+final searchEngineProvider = Provider<SearchEngine>((ref) {
+  final keywords = ref.watch(settingsProvider.select((s) => s.keywords));
+  // These two outlive the engine, with what they have found.
+  final windows = ref.watch(windowsSourceProvider)
+    ..keyword = keywords[Keyword.windows];
+  final files = ref.watch(filesSourceProvider)
+    ..keyword = keywords[Keyword.files];
+  final scripts = ref.watch(scriptsSourceProvider)
+    ..commands = ref.watch(settingsProvider.select((s) => s.scripts));
+  return SearchEngine(
+    [
+      CalculatorSource(),
+      scripts,
+      if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
+        ClipboardSource(
+          ref.watch(clipboardHistoryProvider),
+          images: ref.watch(settingsProvider.select((s) => s.clipboardImages)),
+          files: ref.watch(settingsProvider.select((s) => s.clipboardFiles)),
+          keyword: keywords[Keyword.clipboard],
+        ),
+      SnippetsSource(
+        ref.watch(settingsProvider.select((s) => s.snippets)),
+        keyword: keywords[Keyword.snippets],
+      ),
+      ScenesSource(
+        ref.watch(settingsProvider.select((s) => s.scenes)),
+        keyword: keywords[Keyword.scenes],
+      ),
+      ref.watch(appsSourceProvider),
+      if (ref.watch(settingsProvider.select((s) => s.openWindows))) windows,
+      if (ref.watch(settingsProvider.select((s) => s.files))) files,
+      NotesSource(
+        ref.watch(noteStoreProvider),
+        keyword: keywords[Keyword.notes],
+      ),
+      CommandsSource(
+        clipboardHistory: ref.watch(
+          settingsProvider.select((s) => s.clipboardHistory),
+        ),
+        openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
+        files: ref.watch(settingsProvider.select((s) => s.files)),
+        keywords: keywords,
+        update: ref.watch(
+          updateProvider.select(
+            (state) => switch (state) {
+              UpdateAvailable(:final release) => release.version,
+              UpdateFailed(:final release?) => release.version,
+              _ => null,
+            },
+          ),
+        ),
+      ),
+      WebSource(
+        searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
+        offerForAnything: ref.watch(settingsProvider.select((s) => s.webOffer)),
+      ),
+    ],
+    ref.watch(usageStoreProvider),
+    rankByUse: ref.watch(settingsProvider.select((s) => s.rankByUse)),
+  );
+});
