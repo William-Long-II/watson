@@ -84,6 +84,36 @@ void main() {
       expect(source().search('yt').single.title, 'Search Google for “yt”');
     });
 
+    test('a keyword and its space say whose it is before any word', () {
+      final result = source().search('gh ').single;
+      expect(result.title, 'Search GitHub');
+      expect(result.subtitle, contains('open github.com'));
+      expect(url(result), 'https://github.com');
+      expect(result.action.label, 'Open');
+      expect(result.score, WebSource.meantScore);
+      expect(result.exclusive, isTrue);
+      expect(result.remembered, isFalse);
+
+      expect(source().search('GH  ').single.title, 'Search GitHub');
+    });
+
+    test('a word that is no keyword is still just words with a space', () {
+      expect(
+        source().search('paint ').single.title,
+        'Search Google for “paint”',
+      );
+    });
+
+    test('a list of Watson\'s own keeps its keyword', () {
+      final shared = WebSource(
+        searches: WebSearch.defaults,
+        offerForAnything: false,
+        lists: const {'w'},
+      );
+      expect(shared.search('w '), isEmpty);
+      expect(shared.search('w everest'), hasLength(1));
+    });
+
     test('with the offer off, only keywords search', () {
       expect(source(offer: false).search('everest'), isEmpty);
       expect(source(offer: false).search('w everest'), hasLength(1));
@@ -151,6 +181,29 @@ void main() {
         'https://github.com/search?q=Watson+Launcher',
       ]);
       expect(fakes.usage.isEmpty, isTrue);
+    });
+
+    test('the keyword and a space show its search alone', () async {
+      await start(const Settings());
+
+      controller().setQuery('gh');
+      expect(state().results.first.title, 'GitHub Desktop');
+
+      controller().setQuery('gh ');
+      expect([for (final r in state().results) r.title], ['Search GitHub']);
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, ['https://github.com']);
+    });
+
+    test('w and a space is still the open windows', () async {
+      await start(const Settings());
+
+      controller().setQuery('w ');
+
+      expect([
+        for (final r in state().results) r.title,
+      ], isNot(contains('Search Wikipedia')));
     });
 
     test('nothing is offered before the user types', () async {

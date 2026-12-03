@@ -230,6 +230,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       WebSource(
         searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
         offerForAnything: ref.watch(settingsProvider.select((s) => s.webOffer)),
+        lists: keywords.all,
       ),
     ],
     ref.watch(usageStoreProvider),
