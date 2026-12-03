@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -513,6 +515,8 @@ class _HotkeyRecorderState extends State<HotkeyRecorder> {
       ctrl: keys.isControlPressed,
       alt: keys.isAltPressed,
       shift: keys.isShiftPressed,
+      // Windows keeps the Windows key for itself.
+      cmd: Platform.isMacOS && keys.isMetaPressed,
       key: name,
     );
     // A bare key is ignored; the prompt says a modifier is needed.
