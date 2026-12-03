@@ -58,6 +58,7 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
         ...ref.read(settingsProvider).keywords.all,
         for (final scene in ref.read(settingsProvider).scenes)
           if (scene.keyword.isNotEmpty) scene.keyword,
+        for (final script in ref.read(settingsProvider).scripts) script.keyword,
       },
     );
     if (problem != null) return setState(() => _problem = problem);

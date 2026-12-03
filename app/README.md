@@ -43,6 +43,7 @@ Run it after any change to the window, focus or search path.
 | `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |
+| `lib/scripts` | Script commands: how one is run and what it may print | `search`, `platform` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
@@ -139,6 +140,8 @@ Done:
 - Scenes: apps, folders, files and web addresses kept together in
   Settings, one on each line, found by name or by a keyword of their
   own, or listed with `sc` and a space; Enter opens them all in order
+- Script commands: a keyword runs a script of your own with what is
+  typed after it, and the JSON it prints becomes the list
 - Open windows by title or app, and the tabs of Chrome, Edge, Brave,
   Firefox, Vivaldi and Opera by title; `w` and a space lists them
   all, the last used first; Enter switches
@@ -164,6 +167,43 @@ Done:
 
 Not yet, in rough order:
 
-1. Script commands
-2. Updater, installer and signing
-3. macOS, then Linux
+1. Updater, installer and signing
+2. macOS, then Linux
+
+## Script commands
+
+A script command gives a keyword to a script of your own. Typing the
+keyword, a space and some words runs the script and lists what it
+prints. Add one in Settings under Scripts.
+
+The words are the script's last argument and are also in
+`WATSON_QUERY`. It runs in its own folder, with nothing on stdin, and
+is ended after five seconds. It is started by `python`, `node`,
+`ruby`, `sh` or `powershell -File` according to its extension, by the
+program given in Settings if there is one, and otherwise as a program
+itself. It runs as you and is not sandboxed: add only scripts you
+trust.
+
+It prints one JSON object, or the list of items alone:
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "london",
+      "title": "London: 14 degrees, light rain",
+      "subtitle": "Enter opens the forecast",
+      "action": { "type": "open_url", "url": "https://example.com/london" }
+    }
+  ]
+}
+```
+
+Only `title` is required. `action` is one of `open_url` (`url`: http,
+https or mailto), `copy_clipboard` (`content`) or `open_file` (`path`,
+where `~` is your home folder); without one, Enter copies the title.
+At most 50 items are shown, and fields Watson does not know are passed
+over. Printing nothing means nothing was found. A script that fails,
+runs too long or prints something else gets one row saying so, and
+Enter on it copies the whole message.

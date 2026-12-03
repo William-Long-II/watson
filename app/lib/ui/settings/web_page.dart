@@ -37,7 +37,10 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
     );
     final problem = search.problem(
       searches,
-      reserved: ref.read(settingsProvider).keywords.all,
+      reserved: {
+        ...ref.read(settingsProvider).keywords.all,
+        for (final script in ref.read(settingsProvider).scripts) script.keyword,
+      },
     );
     setState(() => _problem = problem);
     if (problem != null) return;

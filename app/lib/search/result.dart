@@ -158,6 +158,7 @@ enum ResultKind {
   clipboard('Clipboard'),
   snippet('Snippets'),
   scene('Scenes'),
+  script('Scripts'),
   command('Watson');
 
   const ResultKind(this.sectionTitle);

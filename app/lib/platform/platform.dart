@@ -180,6 +180,23 @@ abstract interface class Opener {
   void reveal(String path);
 }
 
+/// Runs a program of the user's and gives back what it printed.
+abstract interface class ScriptRunner {
+  /// Starts [program] with [arguments] and then [query], which is
+  /// also in the environment as `WATSON_QUERY`. Ends it when it
+  /// takes longer than [timeout], or when [stop] completes.
+  ///
+  /// Throws a `ScriptFailure` when it cannot be started, is ended,
+  /// or ends with anything but success.
+  Future<String> run(
+    String program,
+    List<String> arguments, {
+    required String query,
+    required Duration timeout,
+    Future<void>? stop,
+  });
+}
+
 /// The folders the OS gives each user.
 class UserFolders {
   const UserFolders({required this.home, required this.usual});

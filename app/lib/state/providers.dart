@@ -13,6 +13,7 @@ import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../scenes/scene.dart';
 import '../scenes/scenes_source.dart';
+import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
 import '../snippets/snippets_source.dart';
 import '../switcher/windows_source.dart';
@@ -97,6 +98,10 @@ final windowSwitcherProvider = Provider<WindowSwitcher>(
   (ref) => throw UnimplementedError('windowSwitcherProvider has no override'),
 );
 
+final scriptRunnerProvider = Provider<ScriptRunner>(
+  (ref) => throw UnimplementedError('scriptRunnerProvider has no override'),
+);
+
 final folderPickerProvider = Provider<FolderPicker>(
   (ref) => throw UnimplementedError('folderPickerProvider has no override'),
 );
@@ -120,10 +125,23 @@ final sceneGapProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 150),
 );
 
+/// How long typing rests before a script is run for it.
+final scriptPauseProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 200),
+);
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
   (ref) => AppsSource(ref.watch(appCatalogProvider)),
+);
+
+final scriptsSourceProvider = Provider<ScriptsSource>(
+  (ref) => ScriptsSource(
+    ref.watch(scriptRunnerProvider),
+    home: ref.watch(userFoldersProvider).home,
+    pause: ref.watch(scriptPauseProvider),
+  ),
 );
 
 final windowsSourceProvider = Provider<WindowsSource>(
@@ -152,9 +170,12 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
     ..keyword = keywords[Keyword.windows];
   final files = ref.watch(filesSourceProvider)
     ..keyword = keywords[Keyword.files];
+  final scripts = ref.watch(scriptsSourceProvider)
+    ..commands = ref.watch(settingsProvider.select((s) => s.scripts));
   return SearchEngine(
     [
       CalculatorSource(),
+      scripts,
       if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
         ClipboardSource(
           ref.watch(clipboardHistoryProvider),

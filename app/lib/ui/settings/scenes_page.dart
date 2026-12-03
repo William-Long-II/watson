@@ -98,6 +98,7 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
         ...settings.keywords.all,
         for (final snippet in settings.snippets)
           if (snippet.keyword.isNotEmpty) snippet.keyword,
+        for (final script in settings.scripts) script.keyword,
       },
       knowsApp: (name) => ref.read(appsSourceProvider).find(name) != null,
       exists: (path) => ref.read(pathKindProvider)(path) != PathKind.missing,

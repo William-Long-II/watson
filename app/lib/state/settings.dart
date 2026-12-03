@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
 import '../scenes/scene.dart';
+import '../scripts/script_command.dart';
 import '../snippets/snippet.dart';
 import '../web/web_search.dart';
 import 'providers.dart';
@@ -34,6 +35,7 @@ class Settings {
     this.clipboardFiles = true,
     this.snippets = const [],
     this.scenes = const [],
+    this.scripts = const [],
     this.files = true,
     this.fileFolders,
     this.openWindows = true,
@@ -71,6 +73,9 @@ class Settings {
   /// Sets of things opened together, in the order Settings lists them.
   final List<Scene> scenes;
 
+  /// Scripts of the user's own, each run by a keyword.
+  final List<ScriptCommand> scripts;
+
   /// Whether files and folders are found by name.
   final bool files;
 
@@ -104,6 +109,7 @@ class Settings {
     bool? clipboardFiles,
     List<Snippet>? snippets,
     List<Scene>? scenes,
+    List<ScriptCommand>? scripts,
     bool? files,
     List<String>? fileFolders,
     bool? openWindows,
@@ -123,6 +129,7 @@ class Settings {
       clipboardFiles: clipboardFiles ?? this.clipboardFiles,
       snippets: snippets ?? this.snippets,
       scenes: scenes ?? this.scenes,
+      scripts: scripts ?? this.scripts,
       files: files ?? this.files,
       fileFolders: fileFolders ?? this.fileFolders,
       openWindows: openWindows ?? this.openWindows,
@@ -146,6 +153,7 @@ class Settings {
     'clipboardFiles': clipboardFiles,
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'scenes': [for (final scene in scenes) scene.toJson()],
+    'scripts': [for (final script in scripts) script.toJson()],
     'files': files,
     'fileFolders': ?fileFolders,
     'openWindows': openWindows,
@@ -167,6 +175,7 @@ class Settings {
     final clipboardFiles = json['clipboardFiles'];
     final snippets = json['snippets'];
     final scenes = json['scenes'];
+    final scripts = json['scripts'];
     final files = json['files'];
     final fileFolders = json['fileFolders'];
     final openWindows = json['openWindows'];
@@ -197,6 +206,9 @@ class Settings {
       scenes: scenes is List
           ? [for (final entry in scenes) ?Scene.fromJson(entry)]
           : defaults.scenes,
+      scripts: scripts is List
+          ? [for (final entry in scripts) ?ScriptCommand.fromJson(entry)]
+          : defaults.scripts,
       files: files is bool ? files : defaults.files,
       fileFolders: fileFolders is List
           ? fileFolders.whereType<String>().toList()
@@ -290,6 +302,9 @@ class SettingsController extends Notifier<Settings> {
       _save(state.copyWith(snippets: snippets));
 
   void setScenes(List<Scene> scenes) => _save(state.copyWith(scenes: scenes));
+
+  void setScripts(List<ScriptCommand> scripts) =>
+      _save(state.copyWith(scripts: scripts));
 
   void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
 

@@ -458,6 +458,8 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
         unawaited(_lookAtWindows());
+        // A script's list may have changed since it was last asked.
+        ref.read(scriptsSourceProvider).forget();
         final read = _notesRead;
         if (read != null &&
             state.page != BarPage.note &&
@@ -509,11 +511,22 @@ class BarController extends Notifier<BarState> {
         );
   }
 
+  /// Runs the script the list is waiting for, and shows what it
+  /// printed if the same words are still typed.
+  Future<void> _runScript() async {
+    final source = ref.read(scriptsSourceProvider);
+    if (!source.waiting) return;
+    final query = state.query;
+    if (!await source.answer() || !ref.mounted) return;
+    if (state.query == query) _search(query);
+  }
+
   void _search(String query) {
     state = state.copyWith(
       query: query,
       sections: ref.read(searchEngineProvider).search(query),
       selected: 0,
     );
+    unawaited(_runScript());
   }
 }

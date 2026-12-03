@@ -8,6 +8,7 @@ import 'package:watson/files/files_source.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
+import 'package:watson/scripts/script_command.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
 import 'package:watson/state/providers.dart';
@@ -214,6 +215,34 @@ class FakeAppCatalog implements AppCatalog {
   ];
 }
 
+/// Prints [printed] for every run, or fails with [failure], and keeps
+/// what it was asked to run.
+class FakeScriptRunner implements ScriptRunner {
+  /// What a run prints; given the query.
+  String Function(String query) printed = (query) => '';
+  String? failure;
+
+  /// When set, a run does not end until it completes.
+  Completer<void>? hold;
+
+  /// Each run, as the program, its arguments and the query.
+  final runs = <List<String>>[];
+
+  @override
+  Future<String> run(
+    String program,
+    List<String> arguments, {
+    required String query,
+    required Duration timeout,
+    Future<void>? stop,
+  }) async {
+    runs.add([program, ...arguments, query]);
+    await hold?.future;
+    if (failure case final failure?) throw ScriptFailure(failure);
+    return printed(query);
+  }
+}
+
 /// Everything a test needs in place of the real machine.
 class Fakes {
   Fakes({
@@ -234,6 +263,7 @@ class Fakes {
   final files = FakeFileCatalog();
   final folders = FakeFolderPicker();
   final switcher = FakeWindowSwitcher();
+  final scripts = FakeScriptRunner();
 
   /// The files and folders a scene is told are there. One whose name
   /// has a dot in it is a file.
@@ -274,6 +304,8 @@ class Fakes {
     ),
     dataFolderProvider.overrideWithValue('C:\\data'),
     sceneGapProvider.overrideWithValue(Duration.zero),
+    scriptRunnerProvider.overrideWithValue(scripts),
+    scriptPauseProvider.overrideWithValue(Duration.zero),
     pathKindProvider.overrideWithValue(
       (path) => !existing.contains(path)
           ? PathKind.missing

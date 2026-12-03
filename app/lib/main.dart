@@ -9,6 +9,7 @@ import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'notes/note_store.dart';
 import 'search/usage.dart';
+import 'scripts/script_runner.dart';
 import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
 import 'state/settings.dart';
@@ -35,6 +36,7 @@ void main() {
       folderPickerProvider.overrideWithValue(WindowsFolderPicker()),
       windowSwitcherProvider.overrideWithValue(WindowsWindowSwitcher()),
       noteStoreProvider.overrideWithValue(NoteStore()),
+      scriptRunnerProvider.overrideWithValue(const ProcessScriptRunner()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),

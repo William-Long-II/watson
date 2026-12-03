@@ -1,0 +1,200 @@
+import 'dart:async';
+
+import '../platform/platform.dart';
+import '../search/fuzzy.dart';
+import '../search/result.dart';
+import '../search/source.dart';
+import 'script_command.dart';
+
+/// Shows what the user's scripts print. A script takes time, so
+/// [search] answers with what the last run for the same words gave, or
+/// a row saying it is running; [answer] does the run.
+class ScriptsSource implements SearchSource {
+  ScriptsSource(
+    this._runner, {
+    this.home = '',
+    this.pause = const Duration(milliseconds: 200),
+    this.timeout = const Duration(seconds: 5),
+  });
+
+  final ScriptRunner _runner;
+
+  /// Stands in for `~` in a path a script gives.
+  final String home;
+
+  /// How long typing must rest before a script is run.
+  final Duration pause;
+
+  /// How long a script may take.
+  final Duration timeout;
+
+  /// The scripts, in the order Settings lists them.
+  List<ScriptCommand> commands = const [];
+
+  /// Above everything but a sum, in the script's own order.
+  static const listScore = 12000;
+
+  /// Under an app that matches as well, as other things of the user's
+  /// own are.
+  static const _weakest = 3000;
+
+  final _answers = <_Asked, List<SearchResult>>{};
+  _Asked? _wanted;
+  Completer<void>? _running;
+
+  /// What [_running] is a run for.
+  _Asked? _asking;
+
+  /// Whether the last [search] wanted a run that has not been made.
+  bool get waiting => _wanted != null;
+
+  /// Forgets every answer, so a list is asked for afresh.
+  void forget() => _answers.clear();
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  List<SearchResult> search(String query) {
+    _wanted = null;
+    final typed = query.trimLeft();
+    final lower = typed.toLowerCase();
+    for (final command in commands) {
+      if (!lower.startsWith('${command.keyword} ')) continue;
+      final asked = _Asked(
+        command,
+        typed.substring(command.keyword.length).trim(),
+      );
+      if (_answers[asked] case final answer?) return answer;
+      _wanted = asked;
+      return [
+        SearchResult(
+          id: 'script:${command.keyword}:running',
+          title: 'Running ${command.name}…',
+          kind: ResultKind.script,
+          action: const NoAction(),
+          score: listScore,
+          remembered: false,
+          exclusive: true,
+        ),
+      ];
+    }
+
+    final words = lower.trim();
+    if (words.isEmpty) return const [];
+    final results = <SearchResult>[];
+    for (final command in commands) {
+      final match = fuzzyMatch(words, command.name.toLowerCase());
+      final exact = command.keyword == words;
+      if (!exact && (match == null || match.score < _weakest)) continue;
+      results.add(
+        SearchResult(
+          id: 'script:${command.keyword}',
+          title: command.name,
+          subtitle: 'Type ${command.keyword} and a space',
+          kind: ResultKind.script,
+          action: ShowQuery('${command.keyword} '),
+          score: exact ? listScore : match!.score - 1,
+          highlights: exact ? const [] : match!.positions,
+        ),
+      );
+    }
+    return results;
+  }
+
+  /// Runs the script the last [search] was waiting for, once typing has
+  /// rested. True when there is now an answer for it to show; false
+  /// when nothing was wanted, or something else was typed meanwhile.
+  Future<bool> answer() async {
+    final asked = _wanted;
+    if (asked == null) return false;
+    // Asked again while the run is on its way: that run will do.
+    if (asked == _asking) return false;
+    // Whatever was running is for words no longer wanted.
+    _running?.complete();
+    final stop = _running = Completer<void>();
+    _asking = asked;
+    if (pause > Duration.zero) await Future<void>.delayed(pause);
+    if (stop.isCompleted) return false;
+
+    List<SearchResult> results;
+    try {
+      final (:program, :arguments) = asked.command.invocation;
+      final printed = await _runner.run(
+        program,
+        arguments,
+        query: asked.words,
+        timeout: timeout,
+        stop: stop.future,
+      );
+      results = _rows(asked.command, parseScriptOutput(printed, home: home));
+    } on ScriptFailure catch (failure) {
+      results = [_failed(asked.command, failure.message)];
+    }
+    if (stop.isCompleted) return false;
+    _running = null;
+    _asking = null;
+    // Enough for going back over what was just typed.
+    if (_answers.length >= 20) _answers.remove(_answers.keys.first);
+    _answers[asked] = results;
+    return _wanted == asked;
+  }
+
+  List<SearchResult> _rows(ScriptCommand command, List<ScriptItem> items) {
+    if (items.isEmpty) {
+      return [
+        SearchResult(
+          id: 'script:${command.keyword}:none',
+          title: '${command.name} found nothing',
+          kind: ResultKind.script,
+          action: const NoAction(),
+          score: listScore,
+          remembered: false,
+          exclusive: true,
+        ),
+      ];
+    }
+    return [
+      for (final (index, item) in items.indexed)
+        SearchResult(
+          id: 'script:${command.keyword}:${item.id ?? index}',
+          title: item.title,
+          subtitle: item.subtitle ?? command.name,
+          kind: ResultKind.script,
+          action: item.action,
+          score: listScore - index,
+          // The script chose the order.
+          remembered: false,
+          exclusive: true,
+        ),
+    ];
+  }
+
+  /// One row that says what went wrong; Enter copies all of it.
+  SearchResult _failed(ScriptCommand command, String message) {
+    final first = message.split('\n').first.trim();
+    return SearchResult(
+      id: 'script:${command.keyword}:error',
+      title: '${command.name} did not work',
+      subtitle: first.length <= 200 ? first : '${first.substring(0, 199)}…',
+      kind: ResultKind.script,
+      action: CopyText(message),
+      score: listScore,
+      remembered: false,
+      exclusive: true,
+    );
+  }
+}
+
+class _Asked {
+  const _Asked(this.command, this.words);
+  final ScriptCommand command;
+  final String words;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Asked && other.command == command && other.words == words;
+
+  @override
+  int get hashCode => Object.hash(command, words);
+}
