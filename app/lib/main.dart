@@ -15,6 +15,8 @@ import 'state/icon_store.dart';
 import 'state/settings.dart';
 import 'state/providers.dart';
 import 'timings.dart';
+import 'update/update_feed.dart';
+import 'version.dart';
 import 'ui/app.dart';
 
 void main() {
@@ -37,6 +39,13 @@ void main() {
       windowSwitcherProvider.overrideWithValue(WindowsWindowSwitcher()),
       noteStoreProvider.overrideWithValue(NoteStore()),
       scriptRunnerProvider.overrideWithValue(const ProcessScriptRunner()),
+      updateFeedProvider.overrideWithValue(
+        HttpUpdateFeed(
+          version: watsonVersion,
+          folder: Directory('${data.path}\\updates'),
+        ),
+      ),
+      updateInstallerProvider.overrideWithValue(WindowsUpdateInstaller()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),

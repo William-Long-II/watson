@@ -27,6 +27,7 @@ class Settings {
     this.theme = ThemeChoice.system,
     this.hotkey = Hotkey.altSpace,
     this.rankByUse = true,
+    this.checkForUpdates = true,
     this.scheme = 'watson',
     this.webSearches = WebSearch.defaults,
     this.webOffer = true,
@@ -52,6 +53,9 @@ class Settings {
 
   /// Whether what is opened most rises in the list and fills "Recent".
   final bool rankByUse;
+
+  /// Whether Watson looks for a newer release without being asked.
+  final bool checkForUpdates;
 
   /// The sites the bar can search, in the order Settings lists them.
   final List<WebSearch> webSearches;
@@ -101,6 +105,7 @@ class Settings {
     ThemeChoice? theme,
     Hotkey? hotkey,
     bool? rankByUse,
+    bool? checkForUpdates,
     String? scheme,
     List<WebSearch>? webSearches,
     bool? webOffer,
@@ -121,6 +126,7 @@ class Settings {
       theme: theme ?? this.theme,
       hotkey: hotkey ?? this.hotkey,
       rankByUse: rankByUse ?? this.rankByUse,
+      checkForUpdates: checkForUpdates ?? this.checkForUpdates,
       scheme: scheme ?? this.scheme,
       webSearches: webSearches ?? this.webSearches,
       webOffer: webOffer ?? this.webOffer,
@@ -145,6 +151,7 @@ class Settings {
     'theme': theme.name,
     'hotkey': hotkey.toJson(),
     'rankByUse': rankByUse,
+    'checkForUpdates': checkForUpdates,
     'scheme': scheme,
     'webSearches': [for (final search in webSearches) search.toJson()],
     'webOffer': webOffer,
@@ -167,6 +174,7 @@ class Settings {
   factory Settings.fromJson(Map<String, Object?> json) {
     const defaults = Settings();
     final rankByUse = json['rankByUse'];
+    final checkForUpdates = json['checkForUpdates'];
     final scheme = json['scheme'];
     final webSearches = json['webSearches'];
     final webOffer = json['webOffer'];
@@ -185,6 +193,9 @@ class Settings {
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
       rankByUse: rankByUse is bool ? rankByUse : defaults.rankByUse,
+      checkForUpdates: checkForUpdates is bool
+          ? checkForUpdates
+          : defaults.checkForUpdates,
       scheme: scheme is String ? scheme : defaults.scheme,
       // An empty list is a choice; a missing one is an older file.
       webSearches: webSearches is List
@@ -321,6 +332,9 @@ class SettingsController extends Notifier<Settings> {
 
   void setFileFolders(List<String> folders) =>
       _save(state.copyWith(fileFolders: folders));
+
+  void setCheckForUpdates(bool check) =>
+      _save(state.copyWith(checkForUpdates: check));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

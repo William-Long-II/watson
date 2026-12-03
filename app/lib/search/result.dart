@@ -134,7 +134,7 @@ final class ShowQuery extends ResultAction {
 }
 
 /// Something Watson does itself.
-enum BarCommand { settings, quit }
+enum BarCommand { settings, quit, update }
 
 final class RunCommand extends ResultAction {
   const RunCommand(this.command);
@@ -144,6 +144,7 @@ final class RunCommand extends ResultAction {
   String get label => switch (command) {
     BarCommand.settings => 'Open',
     BarCommand.quit => 'Quit',
+    BarCommand.update => 'Install',
   };
 }
 

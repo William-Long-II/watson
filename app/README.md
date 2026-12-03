@@ -44,6 +44,7 @@ Run it after any change to the window, focus or search path.
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |
 | `lib/scripts` | Script commands: how one is run and what it may print | `search`, `platform` |
+| `lib/update` | Releases: reading the manifest, fetching and checking an installer | `platform` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
@@ -164,11 +165,48 @@ Done:
   usage history, what the clipboard history keeps, theme, ten colour
   schemes
 - Icons kept between launches
+- An installer for Windows, and updates from inside the app: it
+  looks for a newer release, and installs one when told to
 
 Not yet, in rough order:
 
-1. Updater, installer and signing
-2. macOS, then Linux
+1. macOS, then Linux
+
+## Installing and updating
+
+`tool\package.ps1` builds `build\installer\Watson-<version>-setup.exe`
+with Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and, beside
+it, `watson-update.json`. The installer is for the current user and
+asks for no administrator; it puts Watson in
+`%LOCALAPPDATA%\Programs\Watson` and leaves the data folder alone
+when it is removed.
+
+Watson looks for a newer release when it starts and twice a day after,
+unless that is switched off in Settings under About. It reads
+`watson-update.json` from the newest release on GitHub, and offers a
+version newer than its own there and as "Update Watson" in the bar.
+Nothing is installed until you say so. The installer is taken only
+from this repository's releases, must hash to what the manifest says,
+and is run without its pages; it waits for Watson to close, replaces
+it and opens the new one.
+
+The manifest names an installer for each platform:
+
+```json
+{
+  "version": "2.1.0",
+  "notes": "https://github.com/William-Long-II/watson/releases/tag/v2.1.0",
+  "platforms": {
+    "windows-x64": { "url": "https://github.com/…/Watson-2.1.0-setup.exe", "sha256": "…" }
+  }
+}
+```
+
+To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
+then run the "Release (Flutter app)" workflow. It tests, builds, signs
+`watson.exe` and the installer with Azure Artifact Signing, and makes a
+draft release with both files; publishing the draft is what makes it
+the newest. What the workflow needs set up is written at its top.
 
 ## Script commands
 

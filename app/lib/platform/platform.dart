@@ -2,6 +2,8 @@
 /// these in its own folder; tests use fakes.
 library;
 
+import '../update/release.dart';
+
 import 'dart:typed_data';
 
 /// A global key combination: some of Ctrl, Alt and Shift with one key.
@@ -195,6 +197,36 @@ abstract interface class ScriptRunner {
     required Duration timeout,
     Future<void>? stop,
   });
+}
+
+/// Why looking for an update, or fetching one, did not work, in words
+/// for the user.
+class UpdateFailure implements Exception {
+  const UpdateFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Where releases are published.
+abstract interface class UpdateFeed {
+  /// The text that describes the newest release.
+  Future<String> manifest();
+
+  /// Fetches the installer of [release] and gives back where it was
+  /// put, having checked it is the file that was published.
+  Future<String> download(
+    Release release, {
+    void Function(double done)? onProgress,
+  });
+}
+
+/// Runs an installer that replaces this copy of Watson.
+abstract interface class UpdateInstaller {
+  /// Starts the installer at [path] and leaves it running. Watson
+  /// should close straight after.
+  Future<void> install(String path);
 }
 
 /// The folders the OS gives each user.

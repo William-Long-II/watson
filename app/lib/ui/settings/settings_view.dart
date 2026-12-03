@@ -18,6 +18,7 @@ import 'files_page.dart';
 import 'keywords_page.dart';
 import 'scenes_page.dart';
 import 'scripts_page.dart';
+import '../../state/update_controller.dart';
 import 'snippets_page.dart';
 import 'web_page.dart';
 
@@ -887,7 +888,7 @@ class _AboutPage extends ConsumerWidget {
           children: [
             const SettingsRow(
               title: 'Version $watsonVersion',
-              detail: 'An early build of the rewrite. MIT licence.',
+              detail: 'MIT licence.',
             ),
             SettingsRow(
               title: 'Data folder',
@@ -899,6 +900,7 @@ class _AboutPage extends ConsumerWidget {
             ),
           ],
         ),
+        const _UpdatesGroup(),
         const SettingsGroup(
           title: 'Credits',
           children: [
@@ -911,6 +913,78 @@ class _AboutPage extends ConsumerWidget {
               detail: 'The look of this app follows Shush.',
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Whether there is a newer Watson, and the button that installs it.
+class _UpdatesGroup extends ConsumerWidget {
+  const _UpdatesGroup();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(updateProvider);
+    final unasked = ref.watch(
+      settingsProvider.select((s) => s.checkForUpdates),
+    );
+    final updates = ref.read(updateProvider.notifier);
+    final (title, detail) = switch (update) {
+      UpdateUnknown() => ('Updates', 'Not looked for yet.'),
+      UpdateChecking() => ('Looking for a newer version…', null),
+      UpdateCurrent() => ('Watson is up to date', null),
+      UpdateAvailable(:final release) => (
+        'Version ${release.version} is ready',
+        'Installing closes Watson and opens the new version.',
+      ),
+      UpdateDownloading(:final release, :final done) => (
+        'Fetching version ${release.version}…',
+        done == null ? null : '${(done * 100).round()}%',
+      ),
+      UpdateInstalling(:final release) => (
+        'Installing version ${release.version}…',
+        'Watson will open again in a moment.',
+      ),
+      UpdateFailed(:final release) => (
+        release == null
+            ? 'Could not look for a newer version'
+            : 'Version ${release.version} could not be installed',
+        null,
+      ),
+    };
+    final install = ref.read(barControllerProvider.notifier).installUpdate;
+    return SettingsGroup(
+      title: 'Updates',
+      children: [
+        SettingsRow(
+          key: const ValueKey('update-status'),
+          title: title,
+          detail: detail,
+          note: update is UpdateFailed ? update.message : null,
+          control: switch (update) {
+            UpdateAvailable() => SettingsButton(
+              label: 'Install',
+              onPressed: install,
+            ),
+            UpdateFailed(release: _?) => SettingsButton(
+              label: 'Try again',
+              onPressed: install,
+            ),
+            UpdateChecking() ||
+            UpdateDownloading() ||
+            UpdateInstalling() => null,
+            _ => SettingsButton(label: 'Look now', onPressed: updates.look),
+          },
+        ),
+        SettingsRow(
+          title: 'Look for updates',
+          detail: 'Twice a day, from where Watson is published on GitHub.',
+          control: SettingsSwitch(
+            label: 'Look for updates',
+            value: unasked,
+            onChanged: ref.read(settingsProvider.notifier).setCheckForUpdates,
+          ),
         ),
       ],
     );

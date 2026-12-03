@@ -11,6 +11,7 @@ import '../snippets/snippet.dart';
 import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
+import 'update_controller.dart';
 
 /// Which of the window's two faces is up.
 enum BarPage { search, settings, note }
@@ -163,6 +164,13 @@ class BarController extends Notifier<BarState> {
     _search(state.query);
     _loadIcons();
     await Future.wait([scanFiles(), _readNotes()]);
+    unawaited(ref.read(updateProvider.notifier).lookIfDue());
+  }
+
+  /// Fetches the newer Watson that was found and hands over to its
+  /// installer, which opens Watson again when it is done.
+  Future<void> installUpdate() async {
+    if (await ref.read(updateProvider.notifier).install()) await quit();
   }
 
   /// Reads the notes folder, which may have changed or been edited by
@@ -372,6 +380,8 @@ class BarController extends Notifier<BarState> {
         await _start(scene);
       case RunCommand(command: BarCommand.quit):
         await quit();
+      case RunCommand(command: BarCommand.update):
+        await installUpdate();
       case ShowQuery() ||
           RunCommand() ||
           NoAction() ||
@@ -458,6 +468,7 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
         unawaited(_lookAtWindows());
+        unawaited(ref.read(updateProvider.notifier).lookIfDue());
         // A script's list may have changed since it was last asked.
         ref.read(scriptsSourceProvider).forget();
         final read = _notesRead;

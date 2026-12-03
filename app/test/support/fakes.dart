@@ -13,6 +13,7 @@ import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/update/release.dart';
 
 class FakeBarWindow implements BarWindow {
   final _events = StreamController<BarWindowEvent>.broadcast(sync: true);
@@ -243,6 +244,46 @@ class FakeScriptRunner implements ScriptRunner {
   }
 }
 
+/// Publishes [manifest], or nothing, and keeps what was fetched and
+/// installed.
+class FakeUpdates implements UpdateFeed, UpdateInstaller {
+  /// What is published; null is no release at all.
+  String? manifest_;
+
+  /// Why a download fails, when it should.
+  String? downloadFailure;
+  int looks = 0;
+  final downloaded = <String>[];
+  final installed = <String>[];
+
+  /// Publishes [version] for Windows.
+  void publish(String version) => manifest_ =
+      '{"version": "$version", "platforms": {"windows-x64": {"url": '
+      '"https://github.com/William-Long-II/watson/releases/download/'
+      'v$version/Watson-$version-setup.exe", "sha256": "${'ab' * 32}"}}}';
+
+  @override
+  Future<String> manifest() async {
+    looks++;
+    return manifest_ ??
+        (throw const UpdateFailure('No release has been published yet.'));
+  }
+
+  @override
+  Future<String> download(
+    Release release, {
+    void Function(double done)? onProgress,
+  }) async {
+    if (downloadFailure case final failure?) throw UpdateFailure(failure);
+    downloaded.add(release.url);
+    onProgress?.call(1);
+    return 'C:\\data\\updates\\setup-${release.version}.exe';
+  }
+
+  @override
+  Future<void> install(String path) async => installed.add(path);
+}
+
 /// Everything a test needs in place of the real machine.
 class Fakes {
   Fakes({
@@ -264,6 +305,7 @@ class Fakes {
   final folders = FakeFolderPicker();
   final switcher = FakeWindowSwitcher();
   final scripts = FakeScriptRunner();
+  final updates = FakeUpdates();
 
   /// The files and folders a scene is told are there. One whose name
   /// has a dot in it is a file.
@@ -305,6 +347,8 @@ class Fakes {
     dataFolderProvider.overrideWithValue('C:\\data'),
     sceneGapProvider.overrideWithValue(Duration.zero),
     scriptRunnerProvider.overrideWithValue(scripts),
+    updateFeedProvider.overrideWithValue(updates),
+    updateInstallerProvider.overrideWithValue(updates),
     scriptPauseProvider.overrideWithValue(Duration.zero),
     pathKindProvider.overrideWithValue(
       (path) => !existing.contains(path)

@@ -2,6 +2,7 @@ import '../search/fuzzy.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
 import '../search/source.dart';
+import '../update/release.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
 /// "clipboard history", "scenes", "quit".
@@ -11,7 +12,11 @@ class CommandsSource implements SearchSource {
     this.openWindows = false,
     this.files = false,
     this.keywords = const Keywords(),
+    this.update,
   });
+
+  /// The newer Watson that can be installed, if one was found.
+  final Version? update;
 
   /// Whether the clipboard history is being kept, and so worth offering.
   final bool clipboardHistory;
@@ -72,6 +77,13 @@ class CommandsSource implements SearchSource {
         subtitle: 'Or type ${keywords[Keyword.scenes]} and a space',
         action: ShowQuery('${keywords[Keyword.scenes]} '),
       ),
+      if (update case final version?)
+        (
+          id: 'update',
+          title: 'Update Watson',
+          subtitle: 'Version $version is ready to install',
+          action: const RunCommand(BarCommand.update),
+        ),
       (
         id: 'settings',
         title: 'Watson Settings',

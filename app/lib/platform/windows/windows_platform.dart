@@ -263,6 +263,26 @@ Uint8List _dibFromRgba(Uint8List rgba, int width, int height) {
   return dib;
 }
 
+/// Runs the Inno Setup installer of a newer Watson without its
+/// pages. It closes this copy if it is still open, and opens the
+/// new one when it is done.
+class WindowsUpdateInstaller implements UpdateInstaller {
+  @override
+  Future<void> install(String path) async {
+    try {
+      await Process.start(path, const [
+        '/SILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+      ], mode: ProcessStartMode.detached);
+    } on ProcessException catch (error) {
+      throw UpdateFailure(
+        'The installer could not be started: ${error.message}',
+      );
+    }
+  }
+}
+
 class WindowsOpener implements Opener {
   @override
   bool open(String path) => shellOpen(path);

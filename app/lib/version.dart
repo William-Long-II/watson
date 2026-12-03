@@ -1,3 +1,3 @@
 /// The version shown in Settings. Keep in step with `pubspec.yaml`,
 /// which Windows shows for the executable.
-const watsonVersion = '0.1.0';
+const watsonVersion = '2.0.0';

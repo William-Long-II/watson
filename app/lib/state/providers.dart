@@ -22,6 +22,7 @@ import '../timings.dart';
 import '../web/web_source.dart';
 import 'icon_store.dart';
 import 'settings.dart';
+import 'update_controller.dart';
 
 // The operating system and the disk. `main` supplies the real ones and
 // tests supply fakes; nothing has a default, so a test cannot touch the
@@ -101,6 +102,17 @@ final windowSwitcherProvider = Provider<WindowSwitcher>(
 final scriptRunnerProvider = Provider<ScriptRunner>(
   (ref) => throw UnimplementedError('scriptRunnerProvider has no override'),
 );
+
+final updateFeedProvider = Provider<UpdateFeed>(
+  (ref) => throw UnimplementedError('updateFeedProvider has no override'),
+);
+
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => throw UnimplementedError('updateInstallerProvider has no override'),
+);
+
+/// Which build of a release this copy takes, as the manifest names it.
+final updatePlatformProvider = Provider<String>((ref) => 'windows-x64');
 
 final folderPickerProvider = Provider<FolderPicker>(
   (ref) => throw UnimplementedError('folderPickerProvider has no override'),
@@ -205,6 +217,15 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
         files: ref.watch(settingsProvider.select((s) => s.files)),
         keywords: keywords,
+        update: ref.watch(
+          updateProvider.select(
+            (state) => switch (state) {
+              UpdateAvailable(:final release) => release.version,
+              UpdateFailed(:final release?) => release.version,
+              _ => null,
+            },
+          ),
+        ),
       ),
       WebSource(
         searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
