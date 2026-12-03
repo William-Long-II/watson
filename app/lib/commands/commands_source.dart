@@ -1,16 +1,26 @@
 import '../clipboard/clipboard_history.dart';
+import '../files/files_source.dart';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
 import '../snippets/snippets_source.dart';
+import '../switcher/windows_source.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
 /// "clipboard history", "snippets", "quit".
 class CommandsSource implements SearchSource {
-  CommandsSource({required this.clipboardHistory});
+  CommandsSource({
+    required this.clipboardHistory,
+    this.openWindows = false,
+    this.files = false,
+  });
 
   /// Whether the clipboard history is being kept, and so worth offering.
   final bool clipboardHistory;
+
+  /// Whether open windows, and files, are being found.
+  final bool openWindows;
+  final bool files;
 
   @override
   Future<void> refresh() async {}
@@ -28,6 +38,20 @@ class CommandsSource implements SearchSource {
           title: 'Clipboard History',
           subtitle: 'Or type ${ClipboardSource.keyword}',
           action: const ShowQuery('${ClipboardSource.keyword} '),
+        ),
+      if (openWindows)
+        (
+          id: 'windows',
+          title: 'Switch Window',
+          subtitle: 'Or type ${WindowsSource.keyword} and a space',
+          action: const ShowQuery('${WindowsSource.keyword} '),
+        ),
+      if (files)
+        (
+          id: 'files',
+          title: 'Find Files',
+          subtitle: 'Or type ${FilesSource.keyword} and a space',
+          action: const ShowQuery('${FilesSource.keyword} '),
         ),
       (
         id: 'snippets',

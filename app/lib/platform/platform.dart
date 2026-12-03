@@ -191,6 +191,57 @@ class UserFolders {
   final List<String> usual;
 }
 
+/// A window of another app.
+class OpenWindow {
+  const OpenWindow({
+    required this.id,
+    required this.title,
+    required this.program,
+    required this.path,
+  });
+
+  /// What the OS knows the window by, for as long as it is open.
+  final int id;
+  final String title;
+
+  /// What the app calls itself, such as "Google Chrome".
+  final String program;
+
+  /// The app's program file, whose icon is the window's. Empty when the
+  /// OS will not say.
+  final String path;
+}
+
+/// A tab in a browser window.
+class BrowserTab {
+  const BrowserTab({
+    required this.window,
+    required this.index,
+    required this.title,
+  });
+
+  final OpenWindow window;
+
+  /// Its place among the window's tabs when they were read.
+  final int index;
+  final String title;
+}
+
+/// What is open on the desktop, and bringing it to the front.
+abstract interface class WindowSwitcher {
+  /// Other apps' windows, the most recently used first.
+  Future<List<OpenWindow>> windows();
+
+  /// The tabs of each of [browsers], which are browser windows.
+  Future<List<BrowserTab>> tabs(List<OpenWindow> browsers);
+
+  /// Call while the bar is still up: the OS lets the app with the
+  /// keyboard hand it on, and no other.
+  Future<void> focus(int windowId);
+
+  Future<void> focusTab(BrowserTab tab);
+}
+
 /// The OS's own window for choosing a folder.
 abstract interface class FolderPicker {
   /// Null when the user closed it without choosing.

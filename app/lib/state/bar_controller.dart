@@ -110,6 +110,9 @@ class BarController extends Notifier<BarState> {
     ref.onDispose(subscription.cancel);
     ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
     ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
+    ref.listen(settingsProvider.select((s) => s.openWindows), (_, find) {
+      if (!find) ref.read(windowsSourceProvider).forget();
+    });
     ref.listen(
       settingsProvider.select((s) => s.fileFolders),
       (_, _) => scanFiles(),
@@ -155,15 +158,43 @@ class BarController extends Notifier<BarState> {
     if (source.iconPaths.isNotEmpty) _loadIcons();
   }
 
+  /// Asks what is open now. Run as the bar comes up, so the answer is
+  /// there by the time anything is typed.
+  Future<void> _lookAtWindows() async {
+    final settings = ref.read(settingsProvider);
+    if (!settings.openWindows) return;
+    final source = ref.read(windowsSourceProvider);
+    await source.look(tabs: settings.browserTabs);
+    if (!ref.mounted) return;
+    // Typed before the answer came: show it, unless the user has
+    // already moved down the list.
+    if (state.query.trim().isNotEmpty && state.selected == 0) {
+      _search(state.query);
+    }
+    final known = ref.read(iconsProvider);
+    final unseen = [
+      for (final path in source.iconPaths)
+        if (!known.containsKey(path)) path,
+    ];
+    if (unseen.isNotEmpty) _loadIcons(only: unseen);
+  }
+
   /// One load after another: each saves the icons it was asked for, and
   /// two at once would save over each other.
-  void _loadIcons() {
-    final paths = [
-      ...ref.read(appsSourceProvider).iconPaths,
-      ...ref.read(filesSourceProvider).iconPaths,
-    ];
+  ///
+  /// With [only], those are read and kept beside the rest; without,
+  /// every icon a row can show is read afresh.
+  void _loadIcons({List<String>? only}) {
+    final paths =
+        only ??
+        [
+          ...ref.read(appsSourceProvider).iconPaths,
+          ...ref.read(filesSourceProvider).iconPaths,
+          ...ref.read(windowsSourceProvider).iconPaths,
+        ];
     _iconsLoaded = _iconsLoaded.then((_) async {
-      if (ref.mounted) await ref.read(iconsProvider.notifier).load(paths);
+      if (!ref.mounted) return;
+      await ref.read(iconsProvider.notifier).load(paths, adding: only != null);
     });
   }
 
@@ -198,6 +229,16 @@ class BarController extends Notifier<BarState> {
     if (action is RunCommand && action.command == BarCommand.settings) {
       _search('');
       return openSettings();
+    }
+    // Before the bar goes: only the app with the keyboard may hand it
+    // to a window of its choosing.
+    if (action is FocusWindow) {
+      await ref.read(windowSwitcherProvider).focus(action.id);
+      return dismiss();
+    }
+    if (action is FocusTab) {
+      await ref.read(windowSwitcherProvider).focusTab(action.tab);
+      return dismiss();
     }
     await dismiss();
     switch (action) {
@@ -234,7 +275,11 @@ class BarController extends Notifier<BarState> {
         await ref.read(barWindowProvider).paste();
       case RunCommand(command: BarCommand.quit):
         await quit();
-      case ShowQuery() || RunCommand() || NoAction():
+      case ShowQuery() ||
+          RunCommand() ||
+          NoAction() ||
+          FocusWindow() ||
+          FocusTab():
         break;
     }
   }
@@ -291,6 +336,7 @@ class BarController extends Notifier<BarState> {
     switch (event) {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
+        unawaited(_lookAtWindows());
         final scanned = _filesScanned;
         if (scanned != null &&
             ref.read(settingsProvider).files &&

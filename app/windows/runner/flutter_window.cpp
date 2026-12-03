@@ -5,11 +5,15 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <uiautomation.h>
 #include <windowsx.h>
 
 #include <cstring>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -20,6 +24,7 @@ namespace {
 constexpr int kHotkeyId = 1;
 constexpr UINT kTrayId = 1;
 constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kReplyMessage = WM_APP + 2;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuQuit = 2;
 constexpr UINT kMenuSettings = 3;
@@ -167,6 +172,312 @@ std::optional<std::wstring> PickFolder(HWND owner) {
   }
   dialog->Release();
   return picked;
+}
+
+using MethodResult = flutter::MethodResult<flutter::EncodableValue>;
+
+// An answer worked out on another thread, on its way back to this one.
+struct Reply {
+  std::unique_ptr<MethodResult> result;
+  flutter::EncodableValue value;
+};
+
+// Runs `work` away from the window's thread and answers `result` with
+// what it returns, back on that thread, where Flutter needs it.
+void AnswerOffThread(HWND window, std::unique_ptr<MethodResult> result,
+                     std::function<flutter::EncodableValue()> work) {
+  auto* reply = new Reply{std::move(result), flutter::EncodableValue()};
+  std::thread([window, reply, work = std::move(work)] {
+    const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    reply->value = work();
+    if (com) {
+      CoUninitialize();
+    }
+    // If the window has gone the reply is left alone: it may only be
+    // destroyed on the thread that made it.
+    PostMessage(window, kReplyMessage, 0, reinterpret_cast<LPARAM>(reply));
+  }).detach();
+}
+
+std::wstring ProcessPath(DWORD pid) {
+  std::wstring path;
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (process) {
+    wchar_t buffer[1024];
+    DWORD size = ARRAYSIZE(buffer);
+    if (QueryFullProcessImageNameW(process, 0, buffer, &size)) {
+      path.assign(buffer, size);
+    }
+    CloseHandle(process);
+  }
+  return path;
+}
+
+// What a program calls itself, such as "Google Chrome"; failing that,
+// its file name without ".exe".
+std::wstring ProgramName(const std::wstring& path) {
+  static std::map<std::wstring, std::wstring> known;
+  const auto found = known.find(path);
+  if (found != known.end()) {
+    return found->second;
+  }
+  struct Translation {
+    WORD language;
+    WORD codepage;
+  };
+  std::wstring name;
+  DWORD ignored = 0;
+  const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &ignored);
+  if (size) {
+    std::vector<uint8_t> info(size);
+    Translation* translation = nullptr;
+    UINT length = 0;
+    if (GetFileVersionInfoW(path.c_str(), 0, size, info.data()) &&
+        VerQueryValueW(info.data(), L"\\VarFileInfo\\Translation",
+                       reinterpret_cast<void**>(&translation), &length) &&
+        length >= sizeof(Translation)) {
+      wchar_t key[64];
+      swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\FileDescription",
+                 translation->language, translation->codepage);
+      wchar_t* text = nullptr;
+      UINT chars = 0;
+      if (VerQueryValueW(info.data(), key, reinterpret_cast<void**>(&text),
+                         &chars) &&
+          chars > 1) {
+        name.assign(text, chars - 1);
+      }
+    }
+  }
+  if (name.empty()) {
+    const size_t slash = path.find_last_of(L'\\');
+    name = slash == std::wstring::npos ? path : path.substr(slash + 1);
+    const size_t dot = name.find_last_of(L'.');
+    if (dot != std::wstring::npos && dot > 0) {
+      name.resize(dot);
+    }
+  }
+  known[path] = name;
+  return name;
+}
+
+flutter::EncodableValue Text(const std::wstring& text) {
+  return flutter::EncodableValue(
+      Utf8(text.c_str(), static_cast<int>(text.size())));
+}
+
+int64_t WindowId(HWND hwnd) {
+  return static_cast<int64_t>(reinterpret_cast<intptr_t>(hwnd));
+}
+
+HWND WindowFromId(int64_t id) {
+  return reinterpret_cast<HWND>(static_cast<intptr_t>(id));
+}
+
+// Adds `hwnd` to the list in `param` if it is a window the taskbar
+// would show: visible, titled, and not a tool or a hidden Store app.
+BOOL CALLBACK AddOpenWindow(HWND hwnd, LPARAM param) {
+  auto* found = reinterpret_cast<flutter::EncodableList*>(param);
+  if (!IsWindowVisible(hwnd)) {
+    return TRUE;
+  }
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid == GetCurrentProcessId()) {
+    return TRUE;
+  }
+  const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+  if ((style & WS_EX_TOOLWINDOW) ||
+      (GetWindow(hwnd, GW_OWNER) && !(style & WS_EX_APPWINDOW))) {
+    return TRUE;
+  }
+  BOOL cloaked = FALSE;
+  DwmGetWindowAttribute(hwnd, 14 /* DWMWA_CLOAKED */, &cloaked,
+                        sizeof(cloaked));
+  if (cloaked) {
+    return TRUE;
+  }
+  wchar_t title[512];
+  const int length = GetWindowTextW(hwnd, title, ARRAYSIZE(title));
+  wchar_t kind[64] = L"";
+  GetClassNameW(hwnd, kind, ARRAYSIZE(kind));
+  if (length == 0 || wcscmp(kind, L"Progman") == 0 ||
+      wcscmp(kind, L"WorkerW") == 0) {
+    return TRUE;
+  }
+  std::wstring path = ProcessPath(pid);
+  if (wcscmp(kind, L"ApplicationFrameWindow") == 0) {
+    // A Store app's frame belongs to Windows; the app is inside it.
+    HWND core = FindWindowExW(hwnd, nullptr, L"Windows.UI.Core.CoreWindow",
+                              nullptr);
+    DWORD inner = 0;
+    if (core && GetWindowThreadProcessId(core, &inner) && inner != pid) {
+      const std::wstring app = ProcessPath(inner);
+      if (!app.empty()) {
+        path = app;
+      }
+    }
+  }
+  found->push_back(flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("id"), flutter::EncodableValue(WindowId(hwnd))},
+      {flutter::EncodableValue("title"),
+       flutter::EncodableValue(Utf8(title, length))},
+      {flutter::EncodableValue("path"), Text(path)},
+      {flutter::EncodableValue("program"),
+       path.empty() ? flutter::EncodableValue("") : Text(ProgramName(path))},
+  }));
+  return TRUE;
+}
+
+// Gathers the tabs under `parent`, in order. Pages are not gone into:
+// they are large, and reading one makes a browser do work it otherwise
+// saves.
+void CollectTabs(IUIAutomationTreeWalker* walker, IUIAutomationElement* parent,
+                 int depth, int* budget,
+                 std::vector<IUIAutomationElement*>* tabs) {
+  if (depth > 16) {
+    return;
+  }
+  IUIAutomationElement* child = nullptr;
+  walker->GetFirstChildElement(parent, &child);
+  while (child && (*budget)-- > 0) {
+    CONTROLTYPEID type = 0;
+    child->get_CurrentControlType(&type);
+    if (type == UIA_TabItemControlTypeId) {
+      child->AddRef();
+      tabs->push_back(child);
+    } else if (type != UIA_DocumentControlTypeId) {
+      CollectTabs(walker, child, depth + 1, budget, tabs);
+    }
+    IUIAutomationElement* next = nullptr;
+    walker->GetNextSiblingElement(child, &next);
+    child->Release();
+    child = next;
+  }
+  if (child) {
+    child->Release();
+  }
+}
+
+// The tabs of a browser window, as a screen reader finds them. The
+// caller releases each.
+std::vector<IUIAutomationElement*> TabsOf(IUIAutomation* automation,
+                                          HWND window) {
+  std::vector<IUIAutomationElement*> tabs;
+  IUIAutomationElement* root = nullptr;
+  IUIAutomationTreeWalker* walker = nullptr;
+  if (SUCCEEDED(automation->ElementFromHandle(window, &root)) && root &&
+      SUCCEEDED(automation->get_ControlViewWalker(&walker)) && walker) {
+    int budget = 4000;
+    CollectTabs(walker, root, 0, &budget, &tabs);
+  }
+  if (walker) {
+    walker->Release();
+  }
+  if (root) {
+    root->Release();
+  }
+  return tabs;
+}
+
+std::string TabTitle(IUIAutomationElement* tab) {
+  BSTR name = nullptr;
+  std::string title;
+  if (SUCCEEDED(tab->get_CurrentName(&name)) && name) {
+    title = Utf8(name, static_cast<int>(SysStringLen(name)));
+    SysFreeString(name);
+  }
+  return title;
+}
+
+// Whether a tab called `name` is the one listed as `title`. A browser
+// may say more after the title, such as how much memory the tab uses,
+// and Dart leaves that off.
+bool IsTab(const std::string& name, const std::string& title) {
+  return name == title || name.rfind(title + " - ", 0) == 0;
+}
+
+IUIAutomation* Automation() {
+  IUIAutomation* automation = nullptr;
+  CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                   IID_PPV_ARGS(&automation));
+  return automation;
+}
+
+// For each window id, a map of the id and its tabs' titles in order.
+flutter::EncodableValue ListTabs(const std::vector<int64_t>& windows) {
+  flutter::EncodableList found;
+  IUIAutomation* automation = Automation();
+  if (!automation) {
+    return flutter::EncodableValue(found);
+  }
+  for (const int64_t id : windows) {
+    flutter::EncodableList titles;
+    for (IUIAutomationElement* tab : TabsOf(automation, WindowFromId(id))) {
+      titles.push_back(flutter::EncodableValue(TabTitle(tab)));
+      tab->Release();
+    }
+    found.push_back(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("window"), flutter::EncodableValue(id)},
+        {flutter::EncodableValue("titles"), flutter::EncodableValue(titles)},
+    }));
+  }
+  automation->Release();
+  return flutter::EncodableValue(found);
+}
+
+// Makes a tab the one its window shows. The tab at `index` if it still
+// has `title`, else the first that has: tabs move and close.
+flutter::EncodableValue SelectTab(int64_t window, int index,
+                                  const std::string& title) {
+  bool selected = false;
+  IUIAutomation* automation = Automation();
+  if (!automation) {
+    return flutter::EncodableValue(false);
+  }
+  std::vector<IUIAutomationElement*> tabs =
+      TabsOf(automation, WindowFromId(window));
+  IUIAutomationElement* wanted = nullptr;
+  if (index >= 0 && index < static_cast<int>(tabs.size()) &&
+      IsTab(TabTitle(tabs[index]), title)) {
+    wanted = tabs[index];
+  } else {
+    for (IUIAutomationElement* tab : tabs) {
+      if (IsTab(TabTitle(tab), title)) {
+        wanted = tab;
+        break;
+      }
+    }
+  }
+  if (wanted) {
+    IUIAutomationSelectionItemPattern* selection = nullptr;
+    IUIAutomationInvokePattern* invoke = nullptr;
+    IUIAutomationLegacyIAccessiblePattern* legacy = nullptr;
+    if (SUCCEEDED(wanted->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+                                              IID_PPV_ARGS(&selection))) &&
+        selection) {
+      selected = SUCCEEDED(selection->Select());
+      selection->Release();
+    }
+    if (!selected &&
+        SUCCEEDED(wanted->GetCurrentPatternAs(UIA_InvokePatternId,
+                                              IID_PPV_ARGS(&invoke))) &&
+        invoke) {
+      selected = SUCCEEDED(invoke->Invoke());
+      invoke->Release();
+    }
+    if (!selected &&
+        SUCCEEDED(wanted->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                              IID_PPV_ARGS(&legacy))) &&
+        legacy) {
+      selected = SUCCEEDED(legacy->DoDefaultAction());
+      legacy->Release();
+    }
+  }
+  for (IUIAutomationElement* tab : tabs) {
+    tab->Release();
+  }
+  automation->Release();
+  return flutter::EncodableValue(selected);
 }
 
 int64_t Ticks() {
@@ -326,6 +637,50 @@ bool FlutterWindow::OnCreate() {
           } else {
             result->Success();
           }
+        } else if (call.method_name() == "listWindows") {
+          flutter::EncodableList found;
+          EnumWindows(AddOpenWindow, reinterpret_cast<LPARAM>(&found));
+          result->Success(flutter::EncodableValue(found));
+        } else if (call.method_name() == "focusWindow") {
+          const auto* id = call.arguments();
+          if (!id || id->IsNull()) {
+            result->Error("bad-args", "focusWindow takes a window id");
+            return;
+          }
+          FocusWindow(WindowFromId(id->LongValue()));
+          result->Success();
+        } else if (call.method_name() == "listTabs") {
+          const auto* ids = std::get_if<flutter::EncodableList>(call.arguments());
+          if (!ids) {
+            result->Error("bad-args", "listTabs takes window ids");
+            return;
+          }
+          std::vector<int64_t> windows;
+          for (const auto& id : *ids) {
+            windows.push_back(id.LongValue());
+          }
+          AnswerOffThread(GetHandle(), std::move(result),
+                          [windows] { return ListTabs(windows); });
+        } else if (call.method_name() == "selectTab") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (!args) {
+            result->Error("bad-args", "selectTab takes window, index and title");
+            return;
+          }
+          const auto window = args->find(flutter::EncodableValue("window"));
+          const int32_t* index = Arg<int32_t>(*args, "index");
+          const std::string* title = Arg<std::string>(*args, "title");
+          if (window == args->end() || !index || !title) {
+            result->Error("bad-args", "selectTab takes window, index and title");
+            return;
+          }
+          const int64_t id = window->second.LongValue();
+          const int at = *index;
+          const std::string name = *title;
+          AnswerOffThread(GetHandle(), std::move(result), [id, at, name] {
+            return SelectTab(id, at, name);
+          });
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());
@@ -437,6 +792,25 @@ void FlutterWindow::ReportClipboard() {
   if (!method.empty()) {
     channel_->InvokeMethod(
         method, std::make_unique<flutter::EncodableValue>(std::move(value)));
+  }
+}
+
+void FlutterWindow::FocusWindow(HWND target) {
+  if (!IsWindow(target)) {
+    return;
+  }
+  // Hiding the bar must not hand the keyboard back to where the user
+  // came from: they asked for this window instead.
+  previous_ = nullptr;
+  if (IsIconic(target)) {
+    ShowWindow(target, SW_RESTORE);
+  }
+  if (!SetForegroundWindow(target)) {
+    // Windows refuses a process that did not get the last key press;
+    // a press of Alt is one.
+    keybd_event(VK_MENU, 0, 0, 0);
+    keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+    SetForegroundWindow(target);
   }
 }
 
@@ -605,6 +979,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kReplyMessage: {
+      std::unique_ptr<Reply> reply(reinterpret_cast<Reply*>(lparam));
+      reply->result->Success(reply->value);
+      return 0;
+    }
     case kTrayMessage:
       // Version 4 packs the event in lparam and the pointer in wparam.
       switch (LOWORD(lparam)) {

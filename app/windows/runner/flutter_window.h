@@ -42,6 +42,9 @@ class FlutterWindow : public Win32Window {
   void ReportClipboard();
   // Sends Ctrl+V to whichever window has the keyboard.
   void PasteIntoForeground();
+  // Brings another app's window to the front, in place of the one the
+  // user came from.
+  void FocusWindow(HWND target);
 
   flutter::DartProject project_;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

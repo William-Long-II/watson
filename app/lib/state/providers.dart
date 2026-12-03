@@ -8,6 +8,7 @@ import '../files/files_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../snippets/snippets_source.dart';
+import '../switcher/windows_source.dart';
 import '../search/usage.dart';
 import '../timings.dart';
 import '../web/web_source.dart';
@@ -71,6 +72,10 @@ final userFoldersProvider = Provider<UserFolders>(
   (ref) => throw UnimplementedError('userFoldersProvider has no override'),
 );
 
+final windowSwitcherProvider = Provider<WindowSwitcher>(
+  (ref) => throw UnimplementedError('windowSwitcherProvider has no override'),
+);
+
 final folderPickerProvider = Provider<FolderPicker>(
   (ref) => throw UnimplementedError('folderPickerProvider has no override'),
 );
@@ -82,6 +87,10 @@ final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
   (ref) => AppsSource(ref.watch(appCatalogProvider)),
+);
+
+final windowsSourceProvider = Provider<WindowsSource>(
+  (ref) => WindowsSource(ref.watch(windowSwitcherProvider)),
 );
 
 final filesSourceProvider = Provider<FilesSource>(
@@ -111,12 +120,16 @@ final searchEngineProvider = Provider<SearchEngine>(
         ),
       SnippetsSource(ref.watch(settingsProvider.select((s) => s.snippets))),
       ref.watch(appsSourceProvider),
+      if (ref.watch(settingsProvider.select((s) => s.openWindows)))
+        ref.watch(windowsSourceProvider),
       if (ref.watch(settingsProvider.select((s) => s.files)))
         ref.watch(filesSourceProvider),
       CommandsSource(
         clipboardHistory: ref.watch(
           settingsProvider.select((s) => s.clipboardHistory),
         ),
+        openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
+        files: ref.watch(settingsProvider.select((s) => s.files)),
       ),
       WebSource(
         searches: ref.watch(settingsProvider.select((s) => s.webSearches)),

@@ -273,6 +273,63 @@ class WindowsOpener implements Opener {
   }
 }
 
+/// The runner lists the windows; it reads tabs the way a screen reader
+/// does, through UI Automation.
+class WindowsWindowSwitcher implements WindowSwitcher {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<List<OpenWindow>> windows() async {
+    final found = await _channel.invokeListMethod<Map>('listWindows');
+    return [
+      for (final window in found ?? const <Map>[])
+        OpenWindow(
+          id: window['id'] as int,
+          title: window['title'] as String,
+          program: window['program'] as String,
+          path: window['path'] as String,
+        ),
+    ];
+  }
+
+  @override
+  Future<List<BrowserTab>> tabs(List<OpenWindow> browsers) async {
+    final byId = {for (final window in browsers) window.id: window};
+    final found = await _channel.invokeListMethod<Map>(
+      'listTabs',
+      byId.keys.toList(),
+    );
+    return [
+      for (final entry in found ?? const <Map>[])
+        if (byId[entry['window']] case final window?)
+          for (final (index, title) in (entry['titles'] as List).indexed)
+            // A tab with no name cannot be found by one.
+            if ((title as String).isNotEmpty)
+              BrowserTab(window: window, index: index, title: tabTitle(title)),
+    ];
+  }
+
+  static final _memory = RegExp(r' - Memory usage - [\d.,]+ ?[KMG]B$');
+
+  /// [name] without what Chrome and Edge add after a tab's title for
+  /// screen readers.
+  static String tabTitle(String name) => name.replaceFirst(_memory, '');
+
+  @override
+  Future<void> focus(int windowId) =>
+      _channel.invokeMethod<void>('focusWindow', windowId);
+
+  @override
+  Future<void> focusTab(BrowserTab tab) async {
+    await _channel.invokeMethod<bool>('selectTab', {
+      'window': tab.window.id,
+      'index': tab.index,
+      'title': tab.title,
+    });
+    await focus(tab.window.id);
+  }
+}
+
 /// The runner shows the dialog, as it owns the window it belongs to.
 class WindowsFolderPicker implements FolderPicker {
   static const _channel = MethodChannel('watson/window');

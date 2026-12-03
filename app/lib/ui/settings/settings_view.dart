@@ -323,6 +323,12 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
     final keepFiles = ref.watch(
       settingsProvider.select((s) => s.clipboardFiles),
     );
+    final openWindows = ref.watch(
+      settingsProvider.select((s) => s.openWindows),
+    );
+    final browserTabs = ref.watch(
+      settingsProvider.select((s) => s.browserTabs),
+    );
 
     final String? hotkeyNote;
     if (_refused case final refused?) {
@@ -407,6 +413,35 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                       },
               ),
             ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Windows',
+          children: [
+            SettingsRow(
+              title: 'Find open windows',
+              detail:
+                  'By title or app, to switch to. Type w and a space to '
+                  'list them all, the last used first.',
+              control: SettingsSwitch(
+                label: 'Find open windows',
+                value: openWindows,
+                onChanged: ref.read(settingsProvider.notifier).setOpenWindows,
+              ),
+            ),
+            if (openWindows)
+              SettingsRow(
+                title: 'Include browser tabs',
+                detail:
+                    'In Chrome, Edge, Brave, Firefox, Vivaldi and Opera. '
+                    'Only their titles are read, as a screen reader '
+                    'reads them.',
+                control: SettingsSwitch(
+                  label: 'Include browser tabs',
+                  value: browserTabs,
+                  onChanged: ref.read(settingsProvider.notifier).setBrowserTabs,
+                ),
+              ),
           ],
         ),
         SettingsGroup(

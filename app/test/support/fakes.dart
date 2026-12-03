@@ -140,6 +140,43 @@ class FakeFileCatalog implements FileCatalog {
   }
 }
 
+class FakeWindowSwitcher implements WindowSwitcher {
+  var open = <OpenWindow>[];
+
+  /// Tab titles by the id of the window they are in.
+  var tabTitles = <int, List<String>>{};
+
+  int looks = 0;
+
+  /// The windows whose tabs were asked for, each time.
+  final asked = <List<int>>[];
+  final focused = <int>[];
+  final focusedTabs = <BrowserTab>[];
+
+  @override
+  Future<List<OpenWindow>> windows() async {
+    looks++;
+    return open;
+  }
+
+  @override
+  Future<List<BrowserTab>> tabs(List<OpenWindow> browsers) async {
+    asked.add([for (final window in browsers) window.id]);
+    return [
+      for (final window in browsers)
+        for (final (index, title)
+            in (tabTitles[window.id] ?? const <String>[]).indexed)
+          BrowserTab(window: window, index: index, title: title),
+    ];
+  }
+
+  @override
+  Future<void> focus(int windowId) async => focused.add(windowId);
+
+  @override
+  Future<void> focusTab(BrowserTab tab) async => focusedTabs.add(tab);
+}
+
 class FakeFolderPicker implements FolderPicker {
   /// What the user chooses next; null is closing the dialog.
   String? choice;
@@ -193,6 +230,7 @@ class Fakes {
   final signIn = FakeSignInLaunch();
   final files = FakeFileCatalog();
   final folders = FakeFolderPicker();
+  final switcher = FakeWindowSwitcher();
 
   /// Without the web search offered for everything, so a test about
   /// apps sees only apps; web tests write their own settings.
@@ -218,6 +256,7 @@ class Fakes {
     signInLaunchProvider.overrideWithValue(signIn),
     fileCatalogProvider.overrideWithValue(files),
     folderPickerProvider.overrideWithValue(folders),
+    windowSwitcherProvider.overrideWithValue(switcher),
     userFoldersProvider.overrideWithValue(
       const UserFolders(
         home: 'C:\\Users\\sam',

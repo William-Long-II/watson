@@ -32,6 +32,7 @@ void main() {
       fileCatalogProvider.overrideWithValue(DiskFileCatalog()),
       userFoldersProvider.overrideWithValue(windowsUserFolders()),
       folderPickerProvider.overrideWithValue(WindowsFolderPicker()),
+      windowSwitcherProvider.overrideWithValue(WindowsWindowSwitcher()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),

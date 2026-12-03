@@ -1,3 +1,5 @@
+import '../platform/platform.dart';
+
 /// What pressing Enter on a result does.
 sealed class ResultAction {
   const ResultAction();
@@ -80,6 +82,26 @@ final class PasteSnippet extends ResultAction {
   String get label => 'Paste';
 }
 
+/// Brings an open window to the front.
+final class FocusWindow extends ResultAction {
+  const FocusWindow(this.id);
+
+  /// See `OpenWindow.id`.
+  final int id;
+
+  @override
+  String get label => 'Switch';
+}
+
+/// Shows a browser tab, and brings its window to the front.
+final class FocusTab extends ResultAction {
+  const FocusTab(this.tab);
+  final BrowserTab tab;
+
+  @override
+  String get label => 'Switch';
+}
+
 /// Replaces what is typed in the bar, which stays open.
 final class ShowQuery extends ResultAction {
   const ShowQuery(this.query);
@@ -105,6 +127,8 @@ final class RunCommand extends ResultAction {
 
 enum ResultKind {
   app('Apps'),
+  window('Windows'),
+  tab('Browser tabs'),
   file('Files'),
   calculator('Calculator'),
   web('Web'),

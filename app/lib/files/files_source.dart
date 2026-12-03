@@ -101,7 +101,7 @@ class FilesSource implements SearchSource {
 
   @override
   List<SearchResult> search(String query) {
-    final typed = query.trim().toLowerCase();
+    final typed = query.trimLeft().toLowerCase();
     if (typed.startsWith('$keyword ')) {
       final wanted = typed.substring(keyword.length).trim();
       final results = _find(wanted.split(_spaces), listed, listing: true);
@@ -123,8 +123,9 @@ class FilesSource implements SearchSource {
       return results;
     }
     // One letter is in nearly every name.
-    if (typed.length < 2) return const [];
-    return _find(typed.split(_spaces), shown, listing: false);
+    final words = typed.trim();
+    if (words.length < 2) return const [];
+    return _find(words.split(_spaces), shown, listing: false);
   }
 
   List<SearchResult> _find(

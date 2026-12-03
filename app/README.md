@@ -38,6 +38,7 @@ Run it after any change to the window, focus or search path.
 | `lib/calc` | Arithmetic, unit conversion and their source | `search` |
 | `lib/web` | Web searches and their source | `search` |
 | `lib/clipboard` | Clipboard history and its source | `search` |
+| `lib/switcher` | Open windows and browser tabs as results | `search`, `platform` |
 | `lib/files` | Files and folders by name, and the walk that finds them | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
@@ -133,6 +134,9 @@ Done:
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
   `strftime` format)
+- Open windows by title or app, and the tabs of Chrome, Edge, Brave,
+  Firefox, Vivaldi and Opera by title; `w` and a space lists them
+  all, the last used first; Enter switches
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter shows it in its folder
@@ -150,8 +154,7 @@ Done:
 
 Not yet, in rough order:
 
-1. Open windows and browser tabs
-2. Notes
-3. Scenes and script commands
-4. Updater, installer and signing
-5. macOS, then Linux
+1. Notes
+2. Scenes and script commands
+3. Updater, installer and signing
+4. macOS, then Linux

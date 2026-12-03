@@ -31,8 +31,9 @@ class SearchEngine {
   /// With no query, what the user opens most comes first under "Recent"
   /// and everything else follows by name.
   List<ResultSection> search(String query) {
-    // Sources get the words as typed; a web search keeps their case.
-    final normalized = query.trim();
+    // Sources get the words as typed: a web search keeps their case,
+    // and a space after a keyword says the keyword is finished.
+    final normalized = query.trimLeft();
     final ranked = <_Ranked>[];
     for (final source in _sources) {
       for (final result in source.search(normalized)) {

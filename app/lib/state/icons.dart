@@ -18,7 +18,10 @@ class IconCache extends Notifier<Map<String, ui.Image>> {
 
   /// Shows the icons of [paths]: first the ones saved by the last run,
   /// then whatever the OS says they are now, which is slow to ask.
-  Future<void> load(Iterable<String> paths) async {
+  ///
+  /// What is saved becomes these icons and no others, unless [adding],
+  /// which keeps the rest: a few more, without reading them all again.
+  Future<void> load(Iterable<String> paths, {bool adding = false}) async {
     final wanted = paths.toList();
     if (wanted.isEmpty) return;
     final store = ref.read(iconStoreProvider);
@@ -45,7 +48,9 @@ class IconCache extends Notifier<Map<String, ui.Image>> {
       clock.elapsedMicroseconds / 1000,
       'changed=${changed.length}',
     );
-    if (changed.isNotEmpty || current.length != saved.length) {
+    if (adding) {
+      if (changed.isNotEmpty) await store.write({...saved, ...current});
+    } else if (changed.isNotEmpty || current.length != saved.length) {
       await store.write(current);
     }
   }

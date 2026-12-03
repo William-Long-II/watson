@@ -33,6 +33,8 @@ class Settings {
     this.snippets = const [],
     this.files = true,
     this.fileFolders,
+    this.openWindows = true,
+    this.browserTabs = true,
   });
 
   final ThemeChoice theme;
@@ -68,6 +70,11 @@ class Settings {
   /// means the ones the OS gives everybody.
   final List<String>? fileFolders;
 
+  /// Whether open windows are found by title, and browser tabs with
+  /// them. The second does not matter while the first is off.
+  final bool openWindows;
+  final bool browserTabs;
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
@@ -81,6 +88,8 @@ class Settings {
     List<Snippet>? snippets,
     bool? files,
     List<String>? fileFolders,
+    bool? openWindows,
+    bool? browserTabs,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -95,6 +104,8 @@ class Settings {
       snippets: snippets ?? this.snippets,
       files: files ?? this.files,
       fileFolders: fileFolders ?? this.fileFolders,
+      openWindows: openWindows ?? this.openWindows,
+      browserTabs: browserTabs ?? this.browserTabs,
     );
   }
 
@@ -111,6 +122,8 @@ class Settings {
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'files': files,
     'fileFolders': ?fileFolders,
+    'openWindows': openWindows,
+    'browserTabs': browserTabs,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -127,6 +140,8 @@ class Settings {
     final snippets = json['snippets'];
     final files = json['files'];
     final fileFolders = json['fileFolders'];
+    final openWindows = json['openWindows'];
+    final browserTabs = json['browserTabs'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -153,6 +168,8 @@ class Settings {
       fileFolders: fileFolders is List
           ? fileFolders.whereType<String>().toList()
           : null,
+      openWindows: openWindows is bool ? openWindows : defaults.openWindows,
+      browserTabs: browserTabs is bool ? browserTabs : defaults.browserTabs,
     );
   }
 }
@@ -234,6 +251,10 @@ class SettingsController extends Notifier<Settings> {
 
   void setSnippets(List<Snippet> snippets) =>
       _save(state.copyWith(snippets: snippets));
+
+  void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
+
+  void setBrowserTabs(bool find) => _save(state.copyWith(browserTabs: find));
 
   void setFiles(bool files) => _save(state.copyWith(files: files));
 
