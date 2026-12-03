@@ -1,8 +1,9 @@
 name: Release (Flutter app)
 
 # Builds, signs and packages the Flutter Watson under app/, and makes a
-# draft release holding the installer and the manifest its updater
-# reads. Nothing is public until the draft is published by hand.
+# draft release holding the Windows installer, a zip of the Mac app and
+# the manifest the updater reads. Nothing is public until the draft is
+# published by hand.
 #
 # The version is the one in app/pubspec.yaml; raise it there, and in
 # app/lib/version.dart, before running this.
@@ -24,7 +25,47 @@ permissions:
   id-token: write
 
 jobs:
+  # Not signed or notarised yet: macOS will not open it from a download
+  # without being told to.
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Check
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test test/platform/mac_update_test.dart
+
+      - name: Build
+        run: flutter build macos --release
+
+      # ditto keeps what makes the folder an app; zip alone does not.
+      - name: Zip the app
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          cd build/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent watson.app "$GITHUB_WORKSPACE/Watson-$version-macos.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: Watson-*-macos.zip
+          retention-days: 1
+          if-no-files-found: error
+
   windows:
+    needs: macos
     runs-on: windows-2025
     defaults:
       run:
@@ -103,6 +144,11 @@ jobs:
             if ($signature.Status -ne 'Valid') { throw "$file is not signed: $($signature.StatusMessage)" }
           }
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: app/build/installer
+
       # After signing: the manifest holds the hash of the signed file.
       - name: Write the manifest
         run: ./tool/package.ps1 -ManifestOnly
@@ -114,6 +160,7 @@ jobs:
           $version = '${{ steps.version.outputs.version }}'
           gh release create "v$version" `
             "build/installer/Watson-$version-setup.exe" `
+            "build/installer/Watson-$version-macos.zip" `
             "build/installer/watson-update.json" `
             --draft --target "${{ github.sha }}" `
             --title "Watson $version" --generate-notes

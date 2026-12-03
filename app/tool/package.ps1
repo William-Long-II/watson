@@ -61,6 +61,15 @@ $manifest = [ordered]@{
         }
     }
 }
+# The Mac app is built on a Mac; when its zip has been put beside the
+# installer, the manifest offers it too.
+$macName = "Watson-$version-macos.zip"
+if (Test-Path "build\installer\$macName") {
+    $manifest.platforms['macos'] = [ordered]@{
+        url    = "https://github.com/William-Long-II/watson/releases/download/v$version/$macName"
+        sha256 = (Get-FileHash "build\installer\$macName" -Algorithm SHA256).Hash.ToLower()
+    }
+}
 $json = $manifest | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText("$app\build\installer\watson-update.json", $json)
 

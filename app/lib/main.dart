@@ -9,6 +9,7 @@ import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'notes/note_store.dart';
 import 'platform/channel_platform.dart';
+import 'platform/macos/mac_update.dart';
 import 'platform/macos/macos_platform.dart';
 import 'platform/windows/windows_platform.dart';
 import 'scripts/script_runner.dart';

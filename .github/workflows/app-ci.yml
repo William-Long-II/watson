@@ -51,6 +51,8 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
+      # The rest of the tests are run on Windows; this one needs a Mac.
+      - run: flutter test test/platform/mac_update_test.dart
       - run: flutter build macos --release
       # ditto keeps what makes the folder an app; zip alone does not.
       - name: Zip the app

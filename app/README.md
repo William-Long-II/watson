@@ -177,8 +177,8 @@ Not yet, in rough order:
    Accessibility (until then an app stands for its windows), and the
    tabs of Safari and the Chrome family are read by AppleScript, which
    macOS asks about once for each browser; Firefox offers no tabs.
-   Still to do there: updating from inside the app, a signed and
-   notarised build, and Watson's own icon
+   Still to do there: a signed and notarised build, and Watson's own
+   icon
 2. Linux
 
 ## Installing and updating
@@ -199,22 +199,32 @@ from this repository's releases, must hash to what the manifest says,
 and is run without its pages; it waits for Watson to close, replaces
 it and opens the new one.
 
-The manifest names an installer for each platform:
+On the Mac the download is a zip of the app. Watson unpacks it beside
+itself, and once it has closed the new app is put where the old one
+was, under the same name, and opened; if the new one will not go in,
+the old one is put back. Watson must be somewhere it can write to, such
+as Applications, and not still where it was downloaded to. Until the
+build is signed, macOS takes each version for a different app and asks
+again for Accessibility after an update.
+
+The manifest names a download for each platform:
 
 ```json
 {
   "version": "2.1.0",
   "notes": "https://github.com/William-Long-II/watson/releases/tag/v2.1.0",
   "platforms": {
-    "windows-x64": { "url": "https://github.com/…/Watson-2.1.0-setup.exe", "sha256": "…" }
+    "windows-x64": { "url": "https://github.com/…/Watson-2.1.0-setup.exe", "sha256": "…" },
+    "macos": { "url": "https://github.com/…/Watson-2.1.0-macos.zip", "sha256": "…" }
   }
 }
 ```
 
 To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
 then run the "Release (Flutter app)" workflow. It tests, builds, signs
-`watson.exe` and the installer with Azure Artifact Signing, and makes a
-draft release with both files; publishing the draft is what makes it
+`watson.exe` and the installer with Azure Artifact Signing, builds and
+zips the Mac app (not yet signed), and makes a draft release with the
+installer, the zip and the manifest; publishing the draft is what makes it
 the newest. What the workflow needs set up is written at its top.
 
 ## Script commands

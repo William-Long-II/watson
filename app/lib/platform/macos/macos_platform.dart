@@ -150,17 +150,6 @@ class MacIconSource implements IconSource {
   }
 }
 
-/// Updates are not installed from inside the app on the Mac yet.
-class MacUpdateInstaller implements UpdateInstaller {
-  @override
-  Future<void> install(String path) async {
-    throw const UpdateFailure(
-      'Watson cannot update itself on the Mac yet. Download the new '
-      'version and replace this one.',
-    );
-  }
-}
-
 /// Where this user's Watson data is kept.
 Directory macDataDirectory() => Directory(
   '${Platform.environment['HOME']}/Library/Application Support/Watson',
