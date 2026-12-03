@@ -82,7 +82,8 @@ class WindowsSource implements SearchSource {
   }
 
   static bool _isBrowser(String path) {
-    final name = path.substring(path.lastIndexOf('\\') + 1).toLowerCase();
+    // The last part of the path, however this OS divides one.
+    final name = path.split(RegExp(r'[\\/]')).last.toLowerCase();
     return _browsers.any(name.contains);
   }
 

@@ -13,7 +13,11 @@ sealed class SceneStep {
   /// it is a whole path, and otherwise an app by its name.
   static SceneStep parse(String line) {
     final text = line.trim();
-    if (_drive.hasMatch(text) || text.startsWith(r'\\')) return OpenFile(text);
+    if (_drive.hasMatch(text) ||
+        text.startsWith(r'\\') ||
+        text.startsWith('/')) {
+      return OpenFile(text);
+    }
     if (_scheme.hasMatch(text)) return OpenLink(text);
     return OpenApp(text);
   }

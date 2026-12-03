@@ -47,6 +47,8 @@ Run it after any change to the window, focus or search path.
 | `lib/update` | Releases: reading the manifest, fetching and checking an installer | `platform` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
+| `lib/platform/channel_platform.dart` | The contracts that only talk to the runner, shared by every OS | `platform` |
+| `lib/platform/macos` | The Mac side of the contracts that differ; the runner is `macos/Runner` | `platform`, `apps` |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
 | `lib/ui` | Widgets and the theme | `state`, `search` |
@@ -170,7 +172,11 @@ Done:
 
 Not yet, in rough order:
 
-1. macOS, then Linux
+1. macOS: a first build is made in CI and has not been run on a Mac.
+   Still to do there: browser tabs, window titles (an app stands for
+   its windows), updating from inside the app, a signed and notarised
+   build, and Watson's own icon
+2. Linux
 
 ## Installing and updating
 

@@ -3,62 +3,62 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
-import 'platform/windows/windows_platform.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'notes/note_store.dart';
-import 'search/usage.dart';
+import 'platform/channel_platform.dart';
+import 'platform/macos/macos_platform.dart';
+import 'platform/windows/windows_platform.dart';
 import 'scripts/script_runner.dart';
+import 'search/usage.dart';
 import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
-import 'state/settings.dart';
 import 'state/providers.dart';
+import 'state/settings.dart';
 import 'timings.dart';
+import 'ui/app.dart';
 import 'update/update_feed.dart';
 import 'version.dart';
-import 'ui/app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final data = watsonDataDirectory();
+  final data = Platform.isMacOS ? macDataDirectory() : watsonDataDirectory();
+  String at(String name) => '${data.path}${Platform.pathSeparator}$name';
+
   final container = ProviderContainer(
     overrides: [
-      barWindowProvider.overrideWithValue(WindowsBarWindow()),
-      openerProvider.overrideWithValue(WindowsOpener()),
+      ...Platform.isMacOS ? _mac() : _windows(),
       clipboardProvider.overrideWithValue(SystemClipboard()),
-      iconSourceProvider.overrideWithValue(WindowsIconSource()),
       iconStoreProvider.overrideWithValue(
-        IconStore(file: File('${data.path}\\icons.bin')),
+        IconStore(file: File(at('icons.bin'))),
       ),
-      appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
       fileCatalogProvider.overrideWithValue(DiskFileCatalog()),
-      userFoldersProvider.overrideWithValue(windowsUserFolders()),
-      folderPickerProvider.overrideWithValue(WindowsFolderPicker()),
-      windowSwitcherProvider.overrideWithValue(WindowsWindowSwitcher()),
+      folderPickerProvider.overrideWithValue(ChannelFolderPicker()),
+      windowSwitcherProvider.overrideWithValue(ChannelWindowSwitcher()),
       noteStoreProvider.overrideWithValue(NoteStore()),
       scriptRunnerProvider.overrideWithValue(const ProcessScriptRunner()),
       updateFeedProvider.overrideWithValue(
         HttpUpdateFeed(
           version: watsonVersion,
-          folder: Directory('${data.path}\\updates'),
+          folder: Directory(at('updates')),
         ),
       ),
-      updateInstallerProvider.overrideWithValue(WindowsUpdateInstaller()),
       usageStoreProvider.overrideWithValue(
-        UsageStore(file: File('${data.path}\\usage.json')),
+        UsageStore(file: File(at('usage.json'))),
       ),
       clipboardHistoryProvider.overrideWithValue(
         ClipboardHistory(
-          file: File('${data.path}\\clipboard.json'),
-          images: Directory('${data.path}\\clipboard'),
+          file: File(at('clipboard.json')),
+          images: Directory(at('clipboard')),
         ),
       ),
       settingsStoreProvider.overrideWithValue(
-        SettingsStore(file: File('${data.path}\\settings.json')),
+        SettingsStore(file: File(at('settings.json'))),
       ),
-      signInLaunchProvider.overrideWithValue(WindowsSignInLaunch()),
+      signInLaunchProvider.overrideWithValue(ChannelSignInLaunch()),
       dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
     ],
@@ -69,3 +69,26 @@ void main() {
   );
   unawaited(container.read(barControllerProvider.notifier).start());
 }
+
+List<Override> _windows() => [
+  barWindowProvider.overrideWithValue(
+    ChannelBarWindow(hotkeyCodes: windowsHotkeyCodes),
+  ),
+  openerProvider.overrideWithValue(WindowsOpener()),
+  iconSourceProvider.overrideWithValue(WindowsIconSource()),
+  appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
+  userFoldersProvider.overrideWithValue(windowsUserFolders()),
+  updateInstallerProvider.overrideWithValue(WindowsUpdateInstaller()),
+];
+
+List<Override> _mac() => [
+  barWindowProvider.overrideWithValue(
+    ChannelBarWindow(hotkeyCodes: macHotkeyCodes),
+  ),
+  openerProvider.overrideWithValue(MacOpener()),
+  iconSourceProvider.overrideWithValue(MacIconSource()),
+  appCatalogProvider.overrideWithValue(MacAppCatalog()),
+  userFoldersProvider.overrideWithValue(macUserFolders()),
+  updateInstallerProvider.overrideWithValue(MacUpdateInstaller()),
+  updatePlatformProvider.overrideWithValue('macos'),
+];

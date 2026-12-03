@@ -130,16 +130,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         _controller.move(-8);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (firstPress) {
-          unawaited(
-            _controller.openSelected(
-              reveal: HardwareKeyboard.instance.isControlPressed,
-            ),
-          );
+          unawaited(_controller.openSelected(reveal: _commandHeld));
         }
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
-      case LogicalKeyboardKey.comma
-          when HardwareKeyboard.instance.isControlPressed:
+      case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
       default:
         return KeyEventResult.ignored;
@@ -700,3 +695,8 @@ Widget _clipboardIcon(SearchResult result, Palette palette) {
         : Icons.content_paste_rounded,
   );
 }
+
+/// Ctrl, or Command as a Mac has it, is down.
+bool get _commandHeld =>
+    HardwareKeyboard.instance.isControlPressed ||
+    HardwareKeyboard.instance.isMetaPressed;

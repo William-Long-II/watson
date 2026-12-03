@@ -10,7 +10,9 @@ class Timings {
       return const Timings.off();
     }
     directory.createSync(recursive: true);
-    return Timings._(File('${directory.path}\\timings.log').openWrite());
+    return Timings._(
+      File('${directory.path}${Platform.pathSeparator}timings.log').openWrite(),
+    );
   }
 
   const Timings.off() : _sink = null;

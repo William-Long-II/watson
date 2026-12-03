@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../search/result.dart';
 
@@ -107,7 +108,11 @@ class ScriptCommand {
   final dot = script.lastIndexOf('.');
   final extension = dot < 0 ? '' : script.substring(dot + 1).toLowerCase();
   return switch (extension) {
-    'py' || 'pyw' => (program: 'python', arguments: [script]),
+    // A Mac has no plain `python`.
+    'py' || 'pyw' => (
+      program: Platform.isWindows ? 'python' : 'python3',
+      arguments: [script],
+    ),
     'js' || 'mjs' || 'cjs' => (program: 'node', arguments: [script]),
     'rb' => (program: 'ruby', arguments: [script]),
     'sh' => (program: 'sh', arguments: [script]),
