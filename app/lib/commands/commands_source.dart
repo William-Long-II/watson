@@ -2,9 +2,10 @@ import '../clipboard/clipboard_history.dart';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
+import '../snippets/snippets_source.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
-/// "clipboard history", "quit".
+/// "clipboard history", "snippets", "quit".
 class CommandsSource implements SearchSource {
   CommandsSource({required this.clipboardHistory});
 
@@ -28,6 +29,12 @@ class CommandsSource implements SearchSource {
           subtitle: 'Or type ${ClipboardSource.keyword}',
           action: const ShowQuery('${ClipboardSource.keyword} '),
         ),
+      (
+        id: 'snippets',
+        title: 'Snippets',
+        subtitle: 'Or type ${SnippetsSource.keyword}',
+        action: const ShowQuery('${SnippetsSource.keyword} '),
+      ),
       (
         id: 'settings',
         title: 'Watson Settings',

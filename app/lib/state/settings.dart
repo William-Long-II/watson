@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform.dart';
+import '../snippets/snippet.dart';
 import '../web/web_search.dart';
 import 'providers.dart';
 
@@ -29,6 +30,7 @@ class Settings {
     this.clipboardHistory = true,
     this.clipboardImages = true,
     this.clipboardFiles = true,
+    this.snippets = const [],
   });
 
   final ThemeChoice theme;
@@ -54,6 +56,9 @@ class Settings {
   final bool clipboardImages;
   final bool clipboardFiles;
 
+  /// Text kept to paste again, in the order Settings lists it.
+  final List<Snippet> snippets;
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
@@ -64,6 +69,7 @@ class Settings {
     bool? clipboardHistory,
     bool? clipboardImages,
     bool? clipboardFiles,
+    List<Snippet>? snippets,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -75,6 +81,7 @@ class Settings {
       clipboardHistory: clipboardHistory ?? this.clipboardHistory,
       clipboardImages: clipboardImages ?? this.clipboardImages,
       clipboardFiles: clipboardFiles ?? this.clipboardFiles,
+      snippets: snippets ?? this.snippets,
     );
   }
 
@@ -88,6 +95,7 @@ class Settings {
     'clipboardHistory': clipboardHistory,
     'clipboardImages': clipboardImages,
     'clipboardFiles': clipboardFiles,
+    'snippets': [for (final snippet in snippets) snippet.toJson()],
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -101,6 +109,7 @@ class Settings {
     final clipboardHistory = json['clipboardHistory'];
     final clipboardImages = json['clipboardImages'];
     final clipboardFiles = json['clipboardFiles'];
+    final snippets = json['snippets'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -120,6 +129,9 @@ class Settings {
       clipboardFiles: clipboardFiles is bool
           ? clipboardFiles
           : defaults.clipboardFiles,
+      snippets: snippets is List
+          ? [for (final entry in snippets) ?Snippet.fromJson(entry)]
+          : defaults.snippets,
     );
   }
 }
@@ -198,6 +210,9 @@ class SettingsController extends Notifier<Settings> {
 
   void setClipboardFiles(bool keep) =>
       _save(state.copyWith(clipboardFiles: keep));
+
+  void setSnippets(List<Snippet> snippets) =>
+      _save(state.copyWith(snippets: snippets));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

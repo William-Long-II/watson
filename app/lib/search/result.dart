@@ -71,6 +71,15 @@ final class PasteImage extends ResultAction {
   String get label => 'Paste';
 }
 
+/// Fills in a snippet's variables, then pastes it as [PasteText] would.
+final class PasteSnippet extends ResultAction {
+  const PasteSnippet(this.template);
+  final String template;
+
+  @override
+  String get label => 'Paste';
+}
+
 /// Replaces what is typed in the bar, which stays open.
 final class ShowQuery extends ResultAction {
   const ShowQuery(this.query);
@@ -99,6 +108,7 @@ enum ResultKind {
   calculator('Calculator'),
   web('Web'),
   clipboard('Clipboard'),
+  snippet('Snippets'),
   command('Watson');
 
   const ResultKind(this.sectionTitle);

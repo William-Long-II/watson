@@ -161,6 +161,9 @@ abstract interface class SignInLaunch {
 abstract interface class TextClipboard {
   Future<void> copy(String text);
 
+  /// The text on the clipboard now, if it holds any.
+  Future<String?> read();
+
   /// Copies the picture in the PNG file at [pngPath].
   Future<void> copyImage(String pngPath);
 

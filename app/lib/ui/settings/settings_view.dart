@@ -13,6 +13,7 @@ import '../../version.dart';
 import '../schemes.dart';
 import '../theme.dart';
 import 'controls.dart';
+import 'snippets_page.dart';
 import 'web_page.dart';
 
 enum SettingsSection {
@@ -31,6 +32,12 @@ enum SettingsSection {
     Icons.travel_explore_rounded,
     'Type a keyword, a space and what to look for: g flutter. '
         'An address such as github.com opens in your browser.',
+  ),
+  snippets(
+    'Snippets',
+    Icons.notes_rounded,
+    'Text you paste often. Find one by name, by its keyword, or type '
+        'sn to list them all.',
   ),
   about(
     'About',
@@ -156,6 +163,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.general => const _GeneralPage(),
                         SettingsSection.appearance => const _AppearancePage(),
                         SettingsSection.web => const WebSearchesPage(),
+                        SettingsSection.snippets => const SnippetsPage(),
                         SettingsSection.about => const _AboutPage(),
                       },
                     ),

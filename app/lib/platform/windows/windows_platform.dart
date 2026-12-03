@@ -136,6 +136,10 @@ class SystemClipboard implements TextClipboard {
       Clipboard.setData(ClipboardData(text: text));
 
   @override
+  Future<String?> read() async =>
+      (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+
+  @override
   Future<void> copyImage(String pngPath) async {
     final png = await File(pngPath).readAsBytes();
     final image = await _decodeImage(png);

@@ -6,6 +6,7 @@ import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
+import '../snippets/snippets_source.dart';
 import '../search/usage.dart';
 import '../timings.dart';
 import '../web/web_source.dart';
@@ -61,6 +62,9 @@ final clipboardHistoryProvider = Provider<ClipboardHistory>(
   (ref) => throw UnimplementedError('clipboardHistoryProvider has no override'),
 );
 
+/// The time now; a test puts its own clock here.
+final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
@@ -77,6 +81,7 @@ final searchEngineProvider = Provider<SearchEngine>(
           images: ref.watch(settingsProvider.select((s) => s.clipboardImages)),
           files: ref.watch(settingsProvider.select((s) => s.clipboardFiles)),
         ),
+      SnippetsSource(ref.watch(settingsProvider.select((s) => s.snippets))),
       ref.watch(appsSourceProvider),
       CommandsSource(
         clipboardHistory: ref.watch(

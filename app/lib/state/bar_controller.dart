@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform.dart';
 import '../search/result.dart';
+import '../snippets/snippet.dart';
 import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
@@ -156,6 +157,17 @@ class BarController extends Notifier<BarState> {
       case PasteText(:final text):
         await ref.read(clipboardProvider).copy(text);
         // The bar is hidden by now and the user's window has the keys.
+        await ref.read(barWindowProvider).paste();
+      case PasteSnippet(:final template):
+        final clipboard = ref.read(clipboardProvider);
+        final text = expandSnippet(
+          template,
+          now: ref.read(nowProvider)(),
+          clipboard: snippetUsesClipboard(template)
+              ? await clipboard.read()
+              : null,
+        );
+        await clipboard.copy(text);
         await ref.read(barWindowProvider).paste();
       case PasteFiles(:final paths):
         await ref.read(clipboardProvider).copyFiles(paths);

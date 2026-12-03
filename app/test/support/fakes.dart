@@ -79,6 +79,12 @@ class FakeClipboard implements TextClipboard {
   @override
   Future<void> copy(String text) async => copied.add(text);
 
+  /// What [read] finds.
+  String? text;
+
+  @override
+  Future<String?> read() async => text;
+
   final copiedImages = <String>[];
   final copiedFiles = <List<String>>[];
 
@@ -128,7 +134,8 @@ class Fakes {
     List<String> apps = const [],
     DateTime Function()? now,
     Directory? clipboardImages,
-  }) : catalog = FakeAppCatalog(apps),
+  }) : _now = now,
+       catalog = FakeAppCatalog(apps),
        usage = UsageStore(now: now),
        history = ClipboardHistory(images: clipboardImages, now: now);
 
@@ -145,6 +152,7 @@ class Fakes {
   /// Keeps nothing unless a test gives it a file.
   IconStore iconStore = IconStore();
   final FakeAppCatalog catalog;
+  final DateTime Function()? _now;
   final UsageStore usage;
   final ClipboardHistory history;
 
@@ -160,5 +168,6 @@ class Fakes {
     settingsStoreProvider.overrideWithValue(settings),
     signInLaunchProvider.overrideWithValue(signIn),
     dataFolderProvider.overrideWithValue('C:\\data'),
+    if (_now case final now?) nowProvider.overrideWithValue(now),
   ];
 }

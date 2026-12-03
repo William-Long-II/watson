@@ -38,7 +38,8 @@ Run it after any change to the window, focus or search path.
 | `lib/calc` | Arithmetic, unit conversion and their source | `search` |
 | `lib/web` | Web searches and their source | `search` |
 | `lib/clipboard` | Clipboard history and its source | `search` |
-| `lib/commands` | Watson's own commands as results | `search`, `clipboard` |
+| `lib/snippets` | Snippets, their variables and their source | `search` |
+| `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
@@ -92,8 +93,8 @@ draws them in about a tenth of a second and then asks Windows again in
 the background, replacing any that changed. It can be deleted at any
 time.
 
-`settings.json` holds the theme, the colour scheme, the hotkey and whether use affects
-the order. Anything in it that this version does not understand keeps
+`settings.json` holds the theme, the colour scheme, the hotkey, whether
+use affects the order, the web searches and the snippets. Anything in it that this version does not understand keeps
 its default.
 
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
@@ -126,7 +127,12 @@ Done:
 - Clipboard history: `cb` lists copied text, pictures and files, and
   Enter pastes one into the app you came from; copies marked private
   are never recorded
-- Watson's own commands by name: Settings, Clipboard History, Quit
+- Snippets: text kept in Settings, found by name or by a keyword of
+  its own, or listed with `sn`; Enter pastes it, with `{date}`,
+  `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
+  `strftime` format)
+- Watson's own commands by name: Settings, Clipboard History,
+  Snippets, Quit
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
@@ -139,10 +145,9 @@ Done:
 
 Not yet, in rough order:
 
-1. Snippets
-2. Files
-3. Open windows and browser tabs
-4. Notes
-5. Scenes and script commands
-6. Updater, installer and signing
-7. macOS, then Linux
+1. Files
+2. Open windows and browser tabs
+3. Notes
+4. Scenes and script commands
+5. Updater, installer and signing
+6. macOS, then Linux

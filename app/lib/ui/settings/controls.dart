@@ -323,13 +323,15 @@ class KeyCap extends StatelessWidget {
   }
 }
 
-/// A one-line text field in the style of the other controls.
+/// A text field in the style of the other controls: one line, or
+/// [lines] of them.
 class SettingsInput extends StatelessWidget {
   const SettingsInput({
     super.key,
     required this.controller,
     required this.hint,
     this.mono = false,
+    this.lines = 1,
     this.onSubmitted,
   });
 
@@ -338,6 +340,9 @@ class SettingsInput extends StatelessWidget {
 
   /// For things typed exactly: keywords and addresses.
   final bool mono;
+
+  /// With more than one, Enter starts a new line.
+  final int lines;
   final VoidCallback? onSubmitted;
 
   @override
@@ -353,9 +358,11 @@ class SettingsInput extends StatelessWidget {
       borderSide: BorderSide(color: color),
     );
     return SizedBox(
-      height: 30,
+      height: lines == 1 ? 30 : null,
       child: TextField(
         controller: controller,
+        minLines: lines,
+        maxLines: lines,
         onSubmitted: (_) => onSubmitted?.call(),
         cursorColor: palette.accent,
         cursorWidth: 1.5,

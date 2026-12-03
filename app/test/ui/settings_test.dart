@@ -242,6 +242,40 @@ void main() {
     );
   });
 
+  testWidgets('a snippet is added, changed and removed', (tester) async {
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('Snippets'));
+    await tester.pumpAndSettle();
+    expect(find.text('No snippets'), findsOneWidget);
+
+    final fields = find.byType(TextField, skipOffstage: false);
+    await tester.enterText(fields.at(0), 'Sig');
+    await tester.enterText(fields.at(1), 'Signature');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give it some text to paste.'), findsOneWidget);
+
+    await tester.enterText(fields.at(2), 'Kind regards,\nSam');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    final added = fakes.settings.read().snippets.single;
+    expect((added.keyword, added.name), ('sig', 'Signature'));
+    expect(added.text, 'Kind regards,\nSam');
+
+    await tester.tap(find.bySemanticsLabel('Change Signature'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(1), 'Sign-off');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().snippets.single.name, 'Sign-off');
+
+    await tester.tap(find.bySemanticsLabel('Remove Sign-off'));
+    await tester.pumpAndSettle();
+    expect(fakes.settings.read().snippets, isEmpty);
+  });
+
   testWidgets('Clear forgets what was opened', (tester) async {
     final fakes = await pumpSettings(tester);
     fakes.usage.record('app:c:\\apps\\paint.lnk');
