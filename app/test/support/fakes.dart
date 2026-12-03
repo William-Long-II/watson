@@ -7,6 +7,7 @@ import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/scenes/scene.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
 import 'package:watson/state/providers.dart';
@@ -234,6 +235,10 @@ class Fakes {
   final folders = FakeFolderPicker();
   final switcher = FakeWindowSwitcher();
 
+  /// The files and folders a scene is told are there. One whose name
+  /// has a dot in it is a file.
+  final existing = <String>{};
+
   /// Without the web search offered for everything, so a test about
   /// apps sees only apps; web tests write their own settings.
   final settings = SettingsStore()..write(const Settings(webOffer: false));
@@ -268,6 +273,14 @@ class Fakes {
       ),
     ),
     dataFolderProvider.overrideWithValue('C:\\data'),
+    sceneGapProvider.overrideWithValue(Duration.zero),
+    pathKindProvider.overrideWithValue(
+      (path) => !existing.contains(path)
+          ? PathKind.missing
+          : path.split('\\').last.contains('.')
+          ? PathKind.file
+          : PathKind.folder,
+    ),
     if (_now case final now?) nowProvider.overrideWithValue(now),
   ];
 }

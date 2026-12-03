@@ -1,5 +1,6 @@
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
+import '../scenes/scene.dart';
 
 /// What pressing Enter on a result does.
 sealed class ResultAction {
@@ -83,6 +84,15 @@ final class PasteSnippet extends ResultAction {
   String get label => 'Paste';
 }
 
+/// Opens everything in a scene, one thing after another.
+final class RunScene extends ResultAction {
+  const RunScene(this.scene);
+  final Scene scene;
+
+  @override
+  String get label => 'Start';
+}
+
 /// Brings an open window to the front.
 final class FocusWindow extends ResultAction {
   const FocusWindow(this.id);
@@ -147,6 +157,7 @@ enum ResultKind {
   web('Web'),
   clipboard('Clipboard'),
   snippet('Snippets'),
+  scene('Scenes'),
   command('Watson');
 
   const ResultKind(this.sectionTitle);

@@ -43,6 +43,9 @@ class _KeywordsPageState extends ConsumerState<KeywordsPage> {
         for (final snippet in settings.snippets)
           if (snippet.keyword.isNotEmpty)
             snippet.keyword: 'the snippet ${snippet.name}',
+        for (final scene in settings.scenes)
+          if (scene.keyword.isNotEmpty)
+            scene.keyword: 'the scene ${scene.name}',
         for (final search in settings.webSearches)
           search.keyword: 'the web search ${search.name}',
       },

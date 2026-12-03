@@ -35,6 +35,25 @@ class AppsSource implements SearchSource {
   /// The file to read each app's icon from.
   Iterable<String> get iconPaths => _apps.map((app) => app.path);
 
+  /// The app a scene means by [name]: the one called exactly that,
+  /// or else the best match that has it whole, as "chrome" is in
+  /// "Google Chrome".
+  AppEntry? find(String name) {
+    final wanted = name.trim().toLowerCase();
+    if (wanted.isEmpty) return null;
+    AppEntry? best;
+    var bestScore = _whole - 1;
+    for (final app in _apps) {
+      if (app.key == wanted) return app;
+      final score = fuzzyMatch(wanted, app.key)?.score ?? 0;
+      if (score > bestScore) (best, bestScore) = (app, score);
+    }
+    return best;
+  }
+
+  /// The least a match scores when the letters sit together.
+  static const _whole = 6000;
+
   @override
   Future<void> refresh() async {
     _apps = await _catalog.scan();

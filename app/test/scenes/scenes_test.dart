@@ -1,0 +1,451 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/scenes/scene.dart';
+import 'package:watson/scenes/scenes_source.dart';
+import 'package:watson/search/keywords.dart';
+import 'package:watson/search/result.dart';
+import 'package:watson/snippets/snippet.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
+import 'package:watson/ui/app.dart';
+
+import '../support/fakes.dart';
+
+const _work = Scene(
+  name: 'Morning work',
+  keyword: 'mw',
+  steps: ['Paint', 'https://mail.test/inbox', r'C:\Users\sam\Documents'],
+);
+const _music = Scene(name: 'Music', steps: ['Calc']);
+
+void main() {
+  group('a step', () {
+    test('is a link when it starts with a scheme', () {
+      expect(SceneStep.parse(' https://a.test/x '), isA<OpenLink>());
+      expect(SceneStep.parse('mailto:sam@a.test'), isA<OpenLink>());
+      expect(SceneStep.parse('ms-settings:display'), isA<OpenLink>());
+    });
+
+    test('is a file when it is a whole path', () {
+      final drive = SceneStep.parse(r'C:\Users\sam\plan.txt');
+      expect((drive as OpenFile).path, r'C:\Users\sam\plan.txt');
+      expect(SceneStep.parse('d:/work'), isA<OpenFile>());
+      expect(SceneStep.parse(r'\\server\share'), isA<OpenFile>());
+    });
+
+    test('is otherwise an app, by name', () {
+      expect((SceneStep.parse(' Paint ') as OpenApp).name, 'Paint');
+      expect(SceneStep.parse('Notes: daily'), isA<OpenApp>());
+      expect(SceneStep.parse('github.com'), isA<OpenApp>());
+    });
+  });
+
+  group('Scene', () {
+    test('takes its steps from the lines that say something', () {
+      expect(Scene.stepsFrom('  Paint \r\n\n https://a.test\n   \n'), [
+        'Paint',
+        'https://a.test',
+      ]);
+    });
+
+    test('says what is wrong with it', () {
+      String? problem(Scene scene) => scene.problem(
+        const [_work],
+        reserved: const {'sn', 'sig'},
+        knowsApp: (name) => name == 'Paint',
+        exists: (path) => path == r'C:\here',
+      );
+
+      expect(problem(const Scene(name: 'A', steps: ['Paint'])), isNull);
+      expect(
+        problem(const Scene(name: '', steps: ['Paint'])),
+        contains('name'),
+      );
+      expect(
+        problem(const Scene(name: 'A', steps: [])),
+        'Give it something to open.',
+      );
+      expect(
+        problem(const Scene(name: 'A', keyword: 'a b', steps: ['Paint'])),
+        contains('space'),
+      );
+      expect(
+        problem(const Scene(name: 'A', keyword: 'sig', steps: ['Paint'])),
+        contains('already means something'),
+      );
+      expect(
+        problem(const Scene(name: 'morning WORK', steps: ['Paint'])),
+        contains('already called'),
+      );
+      expect(
+        problem(const Scene(name: 'A', keyword: 'mw', steps: ['Paint'])),
+        contains('another scene'),
+      );
+      expect(
+        problem(const Scene(name: 'A', steps: ['Paint', 'Pian'])),
+        startsWith('No app is called “Pian”.'),
+      );
+      expect(
+        problem(const Scene(name: 'A', steps: [r'C:\here', r'C:\gone'])),
+        r'There is nothing at C:\gone.',
+      );
+      expect(
+        problem(const Scene(name: 'A', steps: ['https://anything.test'])),
+        isNull,
+      );
+    });
+
+    test('survives being saved; nonsense is dropped', () {
+      expect(Scene.fromJson(_work.toJson()), _work);
+      expect(Scene.fromJson({'name': 'A'}), isNull);
+      expect(Scene.fromJson({'name': 'A', 'steps': <String>[]}), isNull);
+      expect(Scene.fromJson('nonsense'), isNull);
+
+      final settings = Settings.fromJson(
+        const Settings(scenes: [_work, _music]).toJson(),
+      );
+      expect(settings.scenes, [_work, _music]);
+      expect(Settings.fromJson(const {}).scenes, isEmpty);
+    });
+
+    test('differs when a step does', () {
+      const other = Scene(name: 'Music', steps: ['Paint']);
+      expect(other == _music, isFalse);
+      expect(const Scene(name: 'Music', steps: ['Calc']), _music);
+    });
+  });
+
+  group('ScenesSource', () {
+    final source = ScenesSource(const [_work, _music]);
+    List<String> titles(String query) => [
+      for (final result in source.search(query)) result.title,
+    ];
+
+    test('finds a scene by its name', () {
+      final result = source.search('morn').single;
+      expect(result.title, 'Morning work');
+      expect(result.kind, ResultKind.scene);
+      expect((result.action as RunScene).scene, _work);
+      expect(result.action.label, 'Start');
+      expect(result.highlights, [0, 1, 2, 3]);
+      expect(result.exclusive, isFalse);
+      expect(
+        result.subtitle,
+        r'mw · Paint, https://mail.test/inbox, C:\Users\sam\Documents',
+      );
+    });
+
+    test('but not by letters scattered through it', () {
+      expect(titles('mgk'), isEmpty);
+      expect(titles(''), isEmpty);
+    });
+
+    test('puts one first when its keyword is typed whole', () {
+      final result = source.search('mw').single;
+      expect(result.score, ScenesSource.keywordScore);
+      expect(titles('m'), contains('Music'));
+    });
+
+    test('lists them all, in order, under the keyword and a space', () {
+      final results = source.search('sc ');
+      expect(titles('sc '), ['Morning work', 'Music']);
+      expect(results.every((result) => result.exclusive), isTrue);
+      expect(results.first.score, greaterThan(results.last.score));
+      expect(titles('sc'), isEmpty, reason: 'the space is what asks');
+    });
+
+    test('narrows the list by name, keyword or what is opened', () {
+      expect(titles('sc mus'), ['Music']);
+      expect(titles('sc mw'), ['Morning work']);
+      expect(titles('sc mail.test'), ['Morning work']);
+      expect(titles('sc zebra'), ['No scene has “zebra”']);
+    });
+
+    test('says so when there are none', () {
+      final empty = ScenesSource(const []).search('sc ').single;
+      expect(empty.title, 'No scenes yet');
+      expect(empty.action, isA<NoAction>());
+    });
+
+    test('answers to another keyword when given one', () {
+      final moved = ScenesSource(const [_music], keyword: 'go');
+      expect(moved.search('go ').single.title, 'Music');
+      expect(moved.search('sc '), isEmpty);
+    });
+  });
+
+  group('in the bar', () {
+    late Fakes fakes;
+    late ProviderContainer container;
+
+    BarState state() => container.read(barControllerProvider);
+    BarController controller() =>
+        container.read(barControllerProvider.notifier);
+
+    Future<void> start({List<Scene> scenes = const [_work, _music]}) async {
+      fakes = Fakes(apps: ['Paint', 'Calc', 'Google Chrome'])
+        ..settings.write(Settings(webOffer: false, scenes: scenes));
+      container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await controller().start();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await pumpEventQueue();
+    }
+
+    test('Enter opens everything in the scene, in order', () async {
+      await start();
+      controller().setQuery('mw');
+      expect(state().results.first.title, 'Morning work');
+
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [
+        r'C:\apps\Paint.lnk',
+        'https://mail.test/inbox',
+        r'C:\Users\sam\Documents',
+      ]);
+      expect(fakes.window.hides, 1);
+    });
+
+    test('an app is found by part of its name', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Web', steps: ['chrome']),
+        ],
+      );
+      controller().setQuery('sc ');
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [r'C:\apps\Google Chrome.lnk']);
+    });
+
+    test('an app that has gone is passed over', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Old', steps: ['Removed App', 'Calc']),
+        ],
+      );
+      controller().setQuery('old');
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [r'C:\apps\Calc.lnk']);
+    });
+
+    test('a scene sits under an app that matches as well', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Painting', steps: ['Paint']),
+        ],
+      );
+      controller().setQuery('pai');
+
+      expect(
+        [
+          for (final result in state().results)
+            if (result.kind != ResultKind.command) result.title,
+        ],
+        ['Paint', 'Painting'],
+      );
+    });
+
+    test('the Scenes command types the keyword in use', () async {
+      await start();
+      container
+          .read(settingsProvider.notifier)
+          .setKeywords(const Keywords().change(Keyword.scenes, 'go'));
+      controller().setQuery('scenes');
+      final command = state().results.firstWhere(
+        (result) => result.kind == ResultKind.command,
+      );
+      expect(command.subtitle, 'Or type go and a space');
+      controller().select(state().results.indexOf(command));
+
+      await controller().openSelected();
+
+      expect(state().query, 'go ');
+      expect(state().results.first.title, 'Morning work');
+    });
+  });
+
+  group('the Scenes page', () {
+    late Fakes fakes;
+    late ProviderContainer container;
+
+    Future<void> pumpPage(WidgetTester tester, {Settings? settings}) async {
+      tester.view.physicalSize = const Size(720, 468);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      fakes = Fakes(apps: ['Calc', 'Paint'])
+        ..existing.addAll([r'C:\work', r'C:\work\plan.txt']);
+      if (settings != null) fakes.settings.write(settings);
+      container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const WatsonApp(),
+        ),
+      );
+      await container.read(barControllerProvider.notifier).start();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scenes'));
+      await tester.pumpAndSettle();
+    }
+
+    final fields = find.byType(TextField, skipOffstage: false);
+
+    Future<void> press(WidgetTester tester, String label) async {
+      // What was typed may have made the form taller.
+      await tester.pump();
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a scene is added, changed and removed', (tester) async {
+      await pumpPage(tester);
+      expect(find.text('No scenes'), findsOneWidget);
+
+      await tester.enterText(fields.at(0), 'Dev');
+      await tester.enterText(fields.at(1), 'Coding');
+      await press(tester, 'Add');
+      expect(find.text('Give it something to open.'), findsOneWidget);
+
+      await tester.enterText(fields.at(2), 'Paint\n\nC:\\work\n');
+      await press(tester, 'Add');
+      final added = fakes.settings.read().scenes.single;
+      expect((added.keyword, added.name), ('dev', 'Coding'));
+      expect(added.steps, ['Paint', r'C:\work']);
+
+      await tester.ensureVisible(find.bySemanticsLabel('Change Coding'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Change Coding'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(fields.at(2)).controller!.text,
+        ['Paint', r'C:\work'].join('\n'),
+      );
+      await tester.enterText(fields.at(1), 'Programming');
+      await press(tester, 'Save');
+      expect(fakes.settings.read().scenes.single.name, 'Programming');
+
+      await tester.ensureVisible(find.bySemanticsLabel('Remove Programming'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Remove Programming'));
+      await tester.pumpAndSettle();
+      expect(fakes.settings.read().scenes, isEmpty);
+    });
+
+    testWidgets('each line says what it will open, as it is typed', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      expect(find.text('This will open'), findsNothing);
+
+      await tester.enterText(
+        fields.at(2),
+        'pain\nC:\\work\nC:\\work\\plan.txt\nhttps://a.test\nmailto:sam@a.test',
+      );
+      await tester.pump();
+
+      String line(int index) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('opens-$index'), skipOffstage: false),
+              matching: find.byType(Text, skipOffstage: false),
+            ),
+          )
+          .map((text) => text.data)
+          .join(' | ');
+      expect(line(0), 'Paint | app');
+      expect(line(1), r'C:\work | folder');
+      expect(line(2), r'C:\work\plan.txt | file');
+      expect(line(3), 'https://a.test | web page');
+      expect(line(4), 'mailto:sam@a.test | link');
+
+      await tester.enterText(fields.at(2), 'Photoshop\nC:\\gone');
+      await tester.pump();
+      expect(line(0), 'No app is called “Photoshop”');
+      expect(line(1), r'There is nothing at C:\gone');
+
+      await tester.enterText(fields.at(2), '');
+      await tester.pump();
+      expect(find.text('This will open'), findsNothing);
+    });
+
+    testWidgets('an app that is not installed is not accepted', (tester) async {
+      await pumpPage(tester);
+
+      await tester.enterText(fields.at(1), 'Coding');
+      await tester.enterText(fields.at(2), 'Paint\nPhotoshop');
+      await press(tester, 'Add');
+
+      expect(
+        find.textContaining('No app is called “Photoshop”.'),
+        findsOneWidget,
+      );
+      expect(fakes.settings.read().scenes, isEmpty);
+    });
+
+    testWidgets('nor a path with nothing at it', (tester) async {
+      await pumpPage(tester);
+
+      await tester.enterText(fields.at(1), 'Coding');
+      await tester.enterText(fields.at(2), r'C:\nowhere');
+      await press(tester, 'Add');
+
+      expect(find.text(r'There is nothing at C:\nowhere.'), findsOneWidget);
+    });
+
+    testWidgets('nor a keyword a list or a snippet has', (tester) async {
+      await pumpPage(
+        tester,
+        settings: const Settings(
+          snippets: [Snippet(name: 'Signature', keyword: 'sig', text: 'x')],
+        ),
+      );
+      await tester.enterText(fields.at(1), 'Coding');
+      await tester.enterText(fields.at(2), 'Paint');
+
+      for (final keyword in ['sig', 'sc', 'f']) {
+        await tester.enterText(fields.at(0), keyword);
+        await press(tester, 'Add');
+        expect(
+          find.text('“$keyword” already means something in the bar.'),
+          findsOneWidget,
+        );
+      }
+      expect(fakes.settings.read().scenes, isEmpty);
+    });
+  });
+
+  group('others give way to scenes', () {
+    test('a snippet cannot take the keyword of a scene', () {
+      const snippet = Snippet(name: 'A', keyword: 'mw', text: 'x');
+      expect(
+        snippet.problem(const [], reserved: {_work.keyword}),
+        contains('already means'),
+      );
+    });
+
+    test('a list cannot either', () {
+      expect(
+        const Keywords().problem(
+          Keyword.notes,
+          'mw',
+          taken: const {'mw': 'the scene Morning work'},
+        ),
+        '“mw” is already the keyword for the scene Morning work.',
+      );
+    });
+  });
+}

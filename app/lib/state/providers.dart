@@ -11,6 +11,8 @@ import '../notes/note_store.dart';
 import '../notes/notes_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
+import '../scenes/scene.dart';
+import '../scenes/scenes_source.dart';
 import '../search/keywords.dart';
 import '../snippets/snippets_source.dart';
 import '../switcher/windows_source.dart';
@@ -102,6 +104,22 @@ final folderPickerProvider = Provider<FolderPicker>(
 /// The time now; a test puts its own clock here.
 final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
+/// What is at a path: a file, a folder or nothing.
+final pathKindProvider = Provider<PathKind Function(String)>(
+  (ref) =>
+      (path) => switch (FileSystemEntity.typeSync(path)) {
+        FileSystemEntityType.notFound => PathKind.missing,
+        FileSystemEntityType.directory => PathKind.folder,
+        _ => PathKind.file,
+      },
+);
+
+/// How long a scene waits between one thing it opens and the next,
+/// so their windows come up in order.
+final sceneGapProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 150),
+);
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
@@ -147,6 +165,10 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       SnippetsSource(
         ref.watch(settingsProvider.select((s) => s.snippets)),
         keyword: keywords[Keyword.snippets],
+      ),
+      ScenesSource(
+        ref.watch(settingsProvider.select((s) => s.scenes)),
+        keyword: keywords[Keyword.scenes],
       ),
       ref.watch(appsSourceProvider),
       if (ref.watch(settingsProvider.select((s) => s.openWindows))) windows,

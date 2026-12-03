@@ -4,7 +4,7 @@ import '../search/result.dart';
 import '../search/source.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
-/// "clipboard history", "snippets", "quit".
+/// "clipboard history", "scenes", "quit".
 class CommandsSource implements SearchSource {
   CommandsSource({
     required this.clipboardHistory,
@@ -65,6 +65,12 @@ class CommandsSource implements SearchSource {
         title: 'Snippets',
         subtitle: 'Or type ${keywords[Keyword.snippets]}',
         action: ShowQuery('${keywords[Keyword.snippets]} '),
+      ),
+      (
+        id: 'scenes',
+        title: 'Scenes',
+        subtitle: 'Or type ${keywords[Keyword.scenes]} and a space',
+        action: ShowQuery('${keywords[Keyword.scenes]} '),
       ),
       (
         id: 'settings',

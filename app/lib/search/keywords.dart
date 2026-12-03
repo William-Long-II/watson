@@ -3,6 +3,7 @@
 enum Keyword {
   clipboard('cb', 'Clipboard history', 'What was copied'),
   snippets('sn', 'Snippets', 'The text kept to paste'),
+  scenes('sc', 'Scenes', 'The sets of things opened together'),
   windows('w', 'Open windows', 'Windows and browser tabs to switch to'),
   files('f', 'Files', 'Files and folders alone'),
   notes('n', 'Notes', 'A new note, and the ones written');

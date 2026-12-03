@@ -42,6 +42,7 @@ Run it after any change to the window, focus or search path.
 | `lib/files` | Files and folders by name, and the walk that finds them | `search` |
 | `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
+| `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
@@ -135,6 +136,9 @@ Done:
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
   `strftime` format)
+- Scenes: apps, folders, files and web addresses kept together in
+  Settings, one on each line, found by name or by a keyword of their
+  own, or listed with `sc` and a space; Enter opens them all in order
 - Open windows by title or app, and the tabs of Chrome, Edge, Brave,
   Firefox, Vivaldi and Opera by title; `w` and a space lists them
   all, the last used first; Enter switches
@@ -144,10 +148,10 @@ Done:
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter shows it in its folder
-- The keywords of Watson's own lists (`cb`, `sn`, `w`, `f`, `n`) can
+- The keywords of Watson's own lists (`cb`, `sn`, `sc`, `w`, `f`, `n`) can
   be changed in Settings, and no two things may share one
 - Watson's own commands by name: Settings, Clipboard History,
-  Snippets, Quit
+  Snippets, Scenes, Quit
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
@@ -160,6 +164,6 @@ Done:
 
 Not yet, in rough order:
 
-1. Scenes and script commands
+1. Script commands
 2. Updater, installer and signing
 3. macOS, then Linux

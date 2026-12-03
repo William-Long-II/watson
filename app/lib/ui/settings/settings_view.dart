@@ -16,6 +16,7 @@ import '../theme.dart';
 import 'controls.dart';
 import 'files_page.dart';
 import 'keywords_page.dart';
+import 'scenes_page.dart';
 import 'snippets_page.dart';
 import 'web_page.dart';
 
@@ -47,6 +48,12 @@ enum SettingsSection {
     Icons.notes_rounded,
     'Text you paste often. Find one by name, by its keyword, or type '
         '{snippets} to list them all.',
+  ),
+  scenes(
+    'Scenes',
+    Icons.layers_outlined,
+    'Apps, folders and pages opened together. Find one by name, by '
+        'its keyword, or type {scenes} and a space to list them all.',
   ),
   keywords(
     'Keywords',
@@ -193,6 +200,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.web => const WebSearchesPage(),
                         SettingsSection.files => const FilesPage(),
                         SettingsSection.snippets => const SnippetsPage(),
+                        SettingsSection.scenes => const ScenesPage(),
                         SettingsSection.keywords => const KeywordsPage(),
                         SettingsSection.about => const _AboutPage(),
                       },

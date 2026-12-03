@@ -17,7 +17,7 @@ void main() {
   group('Keywords', () {
     test('are Watson\'s own until one is changed', () {
       const keywords = Keywords();
-      expect(keywords.all, {'cb', 'sn', 'w', 'f', 'n'});
+      expect(keywords.all, {'cb', 'sn', 'sc', 'w', 'f', 'n'});
       expect(keywords.isStandard, isTrue);
 
       final changed = keywords.change(Keyword.notes, 'nt');
@@ -63,7 +63,7 @@ void main() {
         'windows': 7,
         'clipboard': 'clip',
       });
-      expect(read.all, {'clip', 'sn', 'w', 'f', 'n'});
+      expect(read.all, {'clip', 'sn', 'sc', 'w', 'f', 'n'});
       expect(Keywords.fromJson('nonsense'), const Keywords());
       expect(
         Settings.fromJson(Settings(keywords: keywords).toJson()).keywords,

@@ -436,6 +436,11 @@ class _Row extends StatelessWidget {
                             result,
                             palette,
                           ),
+                          ResultKind.scene => Icon(
+                            Icons.layers_outlined,
+                            size: Metrics.iconSize - 2,
+                            color: palette.dim,
+                          ),
                           ResultKind.snippet => Icon(
                             Icons.notes_rounded,
                             size: Metrics.iconSize - 2,

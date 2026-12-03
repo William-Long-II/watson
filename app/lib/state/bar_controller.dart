@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/result.dart';
+import '../scenes/scene.dart';
 import '../snippets/snippet.dart';
 import 'icons.dart';
 import 'providers.dart';
@@ -367,6 +368,8 @@ class BarController extends Notifier<BarState> {
       case PasteImage(:final path):
         await ref.read(clipboardProvider).copyImage(path);
         await ref.read(barWindowProvider).paste();
+      case RunScene(:final scene):
+        await _start(scene);
       case RunCommand(command: BarCommand.quit):
         await quit();
       case ShowQuery() ||
@@ -376,6 +379,25 @@ class BarController extends Notifier<BarState> {
           FocusTab() ||
           EditNote():
         break;
+    }
+  }
+
+  /// Opens each thing in [scene] in turn. One that cannot be found is
+  /// passed over, so the rest still open.
+  Future<void> _start(Scene scene) async {
+    final opener = ref.read(openerProvider);
+    final gap = ref.read(sceneGapProvider);
+    var first = true;
+    for (final step in scene.steps) {
+      final target = switch (SceneStep.parse(step)) {
+        OpenLink(:final address) => address,
+        OpenFile(:final path) => path,
+        OpenApp(:final name) => ref.read(appsSourceProvider).find(name)?.path,
+      };
+      if (target == null) continue;
+      if (!first && gap > Duration.zero) await Future<void>.delayed(gap);
+      first = false;
+      opener.open(target);
     }
   }
 

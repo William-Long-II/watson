@@ -49,10 +49,17 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
       text: _text.text,
     );
     final editing = _editing;
-    final problem = snippet.problem([
-      for (final other in snippets)
-        if (other != editing) other,
-    ], reserved: ref.read(settingsProvider).keywords.all);
+    final problem = snippet.problem(
+      [
+        for (final other in snippets)
+          if (other != editing) other,
+      ],
+      reserved: {
+        ...ref.read(settingsProvider).keywords.all,
+        for (final scene in ref.read(settingsProvider).scenes)
+          if (scene.keyword.isNotEmpty) scene.keyword,
+      },
+    );
     if (problem != null) return setState(() => _problem = problem);
     ref.read(settingsProvider.notifier).setSnippets([
       // A changed snippet keeps its place in the list.
