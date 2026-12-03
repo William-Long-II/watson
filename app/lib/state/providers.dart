@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
@@ -5,6 +7,8 @@ import '../calc/calculator_source.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../files/files_source.dart';
+import '../notes/note_store.dart';
+import '../notes/notes_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../snippets/snippets_source.dart';
@@ -72,6 +76,20 @@ final userFoldersProvider = Provider<UserFolders>(
   (ref) => throw UnimplementedError('userFoldersProvider has no override'),
 );
 
+final noteStoreProvider = Provider<NoteStore>(
+  (ref) => throw UnimplementedError('noteStoreProvider has no override'),
+);
+
+/// Where notes are kept: the folder chosen in [settings], or one of
+/// Watson's own in [dataFolder].
+String notesFolderOf(Settings settings, String dataFolder) =>
+    settings.notesFolder ?? '$dataFolder${Platform.pathSeparator}notes';
+
+final notesFolderProvider = Provider<String>(
+  (ref) =>
+      notesFolderOf(ref.watch(settingsProvider), ref.watch(dataFolderProvider)),
+);
+
 final windowSwitcherProvider = Provider<WindowSwitcher>(
   (ref) => throw UnimplementedError('windowSwitcherProvider has no override'),
 );
@@ -124,6 +142,7 @@ final searchEngineProvider = Provider<SearchEngine>(
         ref.watch(windowsSourceProvider),
       if (ref.watch(settingsProvider.select((s) => s.files)))
         ref.watch(filesSourceProvider),
+      NotesSource(ref.watch(noteStoreProvider)),
       CommandsSource(
         clipboardHistory: ref.watch(
           settingsProvider.select((s) => s.clipboardHistory),

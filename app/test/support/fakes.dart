@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
+import 'package:watson/notes/note_store.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
@@ -221,7 +222,8 @@ class Fakes {
   }) : _now = now,
        catalog = FakeAppCatalog(apps),
        usage = UsageStore(now: now),
-       history = ClipboardHistory(images: clipboardImages, now: now);
+       history = ClipboardHistory(images: clipboardImages, now: now),
+       notes = NoteStore(memory: true, now: now);
 
   final window = FakeBarWindow();
   final opener = FakeOpener();
@@ -242,6 +244,7 @@ class Fakes {
   final DateTime Function()? _now;
   final UsageStore usage;
   final ClipboardHistory history;
+  final NoteStore notes;
 
   List<Override> get overrides => [
     barWindowProvider.overrideWithValue(window),
@@ -257,6 +260,7 @@ class Fakes {
     fileCatalogProvider.overrideWithValue(files),
     folderPickerProvider.overrideWithValue(folders),
     windowSwitcherProvider.overrideWithValue(switcher),
+    noteStoreProvider.overrideWithValue(notes),
     userFoldersProvider.overrideWithValue(
       const UserFolders(
         home: 'C:\\Users\\sam',

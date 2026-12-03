@@ -1,5 +1,6 @@
 import '../clipboard/clipboard_history.dart';
 import '../files/files_source.dart';
+import '../notes/notes_source.dart';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
@@ -53,6 +54,12 @@ class CommandsSource implements SearchSource {
           subtitle: 'Or type ${FilesSource.keyword} and a space',
           action: const ShowQuery('${FilesSource.keyword} '),
         ),
+      (
+        id: 'note',
+        title: 'New Note',
+        subtitle: 'Or type ${NotesSource.keyword} and a space',
+        action: const ShowQuery('${NotesSource.keyword} '),
+      ),
       (
         id: 'snippets',
         title: 'Snippets',

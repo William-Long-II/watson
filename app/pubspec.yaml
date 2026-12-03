@@ -39,6 +39,7 @@ dependencies:
   ffi: ^2.2.0
 
 dev_dependencies:
+  fake_async: any
   flutter_test:
     sdk: flutter
 

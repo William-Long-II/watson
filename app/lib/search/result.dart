@@ -1,3 +1,4 @@
+import '../notes/note_store.dart';
 import '../platform/platform.dart';
 
 /// What pressing Enter on a result does.
@@ -102,6 +103,17 @@ final class FocusTab extends ResultAction {
   String get label => 'Switch';
 }
 
+/// Opens a note to be written in: [note], or a new one that starts
+/// with [text]. The window stays open.
+final class EditNote extends ResultAction {
+  const EditNote({this.note, this.text = ''});
+  final Note? note;
+  final String text;
+
+  @override
+  String get label => note == null ? 'Write' : 'Edit';
+}
+
 /// Replaces what is typed in the bar, which stays open.
 final class ShowQuery extends ResultAction {
   const ShowQuery(this.query);
@@ -130,6 +142,7 @@ enum ResultKind {
   window('Windows'),
   tab('Browser tabs'),
   file('Files'),
+  note('Notes'),
   calculator('Calculator'),
   web('Web'),
   clipboard('Clipboard'),

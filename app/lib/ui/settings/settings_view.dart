@@ -329,6 +329,10 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
     final browserTabs = ref.watch(
       settingsProvider.select((s) => s.browserTabs),
     );
+    final notesFolder = ref.watch(notesFolderProvider);
+    final ownNotesFolder = ref.watch(
+      settingsProvider.select((s) => s.notesFolder == null),
+    );
 
     final String? hotkeyNote;
     if (_refused case final refused?) {
@@ -442,6 +446,53 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                   onChanged: ref.read(settingsProvider.notifier).setBrowserTabs,
                 ),
               ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Notes',
+          children: [
+            SettingsRow(
+              title: 'Notes folder',
+              detail:
+                  '$notesFolder. Each note is a text file; type n and a '
+                  'space to write one.',
+              control: SettingsButton(
+                label: 'Open',
+                onPressed: () => ref.read(openerProvider).open(notesFolder),
+              ),
+            ),
+            SettingsRow(
+              title: 'Keep notes somewhere else',
+              detail:
+                  'A folder that is synced or backed up, say. Notes '
+                  'already written stay where they are.',
+              control: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!ownNotesFolder) ...[
+                    SettingsButton(
+                      label: 'Restore',
+                      onPressed: () => ref
+                          .read(settingsProvider.notifier)
+                          .setNotesFolder(null),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  SettingsButton(
+                    label: 'Choose…',
+                    onPressed: () async {
+                      final folder = await ref
+                          .read(folderPickerProvider)
+                          .pick();
+                      if (folder == null) return;
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setNotesFolder(folder);
+                    },
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
         SettingsGroup(

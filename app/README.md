@@ -40,6 +40,7 @@ Run it after any change to the window, focus or search path.
 | `lib/clipboard` | Clipboard history and its source | `search` |
 | `lib/switcher` | Open windows and browser tabs as results | `search`, `platform` |
 | `lib/files` | Files and folders by name, and the walk that finds them | `search` |
+| `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
@@ -137,6 +138,9 @@ Done:
 - Open windows by title or app, and the tabs of Chrome, Edge, Brave,
   Firefox, Vivaldi and Opera by title; `w` and a space lists them
   all, the last used first; Enter switches
+- Notes: `n words` starts one, `n` and a space lists them; each is a
+  `.md` file in the notes folder, found by its first line and written
+  in a page of the window that saves as it is left
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter shows it in its folder
@@ -154,7 +158,6 @@ Done:
 
 Not yet, in rough order:
 
-1. Notes
-2. Scenes and script commands
-3. Updater, installer and signing
-4. macOS, then Linux
+1. Scenes and script commands
+2. Updater, installer and signing
+3. macOS, then Linux

@@ -10,6 +10,7 @@ import '../search/result.dart';
 import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
+import 'note_view.dart';
 import 'settings/controls.dart';
 import 'settings/settings_view.dart';
 import 'theme.dart';
@@ -186,6 +187,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
           alignment: Alignment.topCenter,
           child: switch (page) {
             BarPage.settings => const SettingsView(),
+            BarPage.note => const NoteView(),
             BarPage.search => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -418,6 +420,11 @@ class _Row extends StatelessWidget {
                           ResultKind.file => Icon(
                             Icons.insert_drive_file_outlined,
                             size: Metrics.iconSize - 3,
+                            color: palette.dim,
+                          ),
+                          ResultKind.note => Icon(
+                            Icons.sticky_note_2_outlined,
+                            size: Metrics.iconSize - 2,
                             color: palette.dim,
                           ),
                           ResultKind.calculator => Icon(

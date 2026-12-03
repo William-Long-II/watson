@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'platform/windows/windows_platform.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
+import 'notes/note_store.dart';
 import 'search/usage.dart';
 import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
@@ -33,6 +34,7 @@ void main() {
       userFoldersProvider.overrideWithValue(windowsUserFolders()),
       folderPickerProvider.overrideWithValue(WindowsFolderPicker()),
       windowSwitcherProvider.overrideWithValue(WindowsWindowSwitcher()),
+      noteStoreProvider.overrideWithValue(NoteStore()),
       usageStoreProvider.overrideWithValue(
         UsageStore(file: File('${data.path}\\usage.json')),
       ),

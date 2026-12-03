@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/result.dart';
 import '../snippets/snippet.dart';
@@ -10,7 +12,7 @@ import 'providers.dart';
 import 'settings.dart';
 
 /// Which of the window's two faces is up.
-enum BarPage { search, settings }
+enum BarPage { search, settings, note }
 
 /// What the bar is showing.
 class BarState {
@@ -26,6 +28,8 @@ class BarState {
     this.page = BarPage.search,
     this.fileCount = 0,
     this.filesScanning = false,
+    this.note,
+    this.noteText = '',
   }) : results = [for (final section in sections) ...section.results];
 
   final String query;
@@ -59,6 +63,13 @@ class BarState {
   final int fileCount;
   final bool filesScanning;
 
+  /// On the note page: the note being written in, null while it is new
+  /// and not yet kept, and what it says now.
+  final Note? note;
+  final String noteText;
+
+  static const _keep = Object();
+
   SearchResult? get selectedResult =>
       selected < results.length ? results[selected] : null;
 
@@ -74,6 +85,8 @@ class BarState {
     BarPage? page,
     int? fileCount,
     bool? filesScanning,
+    Object? note = _keep,
+    String? noteText,
   }) {
     return BarState(
       query: query ?? this.query,
@@ -87,6 +100,8 @@ class BarState {
       page: page ?? this.page,
       fileCount: fileCount ?? this.fileCount,
       filesScanning: filesScanning ?? this.filesScanning,
+      note: identical(note, _keep) ? this.note : note as Note?,
+      noteText: noteText ?? this.noteText,
     );
   }
 }
@@ -102,12 +117,24 @@ class BarController extends Notifier<BarState> {
   /// being opened starts another.
   static const _filesFresh = Duration(minutes: 5);
   DateTime? _filesScanned;
+
+  /// A note being written is kept this long after the last key, and
+  /// its folder read again this long after the last time.
+  static const _noteIdle = Duration(seconds: 2);
+  static const _notesFresh = Duration(minutes: 1);
+  Timer? _noteTimer;
+  DateTime? _notesRead;
   Future<void> _iconsLoaded = Future.value();
 
   @override
   BarState build() {
     final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
     ref.onDispose(subscription.cancel);
+    ref.onDispose(() => _noteTimer?.cancel());
+    ref.listen(
+      settingsProvider.select((s) => s.notesFolder),
+      (_, _) => _readNotes(),
+    );
     ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
     ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
     ref.listen(settingsProvider.select((s) => s.openWindows), (_, find) {
@@ -134,7 +161,70 @@ class BarController extends Notifier<BarState> {
     state = state.copyWith(indexing: false);
     _search(state.query);
     _loadIcons();
-    await scanFiles();
+    await Future.wait([scanFiles(), _readNotes()]);
+  }
+
+  /// Reads the notes folder, which may have changed or been edited by
+  /// another app.
+  Future<void> _readNotes() async {
+    _notesRead = ref.read(nowProvider)();
+    final folder = notesFolderOf(
+      ref.read(settingsProvider),
+      ref.read(dataFolderProvider),
+    );
+    await ref.read(noteStoreProvider).open(Directory(folder));
+  }
+
+  /// Shows the note page on [action]'s note, or on a new one.
+  void openNote(EditNote action) {
+    _leaveNote();
+    final note = action.note;
+    state = state.copyWith(
+      page: BarPage.note,
+      note: note,
+      noteText: note == null
+          ? action.text
+          : ref.read(noteStoreProvider).read(note),
+    );
+  }
+
+  /// The note page's text is now [text]. It is kept once typing stops.
+  void noteChanged(String text) {
+    state = state.copyWith(noteText: text);
+    _noteTimer?.cancel();
+    _noteTimer = Timer(_noteIdle, _saveNote);
+  }
+
+  /// Keeps the note and goes back to the search field.
+  void closeNote() {
+    _leaveNote();
+    state = state.copyWith(page: BarPage.search);
+    _search(state.query);
+  }
+
+  /// Removes the note on the note page and goes back to search.
+  void deleteNote() {
+    _noteTimer?.cancel();
+    final note = state.note;
+    if (note != null) ref.read(noteStoreProvider).delete(note);
+    state = state.copyWith(page: BarPage.search, note: null, noteText: '');
+    _search(state.query);
+  }
+
+  /// Writes the note page's text to its file. Emptied, a note is only
+  /// removed when [leaving]: the user may be about to type it afresh.
+  void _saveNote({bool leaving = false}) {
+    _noteTimer?.cancel();
+    if (state.page != BarPage.note) return;
+    if (!leaving && state.noteText.trim().isEmpty) return;
+    final saved = ref.read(noteStoreProvider).save(state.note, state.noteText);
+    state = state.copyWith(note: saved);
+  }
+
+  void _leaveNote() {
+    if (state.page != BarPage.note) return;
+    _saveNote(leaving: true);
+    state = state.copyWith(note: null, noteText: '');
   }
 
   /// Looks through the chosen folders again, or forgets them when files
@@ -224,8 +314,12 @@ class BarController extends Notifier<BarState> {
     final action = result.action;
     if (action is NoAction) return;
     if (result.remembered) ref.read(usageStoreProvider).record(result.id);
-    // These two keep the window open.
+    // These three keep the window open.
     if (action is ShowQuery) return _search(action.query);
+    if (action is EditNote) {
+      _search('');
+      return openNote(action);
+    }
     if (action is RunCommand && action.command == BarCommand.settings) {
       _search('');
       return openSettings();
@@ -279,12 +373,16 @@ class BarController extends Notifier<BarState> {
           RunCommand() ||
           NoAction() ||
           FocusWindow() ||
-          FocusTab():
+          FocusTab() ||
+          EditNote():
         break;
     }
   }
 
-  void openSettings() => state = state.copyWith(page: BarPage.settings);
+  void openSettings() {
+    _leaveNote();
+    state = state.copyWith(page: BarPage.settings);
+  }
 
   /// Back to the search field, with results that follow any change
   /// just made.
@@ -322,6 +420,7 @@ class BarController extends Notifier<BarState> {
     if (_dismissing) return;
     _dismissing = true;
     try {
+      _leaveNote();
       state = state.copyWith(visible: false, page: BarPage.search);
       _search('');
       await ref.read(barWindowProvider).hide();
@@ -337,6 +436,12 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
         unawaited(_lookAtWindows());
+        final read = _notesRead;
+        if (read != null &&
+            state.page != BarPage.note &&
+            ref.read(nowProvider)().difference(read) > _notesFresh) {
+          unawaited(_readNotes());
+        }
         final scanned = _filesScanned;
         if (scanned != null &&
             ref.read(settingsProvider).files &&
@@ -344,8 +449,10 @@ class BarController extends Notifier<BarState> {
           unawaited(scanFiles());
         }
       case BarBlurred():
-        // Settings stays up while the user looks at another window.
+        // Settings and a note stay up while the user looks at another
+        // window; the note is kept in case they never come back.
         if (state.page == BarPage.search) unawaited(dismiss());
+        _saveNote();
       case BarHotkeyWhileOpen():
         unawaited(dismiss());
       case SettingsRequested():

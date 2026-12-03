@@ -35,6 +35,7 @@ class Settings {
     this.fileFolders,
     this.openWindows = true,
     this.browserTabs = true,
+    this.notesFolder,
   });
 
   final ThemeChoice theme;
@@ -75,6 +76,12 @@ class Settings {
   final bool openWindows;
   final bool browserTabs;
 
+  /// Where notes are kept. Null is a folder of Watson's own, beside
+  /// its other files.
+  final String? notesFolder;
+
+  static const _keep = Object();
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
@@ -90,6 +97,7 @@ class Settings {
     List<String>? fileFolders,
     bool? openWindows,
     bool? browserTabs,
+    Object? notesFolder = _keep,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -106,6 +114,9 @@ class Settings {
       fileFolders: fileFolders ?? this.fileFolders,
       openWindows: openWindows ?? this.openWindows,
       browserTabs: browserTabs ?? this.browserTabs,
+      notesFolder: identical(notesFolder, _keep)
+          ? this.notesFolder
+          : notesFolder as String?,
     );
   }
 
@@ -124,6 +135,7 @@ class Settings {
     'fileFolders': ?fileFolders,
     'openWindows': openWindows,
     'browserTabs': browserTabs,
+    'notesFolder': ?notesFolder,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -142,6 +154,7 @@ class Settings {
     final fileFolders = json['fileFolders'];
     final openWindows = json['openWindows'];
     final browserTabs = json['browserTabs'];
+    final notesFolder = json['notesFolder'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -170,6 +183,9 @@ class Settings {
           : null,
       openWindows: openWindows is bool ? openWindows : defaults.openWindows,
       browserTabs: browserTabs is bool ? browserTabs : defaults.browserTabs,
+      notesFolder: notesFolder is String && notesFolder.isNotEmpty
+          ? notesFolder
+          : null,
     );
   }
 }
@@ -255,6 +271,10 @@ class SettingsController extends Notifier<Settings> {
   void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
 
   void setBrowserTabs(bool find) => _save(state.copyWith(browserTabs: find));
+
+  /// Null goes back to Watson's own folder.
+  void setNotesFolder(String? folder) =>
+      _save(state.copyWith(notesFolder: folder));
 
   void setFiles(bool files) => _save(state.copyWith(files: files));
 

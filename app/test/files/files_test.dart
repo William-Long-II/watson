@@ -266,13 +266,14 @@ void main() {
 
       controller().setQuery('note');
 
+      // "New Note", one of Watson's own commands, matches as well.
       expect(
         [for (final section in state().sections) section.title],
-        ['Apps', 'Files'],
+        ['Apps', 'Watson', 'Files'],
       );
       expect(
         [for (final result in state().results) result.title],
-        ['Notepad', 'Notebooks', 'notes.txt'],
+        ['Notepad', 'New Note', 'Notebooks', 'notes.txt'],
       );
     });
 
