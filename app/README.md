@@ -173,9 +173,12 @@ Done:
 Not yet, in rough order:
 
 1. macOS: a first build is made in CI and has not been run on a Mac.
-   Still to do there: browser tabs, window titles (an app stands for
-   its windows), updating from inside the app, a signed and notarised
-   build, and Watson's own icon
+   Windows are listed by title once Watson is allowed under
+   Accessibility (until then an app stands for its windows), and the
+   tabs of Safari and the Chrome family are read by AppleScript, which
+   macOS asks about once for each browser; Firefox offers no tabs.
+   Still to do there: updating from inside the app, a signed and
+   notarised build, and Watson's own icon
 2. Linux
 
 ## Installing and updating

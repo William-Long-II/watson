@@ -25,10 +25,14 @@ class WindowsSource implements SearchSource {
   static const _tabListScore = 11000;
 
   /// Parts of a program's file name that mean it is a browser this can
-  /// read the tabs of.
+  /// read the tabs of. On a Mac the name is the app's, such as
+  /// `Microsoft Edge.app`.
   static const _browsers = [
     'chrome',
+    'chromium',
     'msedge',
+    'microsoft edge',
+    'safari',
     'brave',
     'firefox',
     'vivaldi',

@@ -262,20 +262,60 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         DispatchQueue.main.async { result(icons) }
       }
     case "listWindows":
-      result(openApps())
+      let ask = askForAccessibilityOnce()
+      work.async {
+        let found = MainFlutterWindow.openWindows(trusted: ask)
+        DispatchQueue.main.async {
+          self.listed = found
+          self.tabWindows = [:]
+          result(
+            found.enumerated().map { index, window in
+              [
+                "id": index + 1, "title": window.title, "program": window.program,
+                "path": window.path,
+              ]
+            })
+        }
+      }
     case "focusWindow":
-      let id = (call.arguments as? NSNumber)?.int32Value ?? 0
+      let id = (call.arguments as? NSNumber)?.intValue ?? 0
       // The bar goes first, or it would take the keyboard straight back.
       leavingOnPurpose = true
       orderOut(nil)
       leavingOnPurpose = false
-      NSRunningApplication(processIdentifier: id)?.activate(options: [.activateAllWindows])
+      if id >= 1 && id <= listed.count {
+        let window = listed[id - 1]
+        if let element = window.element {
+          AXUIElementSetAttributeValue(
+            element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+          AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        }
+        NSRunningApplication(processIdentifier: window.pid)?.activate(
+          options: window.element == nil ? [.activateAllWindows] : [])
+      }
       result(nil)
     case "listTabs":
-      // Not read on the Mac yet.
-      result([Any]())
+      let ids = (call.arguments as? [NSNumber])?.map { $0.intValue } ?? []
+      let windows = listed
+      work.async {
+        let (titles, places) = MainFlutterWindow.tabs(of: ids, among: windows)
+        DispatchQueue.main.async {
+          self.tabWindows = places
+          result(titles)
+        }
+      }
     case "selectTab":
-      result(false)
+      let id = (map?["window"] as? NSNumber)?.intValue ?? 0
+      let index = (map?["index"] as? NSNumber)?.intValue ?? 0
+      let title = (map?["title"] as? String) ?? ""
+      guard let place = tabWindows[id] else {
+        result(false)
+        return
+      }
+      work.async {
+        let done = MainFlutterWindow.selectTab(place, index: index, title: title)
+        DispatchQueue.main.async { result(done) }
+      }
     case "quit":
       result(nil)
       NSApp.terminate(nil)
@@ -385,10 +425,51 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     return ["bytes": FlutterStandardTypedData(bytes: bytes), "width": side, "height": side]
   }
 
-  /// The apps with windows, the one in front first. An app stands for
-  /// its windows here: macOS gives their titles only to an app allowed
-  /// to record the screen.
-  private func openApps() -> [[String: Any]] {
+  // MARK: Other apps' windows
+
+  /// A window of another app, or the app itself when macOS will not
+  /// say what its windows are.
+  fileprivate struct Listed {
+    let pid: pid_t
+    let bundle: String
+    let title: String
+    let program: String
+    let path: String
+    let element: AXUIElement?
+  }
+
+  /// Where a browser window's tabs are to its own scripting: the
+  /// browser, and the window's place among its windows.
+  fileprivate struct TabPlace {
+    let bundle: String
+    let window: Int
+  }
+
+  /// What the last "listWindows" answered, in order; a window's id is
+  /// its place here, from one.
+  private var listed: [Listed] = []
+  private var tabWindows: [Int: TabPlace] = [:]
+
+  /// Asking other apps can take a moment, and must not hold up typing.
+  private let work = DispatchQueue(label: "watson.windows")
+
+  /// Whether Watson may read other apps' windows. The first time ever,
+  /// macOS is asked to show the user where to allow it; after that it
+  /// is their choice, and they are not asked each time the bar opens.
+  private func askForAccessibilityOnce() -> Bool {
+    if AXIsProcessTrusted() { return true }
+    let asked = "askedForAccessibility"
+    if !UserDefaults.standard.bool(forKey: asked) {
+      UserDefaults.standard.set(true, forKey: asked)
+      let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+      _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    }
+    return false
+  }
+
+  /// Every app's windows by title, the app in front first. Without
+  /// leave to read them, each app stands for its windows.
+  private static func openWindows(trusted: Bool) -> [Listed] {
     let me = ProcessInfo.processInfo.processIdentifier
     var order: [pid_t] = []
     let onScreen =
@@ -405,18 +486,204 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     }
     let apps = NSWorkspace.shared.runningApplications.filter {
       $0.activationPolicy == .regular && $0.processIdentifier != me
-    }
-    let sorted = apps.sorted {
+    }.sorted {
       (order.firstIndex(of: $0.processIdentifier) ?? Int.max)
         < (order.firstIndex(of: $1.processIdentifier) ?? Int.max)
     }
-    return sorted.map {
-      [
-        "id": Int($0.processIdentifier),
-        "title": $0.localizedName ?? "",
-        "program": $0.isHidden ? "Hidden" : "App",
-        "path": $0.bundleURL?.path ?? "",
-      ]
+
+    var found: [Listed] = []
+    for app in apps {
+      let name = app.localizedName ?? ""
+      let path = app.bundleURL?.path ?? ""
+      let bundle = app.bundleIdentifier ?? ""
+      var windows: [Listed] = []
+      if trusted {
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        // An app that is busy must not hold the list up.
+        AXUIElementSetMessagingTimeout(element, 0.3)
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
+          == .success, let all = value as? [AXUIElement]
+        {
+          for window in all {
+            var text: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &text)
+            let title = (text as? String) ?? ""
+            if title.isEmpty { continue }
+            windows.append(
+              Listed(
+                pid: app.processIdentifier, bundle: bundle, title: title, program: name,
+                path: path, element: window))
+          }
+        }
+      }
+      if windows.isEmpty {
+        // No window with a name, or no leave to ask: the app itself.
+        windows.append(
+          Listed(
+            pid: app.processIdentifier, bundle: bundle, title: name,
+            program: app.isHidden ? "Hidden" : "App", path: path, element: nil))
+      }
+      found.append(contentsOf: windows)
     }
+    return found
+  }
+
+  // MARK: Browser tabs
+
+  /// The browsers whose tabs can be asked for, and the word each uses
+  /// for a tab's title and for the tab in front.
+  private static let browsers: [String: (title: String, front: String)] = [
+    "com.apple.Safari": ("name", "current tab"),
+    "com.google.Chrome": ("title", "active tab"),
+    "com.microsoft.edgemac": ("title", "active tab"),
+    "com.brave.Browser": ("title", "active tab"),
+    "com.vivaldi.Vivaldi": ("title", "active tab"),
+    "com.operasoftware.Opera": ("title", "active tab"),
+    "org.chromium.Chromium": ("title", "active tab"),
+  ]
+
+  private static let windowMark = "«watson-window»"
+
+  /// Runs AppleScript in a process of its own, so a browser that is
+  /// slow, or a question macOS is asking the user, holds nothing up.
+  /// Values go in through the environment, never into the script.
+  private static func runScript(_ source: String, _ values: [String: String] = [:]) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    process.arguments = ["-e", source]
+    var environment = ProcessInfo.processInfo.environment
+    for (name, value) in values { environment[name] = value }
+    process.environment = environment
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch { return nil }
+
+    final class Box { var data = Data() }
+    let box = Box()
+    let read = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+      box.data = output.fileHandleForReading.readDataToEndOfFile()
+      read.signal()
+    }
+    if read.wait(timeout: .now() + 3) == .timedOut {
+      process.terminate()
+      return nil
+    }
+    process.waitUntilExit()
+    if process.terminationStatus != 0 { return nil }
+    return String(data: box.data, encoding: .utf8)
+  }
+
+  /// Each window of the browser [bundle]: the title of the tab in
+  /// front, then of every tab. Nil when it cannot be asked.
+  private static func scriptedTabs(_ bundle: String) -> [(front: String, titles: [String])]? {
+    guard let words = browsers[bundle] else { return nil }
+    let source = """
+      set text item delimiters to linefeed
+      set found to {}
+      tell application id "\(bundle)"
+        repeat with w in windows
+          try
+            set names to \(words.title) of tabs of w
+            set end of found to "\(windowMark)"
+            set end of found to (\(words.title) of \(words.front) of w) as text
+            set end of found to names as text
+          end try
+        end repeat
+      end tell
+      return found as text
+      """
+    guard let printed = runScript(source) else { return nil }
+    var windows: [(front: String, titles: [String])] = []
+    var lines: [String]? = nil
+    func close() {
+      if let lines = lines, let front = lines.first {
+        windows.append((front, Array(lines.dropFirst())))
+      }
+    }
+    for line in printed.components(separatedBy: "\n") {
+      if line == windowMark {
+        close()
+        lines = []
+      } else {
+        lines?.append(line)
+      }
+    }
+    // osascript ends what it prints with a line of its own.
+    if var last = lines, last.last == "" {
+      last.removeLast()
+      lines = last
+    }
+    close()
+    return windows
+  }
+
+  /// The tabs of the windows with these ids, and where each window is
+  /// to its browser. A window is matched to the browser's own by the
+  /// title of its tab in front, which is how its title starts.
+  private static func tabs(of ids: [Int], among listed: [Listed])
+    -> ([[String: Any]], [Int: TabPlace])
+  {
+    var titles: [[String: Any]] = []
+    var places: [Int: TabPlace] = [:]
+    var byBrowser: [String: [Int]] = [:]
+    for id in ids where id >= 1 && id <= listed.count {
+      let window = listed[id - 1]
+      if window.element != nil && browsers[window.bundle] != nil {
+        byBrowser[window.bundle, default: []].append(id)
+      }
+    }
+    for (bundle, wanted) in byBrowser {
+      guard let scripted = scriptedTabs(bundle) else { continue }
+      var free = Array(scripted.indices)
+      for id in wanted {
+        let title = listed[id - 1].title
+        let matches = free.filter {
+          !scripted[$0].front.isEmpty && title.hasPrefix(scripted[$0].front)
+        }
+        // The longest is the surest: "Mail" also starts "Mail - Inbox".
+        guard let at = matches.max(by: { scripted[$0].front.count < scripted[$1].front.count })
+        else { continue }
+        free.removeAll { $0 == at }
+        titles.append(["window": id, "titles": scripted[at].titles])
+        places[id] = TabPlace(bundle: bundle, window: at + 1)
+      }
+    }
+    return (titles, places)
+  }
+
+  /// Brings the tab called [title] to the front of its window: the one
+  /// at [index], counted from nought, if that is still its name, or
+  /// else the first with that name.
+  private static func selectTab(_ place: TabPlace, index: Int, title: String) -> Bool {
+    guard let words = browsers[place.bundle] else { return false }
+    let choose =
+      place.bundle == "com.apple.Safari"
+      ? "set current tab of w to tab n of w" : "set active tab index of w to n"
+    let source = """
+      set wanted to system attribute "WATSON_TAB_TITLE"
+      set n to (system attribute "WATSON_TAB_INDEX") as integer
+      tell application id "\(place.bundle)"
+        set w to window \(place.window)
+        set total to count of tabs of w
+        if n > total or (\(words.title) of tab n of w) is not wanted then
+          set n to 0
+          repeat with i from 1 to total
+            if (\(words.title) of tab i of w) is wanted then
+              set n to i
+              exit repeat
+            end if
+          end repeat
+        end if
+        if n is 0 then return "no"
+        \(choose)
+        return "yes"
+      end tell
+      """
+    let answer = runScript(
+      source, ["WATSON_TAB_TITLE": title, "WATSON_TAB_INDEX": String(index + 1)])
+    return answer?.trimmingCharacters(in: .whitespacesAndNewlines) == "yes"
   }
 }

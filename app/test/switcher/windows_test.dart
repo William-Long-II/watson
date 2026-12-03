@@ -118,6 +118,31 @@ void main() {
       ]);
     });
 
+    test('knows a browser by the name of its app on a Mac', () async {
+      OpenWindow app(int id, String name) => OpenWindow(
+        id: id,
+        title: name,
+        program: name,
+        path: '/Applications/$name.app',
+      );
+      fake = FakeWindowSwitcher()
+        ..open = [
+          app(1, 'Safari'),
+          app(2, 'Microsoft Edge'),
+          app(3, 'Google Chrome'),
+          app(4, 'Chromium'),
+          app(5, 'Brave Browser'),
+          app(6, 'Notes'),
+        ];
+      source = WindowsSource(fake);
+
+      await source.look(tabs: true);
+
+      expect(fake.asked, [
+        [1, 2, 3, 4, 5],
+      ]);
+    });
+
     test('without tabs, no browser is asked and none is found', () async {
       await look(tabs: false);
 

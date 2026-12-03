@@ -26,6 +26,8 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Watson</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Watson asks your browser for its tabs, so you can find one by name and switch to it.</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMainNibFile</key>
