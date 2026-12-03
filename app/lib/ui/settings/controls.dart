@@ -566,3 +566,39 @@ class _HotkeyRecorderState extends State<HotkeyRecorder> {
     );
   }
 }
+
+/// A small icon at the end of a row.
+class RowButton extends StatelessWidget {
+  const RowButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Tooltip(
+      message: label,
+      child: Pressable(
+        label: label,
+        onPressed: onPressed,
+        builder: (context, hovered, focused) => Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: hovered ? palette.ink(0x14) : null,
+            borderRadius: BorderRadius.circular(7),
+            border: focusRing(palette, focused),
+          ),
+          child: Icon(icon, size: 14, color: palette.dim),
+        ),
+      ),
+    );
+  }
+}

@@ -266,7 +266,29 @@ Uint8List _dibFromRgba(Uint8List rgba, int width, int height) {
 class WindowsOpener implements Opener {
   @override
   bool open(String path) => shellOpen(path);
+
+  @override
+  void reveal(String path) {
+    unawaited(Process.start('explorer.exe', ['/select,', path]));
+  }
 }
+
+/// The runner shows the dialog, as it owns the window it belongs to.
+class WindowsFolderPicker implements FolderPicker {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<String?> pick() => _channel.invokeMethod<String>('pickFolder');
+}
+
+UserFolders windowsUserFolders() => UserFolders(
+  home: Platform.environment['USERPROFILE'] ?? '',
+  usual: [
+    ?knownFolder(folderDesktop),
+    ?knownFolder(folderDocuments),
+    ?knownFolder(folderDownloads),
+  ],
+);
 
 class WindowsIconSource implements IconSource {
   @override

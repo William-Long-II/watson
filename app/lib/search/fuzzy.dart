@@ -28,6 +28,14 @@ FuzzyMatch? fuzzyMatch(String query, String target) {
     return FuzzyMatch(band - at - target.length, _run(at, query.length));
   }
 
+  // Reaching for initials can pass the only place a later letter is:
+  // "nts" in "notes.txt" would take the t of "txt". Then the letters
+  // are taken where they first come.
+  return _scattered(query, target, initials: true) ??
+      _scattered(query, target, initials: false);
+}
+
+FuzzyMatch? _scattered(String query, String target, {required bool initials}) {
   var score = 0;
   var from = 0;
   var previous = -2;
@@ -40,6 +48,7 @@ FuzzyMatch? fuzzyMatch(String query, String target) {
     for (var j = from; j < target.length; j++) {
       if (target.codeUnitAt(j) != unit) continue;
       if (hit < 0) hit = j;
+      if (!initials) break;
       if (_isWordStart(target, j)) {
         hit = j;
         break;

@@ -175,6 +175,26 @@ abstract interface class TextClipboard {
 abstract interface class Opener {
   /// False when the OS refused, for example because the file is gone.
   bool open(String path);
+
+  /// Shows [path] selected in its folder, in the file manager.
+  void reveal(String path);
+}
+
+/// The folders the OS gives each user.
+class UserFolders {
+  const UserFolders({required this.home, required this.usual});
+
+  /// The user's own folder, which the others are usually inside.
+  final String home;
+
+  /// Where people keep files: the desktop, documents and downloads.
+  final List<String> usual;
+}
+
+/// The OS's own window for choosing a folder.
+abstract interface class FolderPicker {
+  /// Null when the user closed it without choosing.
+  Future<String?> pick();
 }
 
 /// An icon as premultiplied BGRA pixels.

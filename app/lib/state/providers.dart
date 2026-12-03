@@ -4,6 +4,7 @@ import '../apps/apps_source.dart';
 import '../calc/calculator_source.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
+import '../files/files_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../snippets/snippets_source.dart';
@@ -62,6 +63,18 @@ final clipboardHistoryProvider = Provider<ClipboardHistory>(
   (ref) => throw UnimplementedError('clipboardHistoryProvider has no override'),
 );
 
+final fileCatalogProvider = Provider<FileCatalog>(
+  (ref) => throw UnimplementedError('fileCatalogProvider has no override'),
+);
+
+final userFoldersProvider = Provider<UserFolders>(
+  (ref) => throw UnimplementedError('userFoldersProvider has no override'),
+);
+
+final folderPickerProvider = Provider<FolderPicker>(
+  (ref) => throw UnimplementedError('folderPickerProvider has no override'),
+);
+
 /// The time now; a test puts its own clock here.
 final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
@@ -69,6 +82,21 @@ final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
   (ref) => AppsSource(ref.watch(appCatalogProvider)),
+);
+
+final filesSourceProvider = Provider<FilesSource>(
+  (ref) => FilesSource(
+    ref.watch(fileCatalogProvider),
+    home: ref.watch(userFoldersProvider).home,
+  ),
+);
+
+/// The folders files are looked for in: the user's choice, or the
+/// usual ones until they make one.
+final fileFoldersProvider = Provider<List<String>>(
+  (ref) =>
+      ref.watch(settingsProvider.select((s) => s.fileFolders)) ??
+      ref.watch(userFoldersProvider).usual,
 );
 
 final searchEngineProvider = Provider<SearchEngine>(
@@ -83,6 +111,8 @@ final searchEngineProvider = Provider<SearchEngine>(
         ),
       SnippetsSource(ref.watch(settingsProvider.select((s) => s.snippets))),
       ref.watch(appsSourceProvider),
+      if (ref.watch(settingsProvider.select((s) => s.files)))
+        ref.watch(filesSourceProvider),
       CommandsSource(
         clipboardHistory: ref.watch(
           settingsProvider.select((s) => s.clipboardHistory),

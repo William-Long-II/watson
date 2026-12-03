@@ -128,7 +128,13 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       case LogicalKeyboardKey.pageUp:
         _controller.move(-8);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (firstPress) unawaited(_controller.openSelected());
+        if (firstPress) {
+          unawaited(
+            _controller.openSelected(
+              reveal: HardwareKeyboard.instance.isControlPressed,
+            ),
+          );
+        }
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma
@@ -248,7 +254,7 @@ class _SearchRow extends StatelessWidget {
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     filled: false,
-                    hintText: 'Search apps and the web, or type a sum',
+                    hintText: 'Search apps, files and the web, or type a sum',
                     hintStyle: TextStyle(
                       fontSize: size,
                       color: palette.faint,
@@ -398,6 +404,11 @@ class _Row extends StatelessWidget {
                               color: palette.ink(0x0F),
                               borderRadius: BorderRadius.circular(5),
                             ),
+                          ),
+                          ResultKind.file => Icon(
+                            Icons.insert_drive_file_outlined,
+                            size: Metrics.iconSize - 3,
+                            color: palette.dim,
                           ),
                           ResultKind.calculator => Icon(
                             Icons.calculate_outlined,
@@ -557,6 +568,12 @@ class _Footer extends ConsumerWidget {
     final action = ref.watch(
       barControllerProvider.select((s) => s.selectedResult?.action.label),
     );
+    final isFile = ref.watch(
+      barControllerProvider.select((s) {
+        final result = s.selectedResult;
+        return result?.kind == ResultKind.file && result?.action is OpenPath;
+      }),
+    );
 
     Widget pair(String keys, String label) => Padding(
       padding: const EdgeInsets.only(right: 14),
@@ -589,6 +606,7 @@ class _Footer extends ConsumerWidget {
                       pair('↑↓', 'Move'),
                       if (action != null && action.isNotEmpty)
                         pair('Enter', action),
+                      if (isFile) pair('Ctrl+Enter', 'Show in folder'),
                       pair('Esc', 'Close'),
                     ],
                   ),

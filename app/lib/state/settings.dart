@@ -31,6 +31,8 @@ class Settings {
     this.clipboardImages = true,
     this.clipboardFiles = true,
     this.snippets = const [],
+    this.files = true,
+    this.fileFolders,
   });
 
   final ThemeChoice theme;
@@ -59,6 +61,13 @@ class Settings {
   /// Text kept to paste again, in the order Settings lists it.
   final List<Snippet> snippets;
 
+  /// Whether files and folders are found by name.
+  final bool files;
+
+  /// The folders looked in. Null until the user changes them, which
+  /// means the ones the OS gives everybody.
+  final List<String>? fileFolders;
+
   Settings copyWith({
     ThemeChoice? theme,
     Hotkey? hotkey,
@@ -70,6 +79,8 @@ class Settings {
     bool? clipboardImages,
     bool? clipboardFiles,
     List<Snippet>? snippets,
+    bool? files,
+    List<String>? fileFolders,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -82,6 +93,8 @@ class Settings {
       clipboardImages: clipboardImages ?? this.clipboardImages,
       clipboardFiles: clipboardFiles ?? this.clipboardFiles,
       snippets: snippets ?? this.snippets,
+      files: files ?? this.files,
+      fileFolders: fileFolders ?? this.fileFolders,
     );
   }
 
@@ -96,6 +109,8 @@ class Settings {
     'clipboardImages': clipboardImages,
     'clipboardFiles': clipboardFiles,
     'snippets': [for (final snippet in snippets) snippet.toJson()],
+    'files': files,
+    'fileFolders': ?fileFolders,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -110,6 +125,8 @@ class Settings {
     final clipboardImages = json['clipboardImages'];
     final clipboardFiles = json['clipboardFiles'];
     final snippets = json['snippets'];
+    final files = json['files'];
+    final fileFolders = json['fileFolders'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -132,6 +149,10 @@ class Settings {
       snippets: snippets is List
           ? [for (final entry in snippets) ?Snippet.fromJson(entry)]
           : defaults.snippets,
+      files: files is bool ? files : defaults.files,
+      fileFolders: fileFolders is List
+          ? fileFolders.whereType<String>().toList()
+          : null,
     );
   }
 }
@@ -213,6 +234,11 @@ class SettingsController extends Notifier<Settings> {
 
   void setSnippets(List<Snippet> snippets) =>
       _save(state.copyWith(snippets: snippets));
+
+  void setFiles(bool files) => _save(state.copyWith(files: files));
+
+  void setFileFolders(List<String> folders) =>
+      _save(state.copyWith(fileFolders: folders));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

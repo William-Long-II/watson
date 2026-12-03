@@ -105,6 +105,7 @@ final class RunCommand extends ResultAction {
 
 enum ResultKind {
   app('Apps'),
+  file('Files'),
   calculator('Calculator'),
   web('Web'),
   clipboard('Clipboard'),

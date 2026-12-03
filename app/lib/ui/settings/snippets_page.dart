@@ -103,13 +103,13 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                 control: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _RowButton(
+                    RowButton(
                       label: 'Change ${snippet.name}',
                       icon: Icons.edit_outlined,
                       onPressed: () => _fill(snippet),
                     ),
                     const SizedBox(width: 2),
-                    _RowButton(
+                    RowButton(
                       label: 'Remove ${snippet.name}',
                       icon: Icons.close_rounded,
                       onPressed: () => _remove(snippet),
@@ -189,41 +189,6 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// A small icon at the end of a row.
-class _RowButton extends StatelessWidget {
-  const _RowButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Tooltip(
-      message: label,
-      child: Pressable(
-        label: label,
-        onPressed: onPressed,
-        builder: (context, hovered, focused) => Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: hovered ? palette.ink(0x14) : null,
-            borderRadius: BorderRadius.circular(7),
-            border: focusRing(palette, focused),
-          ),
-          child: Icon(icon, size: 14, color: palette.dim),
-        ),
-      ),
     );
   }
 }

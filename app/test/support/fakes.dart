@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
+import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
@@ -103,6 +104,48 @@ class FakeOpener implements Opener {
     opened.add(path);
     return true;
   }
+
+  final revealed = <String>[];
+
+  @override
+  void reveal(String path) => revealed.add(path);
+}
+
+/// Answers with [files] whatever folders it is asked about, and keeps
+/// what it was asked.
+class FakeFileCatalog implements FileCatalog {
+  /// Whole paths; one that ends in a backslash is a folder.
+  var files = <String>[];
+  final scans = <List<String>>[];
+
+  @override
+  Future<List<FileEntry>> scan(List<String> folders) async {
+    scans.add(folders);
+    return [
+      for (final path in files)
+        if (path.endsWith('\\'))
+          _entry(path.substring(0, path.length - 1), isFolder: true)
+        else
+          _entry(path),
+    ];
+  }
+
+  static FileEntry _entry(String path, {bool isFolder = false}) {
+    final slash = path.lastIndexOf('\\');
+    return FileEntry(
+      name: path.substring(slash + 1),
+      folder: path.substring(0, slash),
+      isFolder: isFolder,
+    );
+  }
+}
+
+class FakeFolderPicker implements FolderPicker {
+  /// What the user chooses next; null is closing the dialog.
+  String? choice;
+
+  @override
+  Future<String?> pick() async => choice;
 }
 
 class FakeIconSource implements IconSource {
@@ -110,9 +153,13 @@ class FakeIconSource implements IconSource {
   final icons = <String, IconPixels>{};
   int loads = 0;
 
+  /// The paths of each [load], in order.
+  final asked = <List<String>>[];
+
   @override
   Future<List<IconPixels?>> load(List<String> paths) async {
     loads++;
+    asked.add(paths);
     return [for (final path in paths) icons[path]];
   }
 }
@@ -144,6 +191,8 @@ class Fakes {
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
+  final files = FakeFileCatalog();
+  final folders = FakeFolderPicker();
 
   /// Without the web search offered for everything, so a test about
   /// apps sees only apps; web tests write their own settings.
@@ -167,6 +216,14 @@ class Fakes {
     clipboardHistoryProvider.overrideWithValue(history),
     settingsStoreProvider.overrideWithValue(settings),
     signInLaunchProvider.overrideWithValue(signIn),
+    fileCatalogProvider.overrideWithValue(files),
+    folderPickerProvider.overrideWithValue(folders),
+    userFoldersProvider.overrideWithValue(
+      const UserFolders(
+        home: 'C:\\Users\\sam',
+        usual: ['C:\\Users\\sam\\Documents', 'C:\\Users\\sam\\Desktop'],
+      ),
+    ),
     dataFolderProvider.overrideWithValue('C:\\data'),
     if (_now case final now?) nowProvider.overrideWithValue(now),
   ];

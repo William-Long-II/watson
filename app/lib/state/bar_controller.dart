@@ -24,6 +24,8 @@ class BarState {
     this.lastShown,
     this.visible = false,
     this.page = BarPage.search,
+    this.fileCount = 0,
+    this.filesScanning = false,
   }) : results = [for (final section in sections) ...section.results];
 
   final String query;
@@ -52,6 +54,11 @@ class BarState {
 
   final BarPage page;
 
+  /// How many files and folders the last look through found, and
+  /// whether another is under way.
+  final int fileCount;
+  final bool filesScanning;
+
   SearchResult? get selectedResult =>
       selected < results.length ? results[selected] : null;
 
@@ -65,6 +72,8 @@ class BarState {
     BarShown? lastShown,
     bool? visible,
     BarPage? page,
+    int? fileCount,
+    bool? filesScanning,
   }) {
     return BarState(
       query: query ?? this.query,
@@ -76,6 +85,8 @@ class BarState {
       lastShown: lastShown ?? this.lastShown,
       visible: visible ?? this.visible,
       page: page ?? this.page,
+      fileCount: fileCount ?? this.fileCount,
+      filesScanning: filesScanning ?? this.filesScanning,
     );
   }
 }
@@ -87,11 +98,22 @@ final barControllerProvider = NotifierProvider<BarController, BarState>(
 class BarController extends Notifier<BarState> {
   bool _dismissing = false;
 
+  /// How long a look through the folders is trusted before the bar
+  /// being opened starts another.
+  static const _filesFresh = Duration(minutes: 5);
+  DateTime? _filesScanned;
+  Future<void> _iconsLoaded = Future.value();
+
   @override
   BarState build() {
     final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
     ref.onDispose(subscription.cancel);
     ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
+    ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
+    ref.listen(
+      settingsProvider.select((s) => s.fileFolders),
+      (_, _) => scanFiles(),
+    );
     return BarState(hotkey: ref.read(settingsProvider).hotkey);
   }
 
@@ -108,11 +130,41 @@ class BarController extends Notifier<BarState> {
     ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
     state = state.copyWith(indexing: false);
     _search(state.query);
-    unawaited(
-      ref
-          .read(iconsProvider.notifier)
-          .load(ref.read(appsSourceProvider).iconPaths),
-    );
+    _loadIcons();
+    await scanFiles();
+  }
+
+  /// Looks through the chosen folders again, or forgets them when files
+  /// are turned off.
+  Future<void> scanFiles() async {
+    final source = ref.read(filesSourceProvider);
+    final settings = ref.read(settingsProvider);
+    final wanted = settings.files;
+    // Read from the settings themselves: told of a change, this runs
+    // before a provider made from them has caught up.
+    final folders = settings.fileFolders ?? ref.read(userFoldersProvider).usual;
+    _filesScanned = ref.read(nowProvider)();
+    state = state.copyWith(filesScanning: wanted);
+    final clock = Stopwatch()..start();
+    await source.scan(wanted ? folders : const []);
+    if (!ref.mounted) return;
+    ref
+        .read(timingsProvider)
+        .ms('files', clock.elapsedMicroseconds / 1000, 'count=${source.count}');
+    state = state.copyWith(fileCount: source.count, filesScanning: false);
+    if (source.iconPaths.isNotEmpty) _loadIcons();
+  }
+
+  /// One load after another: each saves the icons it was asked for, and
+  /// two at once would save over each other.
+  void _loadIcons() {
+    final paths = [
+      ...ref.read(appsSourceProvider).iconPaths,
+      ...ref.read(filesSourceProvider).iconPaths,
+    ];
+    _iconsLoaded = _iconsLoaded.then((_) async {
+      if (ref.mounted) await ref.read(iconsProvider.notifier).load(paths);
+    });
   }
 
   void setQuery(String query) => _search(query);
@@ -133,8 +185,9 @@ class BarController extends Notifier<BarState> {
     state = state.copyWith(selected: index);
   }
 
-  /// Runs the highlighted result's action and closes the bar.
-  Future<void> openSelected() async {
+  /// Runs the highlighted result's action and closes the bar. With
+  /// [reveal], a file is shown in its folder instead of opened.
+  Future<void> openSelected({bool reveal = false}) async {
     final result = state.selectedResult;
     if (result == null) return;
     final action = result.action;
@@ -149,7 +202,11 @@ class BarController extends Notifier<BarState> {
     await dismiss();
     switch (action) {
       case OpenPath(:final path):
-        ref.read(openerProvider).open(path);
+        if (reveal && result.kind == ResultKind.file) {
+          ref.read(openerProvider).reveal(path);
+        } else {
+          ref.read(openerProvider).open(path);
+        }
       case OpenUrl(:final url):
         ref.read(openerProvider).open(url);
       case CopyText(:final text):
@@ -234,6 +291,12 @@ class BarController extends Notifier<BarState> {
     switch (event) {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
+        final scanned = _filesScanned;
+        if (scanned != null &&
+            ref.read(settingsProvider).files &&
+            ref.read(nowProvider)().difference(scanned) > _filesFresh) {
+          unawaited(scanFiles());
+        }
       case BarBlurred():
         // Settings stays up while the user looks at another window.
         if (state.page == BarPage.search) unawaited(dismiss());

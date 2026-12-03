@@ -4,6 +4,7 @@
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <windowsx.h>
 
 #include <cstring>
@@ -142,6 +143,30 @@ template <typename T>
 const T* Arg(const flutter::EncodableMap& map, const char* key) {
   const auto found = map.find(flutter::EncodableValue(key));
   return found == map.end() ? nullptr : std::get_if<T>(&found->second);
+}
+
+// The folder the user chooses in the system's own dialog, if any.
+std::optional<std::wstring> PickFolder(HWND owner) {
+  IFileOpenDialog* dialog = nullptr;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+    return std::nullopt;
+  }
+  std::optional<std::wstring> picked;
+  DWORD options = 0;
+  dialog->GetOptions(&options);
+  dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+  IShellItem* item = nullptr;
+  if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
+    PWSTR path = nullptr;
+    if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+      picked = path;
+      CoTaskMemFree(path);
+    }
+    item->Release();
+  }
+  dialog->Release();
+  return picked;
 }
 
 int64_t Ticks() {
@@ -293,6 +318,14 @@ bool FlutterWindow::OnCreate() {
         } else if (call.method_name() == "paste") {
           PasteIntoForeground();
           result->Success();
+        } else if (call.method_name() == "pickFolder") {
+          const auto folder = PickFolder(GetHandle());
+          if (folder) {
+            result->Success(flutter::EncodableValue(
+                Utf8(folder->c_str(), static_cast<int>(folder->size()))));
+          } else {
+            result->Success();
+          }
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());

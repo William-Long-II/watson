@@ -1,0 +1,377 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/files/file_catalog.dart';
+import 'package:watson/files/files_source.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/search/result.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  const docs = 'C:\\Users\\sam\\Documents';
+
+  group('walkFolders', () {
+    late Directory root;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('watson-files');
+      addTearDown(() => root.deleteSync(recursive: true));
+    });
+
+    void file(String path) =>
+        File('${root.path}\\$path').createSync(recursive: true);
+
+    List<String> names(List<FileEntry> found) =>
+        [for (final entry in found) entry.name]..sort();
+
+    test('finds files and folders, with where they are', () {
+      file('budget.xlsx');
+      file('Reports\\annual.pdf');
+
+      final found = walkFolders([root.path]);
+
+      expect(names(found), ['Reports', 'annual.pdf', 'budget.xlsx']);
+      final annual = found.singleWhere((e) => e.name == 'annual.pdf');
+      expect(annual.path, '${root.path}\\Reports\\annual.pdf');
+      expect(annual.isFolder, isFalse);
+      expect(found.singleWhere((e) => e.name == 'Reports').isFolder, isTrue);
+    });
+
+    test('leaves out what nobody opens by name', () {
+      file('keep.txt');
+      file('.git\\config');
+      file('node_modules\\left-pad\\index.js');
+      file('desktop.ini');
+      file('~\$letter.docx');
+      file('Chrome.lnk');
+
+      expect(names(walkFolders([root.path])), ['keep.txt']);
+    });
+
+    test('goes only so deep', () {
+      file('a\\b\\c\\deep.txt');
+
+      final found = walkFolders([root.path], maxDepth: 2);
+
+      expect(names(found), ['a', 'b']);
+    });
+
+    test('stops at the limit, nearest the top first', () {
+      file('sub\\one.txt');
+      file('sub\\two.txt');
+      file('top.txt');
+
+      final found = walkFolders([root.path], limit: 2);
+
+      expect(names(found), ['sub', 'top.txt']);
+    });
+
+    test('a folder listed twice, or inside another, is read once', () {
+      file('sub\\one.txt');
+
+      final found = walkFolders([
+        root.path,
+        '${root.path}\\',
+        '${root.path}\\sub',
+      ]);
+
+      expect(names(found), ['one.txt', 'sub']);
+    });
+
+    test('a folder that is not there is passed over', () {
+      file('one.txt');
+
+      final found = walkFolders(['${root.path}\\missing', root.path]);
+
+      expect(names(found), ['one.txt']);
+    });
+  });
+
+  group('FilesSource', () {
+    late FilesSource source;
+
+    Future<void> fill(List<String> paths) async {
+      source = FilesSource(
+        FakeFileCatalog()..files = paths,
+        home: 'C:\\Users\\sam',
+      );
+      await source.scan(const [docs]);
+    }
+
+    List<String> titles(String query) => [
+      for (final result in source.search(query)) result.title,
+    ];
+
+    test('finds a file by letters typed together', () async {
+      await fill(['$docs\\Annual report.pdf', '$docs\\notes.txt']);
+
+      final result = source.search('report').single;
+
+      expect(result.title, 'Annual report.pdf');
+      expect(result.subtitle, 'Documents');
+      expect(result.kind, ResultKind.file);
+      expect((result.action as OpenPath).path, '$docs\\Annual report.pdf');
+      expect(result.highlights, [7, 8, 9, 10, 11, 12]);
+      expect(result.id, 'file:c:\\users\\sam\\documents\\annual report.pdf');
+    });
+
+    test('says nothing for one letter, or for scattered ones', () async {
+      await fill(['$docs\\notes.txt']);
+
+      expect(source.search(''), isEmpty);
+      expect(source.search('n'), isEmpty);
+      expect(source.search('nts'), isEmpty);
+      expect(titles('no'), ['notes.txt']);
+    });
+
+    test('sits under an app that matches in the same way', () async {
+      await fill(['$docs\\notes.txt', '$docs\\my notes.txt']);
+
+      final scores = {
+        for (final result in source.search('notes')) result.title: result.score,
+      };
+
+      // An app's prefix is 10000, a word start 8000, a substring 6000.
+      expect(scores['notes.txt'], inInclusiveRange(6000, 7000));
+      expect(scores['my notes.txt'], inInclusiveRange(4000, 5000));
+    });
+
+    test('every word typed must be in the name', () async {
+      await fill(['$docs\\Annual report 2025.pdf', '$docs\\Annual leave.docx']);
+
+      expect(titles('annual 2025'), ['Annual report 2025.pdf']);
+      expect(source.search('annual 2025').single.highlights, [
+        0, 1, 2, 3, 4, 5, //
+        14, 15, 16, 17,
+      ]);
+      expect(titles('annual zebra'), isEmpty);
+    });
+
+    test('a folder is found as a file is', () async {
+      await fill(['$docs\\Invoices\\']);
+
+      final result = source.search('invo').single;
+
+      expect(result.title, 'Invoices');
+      expect((result.action as OpenPath).path, '$docs\\Invoices');
+    });
+
+    test('shows the best few of many', () async {
+      await fill([for (var i = 100; i < 160; i++) '$docs\\scan $i.png']);
+
+      expect(source.search('scan'), hasLength(FilesSource.shown));
+      expect(titles('scan').first, 'scan 100.png');
+    });
+
+    test('f and a name lists files alone, loosely', () async {
+      await fill(['$docs\\notes.txt', '$docs\\Annual report.pdf']);
+
+      final results = source.search('f nts');
+
+      expect(results.single.title, 'notes.txt');
+      expect(results.single.exclusive, isTrue);
+      expect(titles('f annual pdf'), ['Annual report.pdf']);
+      expect(titles('fnotes'), isEmpty);
+    });
+
+    test('f says so when no file matches', () async {
+      await fill(['$docs\\notes.txt']);
+
+      final none = source.search('f zebra').single;
+
+      expect(none.title, 'No file is called “zebra”');
+      expect(none.action, isA<NoAction>());
+      expect(none.exclusive, isTrue);
+    });
+
+    test('files of one kind share an icon; a program has its own', () async {
+      await fill([
+        '$docs\\a.pdf',
+        '$docs\\b.PDF',
+        '$docs\\setup.exe',
+        '$docs\\Work\\',
+        '$docs\\Play\\',
+        '$docs\\README',
+      ]);
+
+      String? icon(String query) => source.search(query).single.iconPath;
+
+      expect(icon('a.pdf'), '$docs\\a.pdf');
+      expect(icon('b.pdf'), '$docs\\a.pdf');
+      expect(icon('setup'), isNull);
+      expect(icon('play'), '$docs\\Work');
+      expect(icon('readme'), '$docs\\README');
+      expect(source.iconPaths, hasLength(3));
+    });
+
+    test('a folder outside the user\'s own is given in full', () async {
+      await fill(['D:\\Shared\\plan.txt', 'C:\\Users\\samuel\\plan b.txt']);
+
+      expect(
+        [for (final result in source.search('plan')) result.subtitle],
+        ['D:\\Shared', 'C:\\Users\\samuel'],
+      );
+    });
+
+    test('a scan overtaken by another changes nothing', () async {
+      final catalog = FakeFileCatalog()..files = ['$docs\\old.txt'];
+      source = FilesSource(catalog);
+      final first = source.scan(const [docs]);
+      catalog.files = ['$docs\\new.txt'];
+      await Future.wait([
+        first,
+        source.scan(const ['D:\\']),
+      ]);
+
+      expect(titles('f txt'), ['new.txt']);
+      expect(source.count, 1);
+    });
+  });
+
+  group('in the bar', () {
+    late Fakes fakes;
+    late ProviderContainer container;
+    var now = DateTime(2026, 3, 7, 9);
+
+    BarState state() => container.read(barControllerProvider);
+    BarController controller() =>
+        container.read(barControllerProvider.notifier);
+
+    Future<void> start({Settings settings = const Settings()}) async {
+      now = DateTime(2026, 3, 7, 9);
+      fakes = Fakes(apps: ['Notepad'], now: () => now)
+        ..settings.write(settings.copyWith(webOffer: false))
+        ..files.files = ['$docs\\notes.txt', '$docs\\Notebooks\\'];
+      container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await controller().start();
+    }
+
+    test('looks in the usual folders until others are chosen', () async {
+      await start();
+
+      expect(fakes.files.scans, [
+        [docs, 'C:\\Users\\sam\\Desktop'],
+      ]);
+      expect(state().fileCount, 2);
+      expect(state().filesScanning, isFalse);
+    });
+
+    test('files come under apps, each kind under its heading', () async {
+      await start();
+
+      controller().setQuery('note');
+
+      expect(
+        [for (final section in state().sections) section.title],
+        ['Apps', 'Files'],
+      );
+      expect(
+        [for (final result in state().results) result.title],
+        ['Notepad', 'Notebooks', 'notes.txt'],
+      );
+    });
+
+    test('Enter opens a file and Ctrl+Enter shows it in its folder', () async {
+      await start();
+      controller().setQuery('notes');
+
+      await controller().openSelected();
+      expect(fakes.opener.opened, ['$docs\\notes.txt']);
+
+      controller().setQuery('notes');
+      await controller().openSelected(reveal: true);
+      expect(fakes.opener.revealed, ['$docs\\notes.txt']);
+      expect(fakes.opener.opened, hasLength(1));
+    });
+
+    test('an app is opened whichever way Enter is pressed', () async {
+      await start();
+      controller().setQuery('notep');
+
+      await controller().openSelected(reveal: true);
+
+      expect(fakes.opener.opened, ['C:\\apps\\Notepad.lnk']);
+      expect(fakes.opener.revealed, isEmpty);
+    });
+
+    test('turned off, no folder is read and no file is listed', () async {
+      await start(settings: const Settings(files: false));
+
+      controller().setQuery('notes');
+
+      expect(fakes.files.scans, isEmpty);
+      expect(state().results, isEmpty);
+    });
+
+    test('turning it off forgets the files, and on finds them', () async {
+      await start();
+
+      container.read(settingsProvider.notifier).setFiles(false);
+      await pumpEventQueue();
+      controller().setQuery('notes');
+      expect(state().results, isEmpty);
+      expect(state().fileCount, 0);
+
+      container.read(settingsProvider.notifier).setFiles(true);
+      await pumpEventQueue();
+      controller().setQuery('notes');
+      expect(state().results.single.title, 'notes.txt');
+    });
+
+    test('other folders are read as soon as they are chosen', () async {
+      await start();
+
+      container.read(settingsProvider.notifier).setFileFolders(['D:\\Work']);
+      await pumpEventQueue();
+
+      expect(fakes.files.scans.last, ['D:\\Work']);
+      expect(fakes.settings.read().fileFolders, ['D:\\Work']);
+    });
+
+    test('opening the bar looks again once five minutes have gone', () async {
+      await start();
+      const shown = BarShown(nativeMs: 0, tookFocus: true);
+
+      now = now.add(const Duration(minutes: 4));
+      fakes.window.emit(shown);
+      await pumpEventQueue();
+      expect(fakes.files.scans, hasLength(1));
+
+      now = now.add(const Duration(minutes: 2));
+      fakes.window.emit(shown);
+      await pumpEventQueue();
+      expect(fakes.files.scans, hasLength(2));
+
+      fakes.window.emit(shown);
+      await pumpEventQueue();
+      expect(fakes.files.scans, hasLength(2));
+    });
+
+    test('the icons of files are read with those of apps', () async {
+      await start();
+      await pumpEventQueue();
+
+      expect(fakes.icons.loads, 2);
+      expect(fakes.icons.asked.last, [
+        'C:\\apps\\Notepad.lnk',
+        '$docs\\notes.txt',
+        '$docs\\Notebooks',
+      ]);
+    });
+  });
+
+  test('the chosen folders survive being saved', () {
+    const settings = Settings(files: false, fileFolders: ['D:\\Work']);
+    final read = Settings.fromJson(settings.toJson());
+    expect(read.files, isFalse);
+    expect(read.fileFolders, ['D:\\Work']);
+
+    final untouched = Settings.fromJson(const Settings().toJson());
+    expect((untouched.files, untouched.fileFolders), (true, null));
+  });
+}

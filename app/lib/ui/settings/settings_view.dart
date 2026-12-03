@@ -13,6 +13,7 @@ import '../../version.dart';
 import '../schemes.dart';
 import '../theme.dart';
 import 'controls.dart';
+import 'files_page.dart';
 import 'snippets_page.dart';
 import 'web_page.dart';
 
@@ -32,6 +33,12 @@ enum SettingsSection {
     Icons.travel_explore_rounded,
     'Type a keyword, a space and what to look for: g flutter. '
         'An address such as github.com opens in your browser.',
+  ),
+  files(
+    'Files',
+    Icons.folder_outlined,
+    'Files and folders by name, listed under apps. Type f and a name '
+        'to see files alone.',
   ),
   snippets(
     'Snippets',
@@ -163,6 +170,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.general => const _GeneralPage(),
                         SettingsSection.appearance => const _AppearancePage(),
                         SettingsSection.web => const WebSearchesPage(),
+                        SettingsSection.files => const FilesPage(),
                         SettingsSection.snippets => const SnippetsPage(),
                         SettingsSection.about => const _AboutPage(),
                       },

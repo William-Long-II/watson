@@ -47,4 +47,8 @@ void main() {
     expect(fuzzyMatch('vsc', 'visual studio code')!.positions, [0, 7, 14]);
     expect(fuzzyMatch('', 'anything')!.positions, isEmpty);
   });
+
+  test('letters past an initial are still found before it', () {
+    expect(fuzzyMatch('nts', 'notes.txt')!.positions, [0, 2, 4]);
+  });
 }

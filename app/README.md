@@ -38,6 +38,7 @@ Run it after any change to the window, focus or search path.
 | `lib/calc` | Arithmetic, unit conversion and their source | `search` |
 | `lib/web` | Web searches and their source | `search` |
 | `lib/clipboard` | Clipboard history and its source | `search` |
+| `lib/files` | Files and folders by name, and the walk that finds them | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/commands` | Watson's own commands as results | `search`, `clipboard`, `snippets` |
 | `lib/platform` | Contracts for what the OS provides | Dart only |
@@ -94,7 +95,8 @@ the background, replacing any that changed. It can be deleted at any
 time.
 
 `settings.json` holds the theme, the colour scheme, the hotkey, whether
-use affects the order, the web searches and the snippets. Anything in it that this version does not understand keeps
+use affects the order, the web searches, the snippets and the folders
+files are looked for in. Anything in it that this version does not understand keeps
 its default.
 
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
@@ -131,6 +133,9 @@ Done:
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
   `strftime` format)
+- Files and folders by name, from Desktop, Documents and Downloads or
+  the folders chosen in Settings; listed under apps, or alone with
+  `f name`; Enter opens one and Ctrl+Enter shows it in its folder
 - Watson's own commands by name: Settings, Clipboard History,
   Snippets, Quit
 - Fuzzy matching, ranked by match quality and then by use
@@ -145,9 +150,8 @@ Done:
 
 Not yet, in rough order:
 
-1. Files
-2. Open windows and browser tabs
-3. Notes
-4. Scenes and script commands
-5. Updater, installer and signing
-6. macOS, then Linux
+1. Open windows and browser tabs
+2. Notes
+3. Scenes and script commands
+4. Updater, installer and signing
+5. macOS, then Linux

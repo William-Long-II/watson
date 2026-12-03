@@ -97,6 +97,29 @@ final _shCreateItemFromParsingName = _shell32
       )
     >('SHCreateItemFromParsingName');
 
+final _shGetKnownFolderPath = _shell32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>, Uint32, IntPtr, Pointer<Pointer<Utf16>>),
+      int Function(Pointer<Uint8>, int, int, Pointer<Pointer<Utf16>>)
+    >('SHGetKnownFolderPath');
+
+const folderDesktop = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641';
+const folderDocuments = 'FDD39AD0-238F-46AF-ADB4-6C85480369C7';
+const folderDownloads = '374DE290-123F-4565-9164-39C4925E467B';
+
+/// Where the folder with known-folder [id] is for this user, which
+/// need not be under the profile: OneDrive moves Desktop and Documents.
+String? knownFolder(String id) {
+  final guid = _guid(id);
+  final out = calloc<Pointer<Utf16>>();
+  final hr = _shGetKnownFolderPath(guid, 0, 0, out);
+  final path = hr == 0 ? out.value.toDartString() : null;
+  _coTaskMemFree(out.value.cast());
+  calloc.free(guid);
+  calloc.free(out);
+  return path;
+}
+
 /// A GUID such as `43826D1E-E718-42EE-BC55-A1E261C37BFE` in the byte
 /// order COM expects. The caller frees it.
 Pointer<Uint8> _guid(String text) {
