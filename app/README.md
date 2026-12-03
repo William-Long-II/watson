@@ -1,10 +1,10 @@
-# Watson (Flutter rewrite)
+# Watson
 
-A ground-up rewrite of Watson in Flutter. It sits beside the Tauri app
-in this repo until it can replace it; nothing here shares code or data
-files with the Tauri app.
+Watson 2, written in Flutter. It replaced the Tauri app that was
+Watson 1 and shares no code or data files with it; that app is in this
+repository's history, last at the tag `v1.8.0`.
 
-Windows only so far.
+Windows and macOS.
 
 ## Run, test, time
 
@@ -172,7 +172,7 @@ Done:
 
 Not yet, in rough order:
 
-1. macOS: a first build is made in CI and has not been run on a Mac.
+1. macOS: built in CI and tried by a few people, not yet widely.
    Windows are listed by title once Watson is allowed under
    Accessibility (until then an app stands for its windows), and the
    tabs of Safari and the Chrome family are read by AppleScript, which

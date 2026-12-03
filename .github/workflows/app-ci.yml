@@ -5,7 +5,7 @@ name: CI (Flutter app)
 
 on:
   push:
-    branches: [flutter-rewrite]
+    branches: [main, flutter-rewrite]
     paths: ['app/**', '.github/workflows/app-ci.yml']
   pull_request:
     paths: ['app/**', '.github/workflows/app-ci.yml']

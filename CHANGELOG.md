@@ -5,7 +5,36 @@ All notable changes to Watson will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-03
+
+Watson 2 is a new app, rewritten in Flutter, for Windows and macOS. It
+is installed beside Watson 1 rather than over it, and does not bring
+Watson 1's settings or history across. Watson 1 does not find it by
+looking for updates: install it from the release page, then remove
+Watson 1.
+
+### Added
+- Apps, files and folders by name, with every keystroke answered
+  from memory.
+- Open windows and browser tabs under `w`.
+- Web searches by keyword, clipboard history (`cb`), snippets (`sn`),
+  notes (`n`), arithmetic and unit conversion.
+- Scenes (`sc`): each line names an app, a path or an address, and
+  Settings shows what each line will open before it is saved.
+- Script commands: a keyword runs a script and lists what it prints.
+- The keywords of Watson's own lists can be changed.
+- A Windows installer for the current user, signed, and updates from
+  inside the app on both Windows and macOS.
+- macOS: the first Mac build. Window titles need Accessibility, and
+  browser tabs are read from Safari and the Chrome family.
+
+### Not in 2.0.0
+- System commands (`>`), window management, the captures list (`cap`)
+  and `scene save` from Watson 1.
+- A Mac build signed and notarised by Apple.
+- Linux.
+
+## Watson 1, never released
 
 ### Added
 - **`scene save <name>` (#74)** - Type `scene save Start Work` and press Enter to turn the apps you have open right now into a Scene. Each open app that matches an installed app becomes a launch step, in window order; the row previews which apps will be captured before you press Enter. Saving over an existing Scene's name replaces its steps and keeps its icon and delay. The result (and any windows that couldn't be matched to an installed app) lands in the notifications drawer. Browser URLs are not captured, because tab lists only expose titles; add Open URL steps under Settings → Scenes. On Linux Wayland compositors other than wlroots, open windows can't be listed, so `scene save` explains that instead of saving.
