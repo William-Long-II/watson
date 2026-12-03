@@ -153,14 +153,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   private func addStatusItem() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    if let image = NSImage(
-      systemSymbolName: "magnifyingglass", accessibilityDescription: "Watson")
-    {
-      image.isTemplate = true
-      item.button?.image = image
-    } else {
-      item.button?.title = "W"
-    }
+    item.button?.image = MainFlutterWindow.mark()
+    item.button?.setAccessibilityLabel("Watson")
     let menu = NSMenu()
     for (title, action) in [
       ("Show Watson", #selector(showFromMenu)),
@@ -176,6 +170,32 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     menu.addItem(quit)
     item.menu = menu
     statusItem = item
+  }
+
+  /// The W of the app's icon, in one colour for macOS to tint.
+  private static func mark() -> NSImage {
+    let size: CGFloat = 18
+    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+      // The strokes as the icon has them, on its grid of 512.
+      let strokes: [(CGFloat, CGFloat)] = [
+        (80, 144), (168, 384), (256, 232), (344, 384), (432, 144),
+      ]
+      let scale: CGFloat = 13.0 / 352
+      let top = (size - 240 * scale) / 2
+      let path = NSBezierPath()
+      for (index, point) in strokes.enumerated() {
+        let place = NSPoint(x: 2.5 + (point.0 - 80) * scale, y: top + (point.1 - 144) * scale)
+        if index == 0 { path.move(to: place) } else { path.line(to: place) }
+      }
+      path.lineWidth = 2
+      path.lineCapStyle = .round
+      path.lineJoinStyle = .round
+      NSColor.black.setStroke()
+      path.stroke()
+      return true
+    }
+    image.isTemplate = true
+    return image
   }
 
   @objc private func showFromMenu() { show() }
