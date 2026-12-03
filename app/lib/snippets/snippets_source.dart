@@ -7,9 +7,9 @@ import 'snippet.dart';
 /// starts with [keyword]: `sn`, or `sn words` for those containing the
 /// words.
 class SnippetsSource implements SearchSource {
-  SnippetsSource(this.snippets);
+  SnippetsSource(this.snippets, {this.keyword = 'sn'});
 
-  static const keyword = 'sn';
+  final String keyword;
 
   /// A snippet's own keyword, typed whole, is what the user meant: above
   /// any app, under a web search keyword.

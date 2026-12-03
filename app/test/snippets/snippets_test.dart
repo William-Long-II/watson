@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/search/keywords.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/snippets/snippets_source.dart';
@@ -83,7 +84,8 @@ void main() {
     const signature = Snippet(name: 'Signature', keyword: 'sig', text: 'Bye');
 
     test('says what is wrong with it', () {
-      String? problem(Snippet snippet) => snippet.problem([signature]);
+      String? problem(Snippet snippet) =>
+          snippet.problem([signature], reserved: const Keywords().all);
       expect(problem(const Snippet(name: '', text: 'x')), contains('name'));
       expect(problem(const Snippet(name: 'A', text: ' \n')), contains('text'));
       expect(

@@ -1,11 +1,7 @@
-import '../clipboard/clipboard_history.dart';
-import '../files/files_source.dart';
-import '../notes/notes_source.dart';
 import '../search/fuzzy.dart';
+import '../search/keywords.dart';
 import '../search/result.dart';
 import '../search/source.dart';
-import '../snippets/snippets_source.dart';
-import '../switcher/windows_source.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
 /// "clipboard history", "snippets", "quit".
@@ -14,6 +10,7 @@ class CommandsSource implements SearchSource {
     required this.clipboardHistory,
     this.openWindows = false,
     this.files = false,
+    this.keywords = const Keywords(),
   });
 
   /// Whether the clipboard history is being kept, and so worth offering.
@@ -22,6 +19,9 @@ class CommandsSource implements SearchSource {
   /// Whether open windows, and files, are being found.
   final bool openWindows;
   final bool files;
+
+  /// What each list is opened by, to say so beside its command.
+  final Keywords keywords;
 
   @override
   Future<void> refresh() async {}
@@ -37,34 +37,34 @@ class CommandsSource implements SearchSource {
         (
           id: 'clipboard',
           title: 'Clipboard History',
-          subtitle: 'Or type ${ClipboardSource.keyword}',
-          action: const ShowQuery('${ClipboardSource.keyword} '),
+          subtitle: 'Or type ${keywords[Keyword.clipboard]}',
+          action: ShowQuery('${keywords[Keyword.clipboard]} '),
         ),
       if (openWindows)
         (
           id: 'windows',
           title: 'Switch Window',
-          subtitle: 'Or type ${WindowsSource.keyword} and a space',
-          action: const ShowQuery('${WindowsSource.keyword} '),
+          subtitle: 'Or type ${keywords[Keyword.windows]} and a space',
+          action: ShowQuery('${keywords[Keyword.windows]} '),
         ),
       if (files)
         (
           id: 'files',
           title: 'Find Files',
-          subtitle: 'Or type ${FilesSource.keyword} and a space',
-          action: const ShowQuery('${FilesSource.keyword} '),
+          subtitle: 'Or type ${keywords[Keyword.files]} and a space',
+          action: ShowQuery('${keywords[Keyword.files]} '),
         ),
       (
         id: 'note',
         title: 'New Note',
-        subtitle: 'Or type ${NotesSource.keyword} and a space',
-        action: const ShowQuery('${NotesSource.keyword} '),
+        subtitle: 'Or type ${keywords[Keyword.notes]} and a space',
+        action: ShowQuery('${keywords[Keyword.notes]} '),
       ),
       (
         id: 'snippets',
         title: 'Snippets',
-        subtitle: 'Or type ${SnippetsSource.keyword}',
-        action: const ShowQuery('${SnippetsSource.keyword} '),
+        subtitle: 'Or type ${keywords[Keyword.snippets]}',
+        action: ShowQuery('${keywords[Keyword.snippets]} '),
       ),
       (
         id: 'settings',

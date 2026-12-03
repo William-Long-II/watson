@@ -9,7 +9,8 @@ import '../search/source.dart';
 class WindowsSource implements SearchSource {
   WindowsSource(this._switcher);
 
-  static const keyword = 'w';
+  /// Settings may change it while the windows stay known.
+  String keyword = 'w';
 
   /// The most rows of each kind among other results.
   static const shown = 6;

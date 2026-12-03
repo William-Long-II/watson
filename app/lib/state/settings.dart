@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/platform.dart';
+import '../search/keywords.dart';
 import '../snippets/snippet.dart';
 import '../web/web_search.dart';
 import 'providers.dart';
@@ -36,6 +37,7 @@ class Settings {
     this.openWindows = true,
     this.browserTabs = true,
     this.notesFolder,
+    this.keywords = const Keywords(),
   });
 
   final ThemeChoice theme;
@@ -80,6 +82,9 @@ class Settings {
   /// its other files.
   final String? notesFolder;
 
+  /// What is typed to open each of Watson's own lists.
+  final Keywords keywords;
+
   static const _keep = Object();
 
   Settings copyWith({
@@ -98,6 +103,7 @@ class Settings {
     bool? openWindows,
     bool? browserTabs,
     Object? notesFolder = _keep,
+    Keywords? keywords,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -117,6 +123,7 @@ class Settings {
       notesFolder: identical(notesFolder, _keep)
           ? this.notesFolder
           : notesFolder as String?,
+      keywords: keywords ?? this.keywords,
     );
   }
 
@@ -136,6 +143,7 @@ class Settings {
     'openWindows': openWindows,
     'browserTabs': browserTabs,
     'notesFolder': ?notesFolder,
+    'keywords': keywords.toJson(),
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -186,6 +194,7 @@ class Settings {
       notesFolder: notesFolder is String && notesFolder.isNotEmpty
           ? notesFolder
           : null,
+      keywords: Keywords.fromJson(json['keywords']),
     );
   }
 }
@@ -271,6 +280,9 @@ class SettingsController extends Notifier<Settings> {
   void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
 
   void setBrowserTabs(bool find) => _save(state.copyWith(browserTabs: find));
+
+  void setKeywords(Keywords keywords) =>
+      _save(state.copyWith(keywords: keywords));
 
   /// Null goes back to Watson's own folder.
   void setNotesFolder(String? folder) =>

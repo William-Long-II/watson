@@ -13,18 +13,16 @@ class Snippet {
   /// What is pasted, after [expandSnippet] fills in any variables.
   final String text;
 
-  /// Words the bar already gives another meaning.
-  static const reservedKeywords = {'cb', 'sn'};
-
   /// What is wrong with this snippet, in words for the user; null when
-  /// it can be used. [others] are the snippets it must not clash with.
-  String? problem(Iterable<Snippet> others) {
+  /// it can be used. [others] are the snippets it must not clash with,
+  /// and [reserved] the keywords the bar gives another meaning.
+  String? problem(Iterable<Snippet> others, {Set<String> reserved = const {}}) {
     if (name.isEmpty) return 'Give it a name to find it by.';
     if (text.trim().isEmpty) return 'Give it some text to paste.';
     if (keyword.contains(RegExp(r'\s'))) {
       return 'A keyword cannot contain a space.';
     }
-    if (reservedKeywords.contains(keyword)) {
+    if (reserved.contains(keyword)) {
       return '“$keyword” already means something in the bar.';
     }
     final lower = name.toLowerCase();

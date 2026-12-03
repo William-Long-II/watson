@@ -7,9 +7,9 @@ import 'note_store.dart';
 /// the rest, the last changed first; `n words` starts a note with the
 /// words and lists the notes that have them anywhere.
 class NotesSource implements SearchSource {
-  NotesSource(this._store);
+  NotesSource(this._store, {this.keyword = 'n'});
 
-  static const keyword = 'n';
+  final String keyword;
 
   /// The most rows notes take among other results.
   static const shown = 5;

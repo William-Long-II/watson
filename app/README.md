@@ -144,6 +144,8 @@ Done:
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter shows it in its folder
+- The keywords of Watson's own lists (`cb`, `sn`, `w`, `f`, `n`) can
+  be changed in Settings, and no two things may share one
 - Watson's own commands by name: Settings, Clipboard History,
   Snippets, Quit
 - Fuzzy matching, ranked by match quality and then by use

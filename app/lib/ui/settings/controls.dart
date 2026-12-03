@@ -333,6 +333,7 @@ class SettingsInput extends StatelessWidget {
     this.mono = false,
     this.lines = 1,
     this.onSubmitted,
+    this.onChanged,
   });
 
   final TextEditingController controller;
@@ -344,6 +345,7 @@ class SettingsInput extends StatelessWidget {
   /// With more than one, Enter starts a new line.
   final int lines;
   final VoidCallback? onSubmitted;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -364,6 +366,7 @@ class SettingsInput extends StatelessWidget {
         minLines: lines,
         maxLines: lines,
         onSubmitted: (_) => onSubmitted?.call(),
+        onChanged: onChanged,
         cursorColor: palette.accent,
         cursorWidth: 1.5,
         style: style(palette.text),

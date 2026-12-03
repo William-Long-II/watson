@@ -11,6 +11,7 @@ import '../notes/note_store.dart';
 import '../notes/notes_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
+import '../search/keywords.dart';
 import '../snippets/snippets_source.dart';
 import '../switcher/windows_source.dart';
 import '../search/usage.dart';
@@ -126,8 +127,14 @@ final fileFoldersProvider = Provider<List<String>>(
       ref.watch(userFoldersProvider).usual,
 );
 
-final searchEngineProvider = Provider<SearchEngine>(
-  (ref) => SearchEngine(
+final searchEngineProvider = Provider<SearchEngine>((ref) {
+  final keywords = ref.watch(settingsProvider.select((s) => s.keywords));
+  // These two outlive the engine, with what they have found.
+  final windows = ref.watch(windowsSourceProvider)
+    ..keyword = keywords[Keyword.windows];
+  final files = ref.watch(filesSourceProvider)
+    ..keyword = keywords[Keyword.files];
+  return SearchEngine(
     [
       CalculatorSource(),
       if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
@@ -135,20 +142,26 @@ final searchEngineProvider = Provider<SearchEngine>(
           ref.watch(clipboardHistoryProvider),
           images: ref.watch(settingsProvider.select((s) => s.clipboardImages)),
           files: ref.watch(settingsProvider.select((s) => s.clipboardFiles)),
+          keyword: keywords[Keyword.clipboard],
         ),
-      SnippetsSource(ref.watch(settingsProvider.select((s) => s.snippets))),
+      SnippetsSource(
+        ref.watch(settingsProvider.select((s) => s.snippets)),
+        keyword: keywords[Keyword.snippets],
+      ),
       ref.watch(appsSourceProvider),
-      if (ref.watch(settingsProvider.select((s) => s.openWindows)))
-        ref.watch(windowsSourceProvider),
-      if (ref.watch(settingsProvider.select((s) => s.files)))
-        ref.watch(filesSourceProvider),
-      NotesSource(ref.watch(noteStoreProvider)),
+      if (ref.watch(settingsProvider.select((s) => s.openWindows))) windows,
+      if (ref.watch(settingsProvider.select((s) => s.files))) files,
+      NotesSource(
+        ref.watch(noteStoreProvider),
+        keyword: keywords[Keyword.notes],
+      ),
       CommandsSource(
         clipboardHistory: ref.watch(
           settingsProvider.select((s) => s.clipboardHistory),
         ),
         openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
         files: ref.watch(settingsProvider.select((s) => s.files)),
+        keywords: keywords,
       ),
       WebSource(
         searches: ref.watch(settingsProvider.select((s) => s.webSearches)),
@@ -157,5 +170,5 @@ final searchEngineProvider = Provider<SearchEngine>(
     ],
     ref.watch(usageStoreProvider),
     rankByUse: ref.watch(settingsProvider.select((s) => s.rankByUse)),
-  ),
-);
+  );
+});

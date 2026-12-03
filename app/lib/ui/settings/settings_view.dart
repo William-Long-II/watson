@@ -11,9 +11,11 @@ import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../../version.dart';
 import '../schemes.dart';
+import '../../search/keywords.dart';
 import '../theme.dart';
 import 'controls.dart';
 import 'files_page.dart';
+import 'keywords_page.dart';
 import 'snippets_page.dart';
 import 'web_page.dart';
 
@@ -37,14 +39,20 @@ enum SettingsSection {
   files(
     'Files',
     Icons.folder_outlined,
-    'Files and folders by name, listed under apps. Type f and a name '
-        'to see files alone.',
+    'Files and folders by name, listed under apps. Type {files} and a '
+        'name to see files alone.',
   ),
   snippets(
     'Snippets',
     Icons.notes_rounded,
     'Text you paste often. Find one by name, by its keyword, or type '
-        'sn to list them all.',
+        '{snippets} to list them all.',
+  ),
+  keywords(
+    'Keywords',
+    Icons.keyboard_alt_outlined,
+    'What you type to open each of Watson\'s own lists. Change one to '
+        'free its letters for a web search or a snippet.',
   ),
   about(
     'About',
@@ -56,8 +64,17 @@ enum SettingsSection {
   final String label;
   final IconData icon;
 
-  /// The line under the page's title.
+  /// The line under the page's title, with a list's name in braces
+  /// where its keyword goes.
   final String summary;
+
+  String summaryWith(Keywords keywords) {
+    var text = summary;
+    for (final keyword in Keyword.values) {
+      text = text.replaceAll('{${keyword.name}}', keywords[keyword]);
+    }
+    return text;
+  }
 }
 
 /// Settings: the sections in a sidebar on the left, the chosen one on
@@ -128,7 +145,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         Expanded(
                           child: SettingsHeader(
                             title: _section.label,
-                            subtitle: _section.summary,
+                            subtitle: _section.summaryWith(
+                              ref.watch(
+                                settingsProvider.select((s) => s.keywords),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -172,6 +193,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.web => const WebSearchesPage(),
                         SettingsSection.files => const FilesPage(),
                         SettingsSection.snippets => const SnippetsPage(),
+                        SettingsSection.keywords => const KeywordsPage(),
                         SettingsSection.about => const _AboutPage(),
                       },
                     ),
@@ -330,6 +352,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
       settingsProvider.select((s) => s.browserTabs),
     );
     final notesFolder = ref.watch(notesFolderProvider);
+    final keywords = ref.watch(settingsProvider.select((s) => s.keywords));
     final ownNotesFolder = ref.watch(
       settingsProvider.select((s) => s.notesFolder == null),
     );
@@ -425,7 +448,8 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
             SettingsRow(
               title: 'Find open windows',
               detail:
-                  'By title or app, to switch to. Type w and a space to '
+                  'By title or app, to switch to. Type '
+                  '${keywords[Keyword.windows]} and a space to '
                   'list them all, the last used first.',
               control: SettingsSwitch(
                 label: 'Find open windows',
@@ -454,8 +478,8 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
             SettingsRow(
               title: 'Notes folder',
               detail:
-                  '$notesFolder. Each note is a text file; type n and a '
-                  'space to write one.',
+                  '$notesFolder. Each note is a text file; type '
+                  '${keywords[Keyword.notes]} and a space to write one.',
               control: SettingsButton(
                 label: 'Open',
                 onPressed: () => ref.read(openerProvider).open(notesFolder),
@@ -502,7 +526,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
               title: 'Keep clipboard history',
               detail:
                   'Remembers the last ${ClipboardHistory.limit} things you '
-                  'copy; type ${ClipboardSource.keyword} to find them. '
+                  'copy; type ${keywords[Keyword.clipboard]} to find them. '
                   'Copies an app marks as private, as password managers '
                   'do, are skipped.',
               control: SettingsSwitch(

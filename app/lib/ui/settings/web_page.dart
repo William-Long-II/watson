@@ -35,7 +35,10 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
       name: _name.text.trim(),
       url: _url.text.trim(),
     );
-    final problem = search.problem(searches);
+    final problem = search.problem(
+      searches,
+      reserved: ref.read(settingsProvider).keywords.all,
+    );
     setState(() => _problem = problem);
     if (problem != null) return;
     ref.read(settingsProvider.notifier).setWebSearches([...searches, search]);

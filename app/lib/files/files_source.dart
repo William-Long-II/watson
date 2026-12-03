@@ -34,7 +34,8 @@ abstract interface class FileCatalog {
 class FilesSource implements SearchSource {
   FilesSource(this._catalog, {this.home});
 
-  static const keyword = 'f';
+  /// Settings may change it while the files stay known.
+  String keyword = 'f';
 
   /// The most rows files take among other results.
   static const shown = 20;

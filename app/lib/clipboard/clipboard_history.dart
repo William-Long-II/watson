@@ -254,9 +254,14 @@ class ClipboardHistory {
 /// Lists the clipboard history when the query starts with [keyword]:
 /// `cb` for all of it, `cb words` for entries containing the words.
 class ClipboardSource implements SearchSource {
-  ClipboardSource(this._history, {this.images = true, this.files = true});
+  ClipboardSource(
+    this._history, {
+    this.images = true,
+    this.files = true,
+    this.keyword = 'cb',
+  });
 
-  static const keyword = 'cb';
+  final String keyword;
 
   /// Above apps, as the keyword leaves no doubt what is wanted. Each
   /// older entry scores one less, which keeps them in order.
