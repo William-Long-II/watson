@@ -4,7 +4,15 @@ import 'web_search.dart';
 
 /// Offers to search the web, or to open an address that was typed.
 class WebSource implements SearchSource {
-  WebSource({required this.searches, required this.offerForAnything});
+  WebSource({
+    required this.searches,
+    required this.offerForAnything,
+    this.lists = const {},
+  });
+
+  /// The keywords of Watson's own lists. One of these and a space is
+  /// that list, whatever search shares the letters.
+  final Set<String> lists;
 
   /// The sites that can be searched, in the user's order.
   final List<WebSearch> searches;
@@ -28,8 +36,17 @@ class WebSource implements SearchSource {
 
   @override
   List<SearchResult> search(String query) {
-    final text = query.trim();
+    final typed = query.trimLeft();
+    final text = typed.trim();
     if (text.isEmpty) return const [];
+
+    // A keyword and its space, with the words still to come: say whose
+    // keyword it is now, not at the first letter.
+    if (typed.length > text.length && !lists.contains(text.toLowerCase())) {
+      for (final search in searches) {
+        if (search.keyword == text.toLowerCase()) return [_ready(search)];
+      }
+    }
     final results = <SearchResult>[];
 
     final space = text.indexOf(' ');
@@ -61,6 +78,26 @@ class WebSource implements SearchSource {
       results.add(_searchResult(searches.first, text, offerScore));
     }
     return results;
+  }
+
+  /// The row for a keyword with no words yet. Enter opens the site.
+  SearchResult _ready(WebSearch search) {
+    final address = Uri.tryParse(search.url);
+    final site = address != null && address.host.isNotEmpty
+        ? '${address.scheme}://${address.authority}'
+        : null;
+    return SearchResult(
+      id: 'web:${search.keyword}:ready',
+      title: 'Search ${search.name}',
+      subtitle: site == null
+          ? 'Type what to look for'
+          : 'Type what to look for, or press Enter to open ${address!.host}',
+      kind: ResultKind.web,
+      action: site == null ? const NoAction() : OpenUrl(site, label: 'Open'),
+      score: meantScore,
+      remembered: false,
+      exclusive: true,
+    );
   }
 
   SearchResult _searchResult(WebSearch search, String terms, int score) {
