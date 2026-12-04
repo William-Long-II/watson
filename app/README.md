@@ -177,8 +177,8 @@ Not yet, in rough order:
    Accessibility (until then an app stands for its windows), and the
    tabs of Safari and the Chrome family are read by AppleScript, which
    macOS asks about once for each browser; Firefox offers no tabs.
-   Still to do there: a signed and notarised build, and Watson's own
-   icon
+   Its icon is drawn by `tool/mac_icon.py`. Still to do there: a
+   signed and notarised build
 2. Linux
 
 ## Installing and updating
