@@ -58,6 +58,17 @@ void main() {
       expect(settings.rankByUse, isTrue);
     });
 
+    test('only an installation with no file is yet to be welcomed', () {
+      expect(SettingsStore(file: file).read().welcomed, isFalse);
+
+      // A file from before the welcome has no word of it.
+      file.writeAsStringSync('{"theme": "dark"}');
+      expect(SettingsStore(file: file).read().welcomed, isTrue);
+
+      SettingsStore(file: file).write(const Settings(welcomed: false));
+      expect(SettingsStore(file: file).read().welcomed, isFalse);
+    });
+
     test('gives back what was written', () {
       const hotkey = Hotkey(ctrl: true, key: 'K');
       SettingsStore(file: file).write(

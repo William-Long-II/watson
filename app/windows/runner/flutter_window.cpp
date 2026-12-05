@@ -525,6 +525,9 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "hide") {
           HideBar();
           result->Success();
+        } else if (call.method_name() == "show") {
+          ShowBar();
+          result->Success();
         } else if (call.method_name() == "setHotkey") {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());

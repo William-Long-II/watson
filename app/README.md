@@ -103,7 +103,8 @@ time.
 
 `settings.json` holds the theme, the colour scheme, the hotkey, whether
 use affects the order, the web searches, the snippets and the folders
-files are looked for in. Anything in it that this version does not understand keeps
+files are looked for in, and whether the welcome has been shown: an
+installation with no such file yet is a new one. Anything in it that this version does not understand keeps
 its default.
 
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
@@ -167,6 +168,9 @@ Done:
   usage history, what the clipboard history keeps, theme, ten colour
   schemes
 - Icons kept between launches
+- A welcome on a new installation, in three steps: the hotkey, what
+  to type, and the folders files are found in; About in Settings
+  shows it again
 - An installer for Windows, and updates from inside the app: it
   looks for a newer release, and installs one when told to
 

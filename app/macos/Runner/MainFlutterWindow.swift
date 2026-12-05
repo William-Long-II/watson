@@ -215,6 +215,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     case "hide":
       hideBar()
       result(nil)
+    case "show":
+      show()
+      result(nil)
     case "setHotkey":
       let modifiers = (map?["modifiers"] as? NSNumber)?.uint32Value ?? 0
       let key = (map?["key"] as? NSNumber)?.uint32Value ?? 0

@@ -43,6 +43,7 @@ class Settings {
     this.browserTabs = true,
     this.notesFolder,
     this.keywords = const Keywords(),
+    this.welcomed = true,
   });
 
   final ThemeChoice theme;
@@ -99,6 +100,10 @@ class Settings {
   /// What is typed to open each of Watson's own lists.
   final Keywords keywords;
 
+  /// Whether the welcome has been shown. False only on an installation
+  /// with no settings yet; see [SettingsStore.read].
+  final bool welcomed;
+
   static const _keep = Object();
 
   Settings copyWith({
@@ -121,6 +126,7 @@ class Settings {
     bool? browserTabs,
     Object? notesFolder = _keep,
     Keywords? keywords,
+    bool? welcomed,
   }) {
     return Settings(
       theme: theme ?? this.theme,
@@ -144,6 +150,7 @@ class Settings {
           ? this.notesFolder
           : notesFolder as String?,
       keywords: keywords ?? this.keywords,
+      welcomed: welcomed ?? this.welcomed,
     );
   }
 
@@ -167,6 +174,7 @@ class Settings {
     'browserTabs': browserTabs,
     'notesFolder': ?notesFolder,
     'keywords': keywords.toJson(),
+    'welcomed': welcomed,
   };
 
   /// Anything missing or not understood keeps its default, so a file
@@ -230,6 +238,9 @@ class Settings {
           ? notesFolder
           : null,
       keywords: Keywords.fromJson(json['keywords']),
+      // A file from before the welcome belongs to someone who has no
+      // need of it.
+      welcomed: json['welcomed'] != false,
     );
   }
 }
@@ -243,10 +254,12 @@ class SettingsStore {
   Settings _unsaved = const Settings();
 
   /// The saved settings, or the defaults when there are none to read.
+  /// With no file at all this is a new installation, which is yet to
+  /// be welcomed.
   Settings read() {
     final file = this.file;
     if (file == null) return _unsaved;
-    if (!file.existsSync()) return const Settings();
+    if (!file.existsSync()) return const Settings(welcomed: false);
     try {
       final json = jsonDecode(file.readAsStringSync());
       if (json is Map<String, Object?>) return Settings.fromJson(json);
@@ -332,6 +345,8 @@ class SettingsController extends Notifier<Settings> {
 
   void setFileFolders(List<String> folders) =>
       _save(state.copyWith(fileFolders: folders));
+
+  void setWelcomed() => _save(state.copyWith(welcomed: true));
 
   void setCheckForUpdates(bool check) =>
       _save(state.copyWith(checkForUpdates: check));

@@ -26,6 +26,7 @@ class FakeBarWindow implements BarWindow {
 
   /// Every call to [setHotkey], in order.
   final hotkeys = <Hotkey?>[];
+  int shows = 0;
   int hides = 0;
   int quits = 0;
   int drags = 0;
@@ -44,6 +45,9 @@ class FakeBarWindow implements BarWindow {
     hotkeys.add(hotkey);
     return hotkey == null || (hotkeyFree && !taken.contains(hotkey));
   }
+
+  @override
+  Future<void> show() async => shows++;
 
   @override
   Future<void> hide() async => hides++;

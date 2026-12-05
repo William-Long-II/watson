@@ -16,20 +16,11 @@ class FilesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final on = ref.watch(settingsProvider.select((s) => s.files));
-    final folders = ref.watch(fileFoldersProvider);
-    final usual = ref.watch(userFoldersProvider).usual;
     final count = ref.watch(barControllerProvider.select((s) => s.fileCount));
     final scanning = ref.watch(
       barControllerProvider.select((s) => s.filesScanning),
     );
     final settings = ref.read(settingsProvider.notifier);
-
-    Future<void> add() async {
-      final folder = await ref.read(folderPickerProvider).pick();
-      if (folder == null) return;
-      final known = folders.any((f) => f.toLowerCase() == folder.toLowerCase());
-      if (!known) settings.setFileFolders([...folders, folder]);
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,46 +57,67 @@ class FilesPage extends ConsumerWidget {
               ),
           ],
         ),
-        if (on)
-          SettingsGroup(
-            title: 'Folders',
-            children: [
-              if (folders.isEmpty)
-                const SettingsRow(
-                  title: 'No folders',
-                  detail: 'Add one below, or bring back the usual ones.',
-                ),
-              for (final folder in folders)
-                SettingsRow(
-                  key: ValueKey('folder-$folder'),
-                  title: _name(folder),
-                  detail: folder,
-                  control: RowButton(
-                    label: 'Remove ${_name(folder)}',
-                    icon: Icons.close_rounded,
-                    onPressed: () => settings.setFileFolders([
-                      for (final other in folders)
-                        if (other != folder) other,
-                    ]),
-                  ),
-                ),
-              SettingsRow(
-                title: 'Add a folder',
-                detail: 'With what is in it, six folders deep.',
-                control: SettingsButton(label: 'Choose…', onPressed: add),
-              ),
-              SettingsRow(
-                title: 'The usual folders',
-                detail: [for (final folder in usual) _name(folder)].join(', '),
-                control: SettingsButton(
-                  label: 'Restore',
-                  onPressed: listEquals(folders, usual)
-                      ? null
-                      : () => settings.setFileFolders(usual),
-                ),
-              ),
-            ],
+        if (on) const FoldersGroup(),
+      ],
+    );
+  }
+}
+
+/// The folders files are looked for in, with the means to add one,
+/// remove one, or go back to the ones the OS gives everybody.
+class FoldersGroup extends ConsumerWidget {
+  const FoldersGroup({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folders = ref.watch(fileFoldersProvider);
+    final usual = ref.watch(userFoldersProvider).usual;
+    final settings = ref.read(settingsProvider.notifier);
+
+    Future<void> add() async {
+      final folder = await ref.read(folderPickerProvider).pick();
+      if (folder == null) return;
+      final known = folders.any((f) => f.toLowerCase() == folder.toLowerCase());
+      if (!known) settings.setFileFolders([...folders, folder]);
+    }
+
+    return SettingsGroup(
+      title: 'Folders',
+      children: [
+        if (folders.isEmpty)
+          const SettingsRow(
+            title: 'No folders',
+            detail: 'Add one below, or bring back the usual ones.',
           ),
+        for (final folder in folders)
+          SettingsRow(
+            key: ValueKey('folder-$folder'),
+            title: _name(folder),
+            detail: folder,
+            control: RowButton(
+              label: 'Remove ${_name(folder)}',
+              icon: Icons.close_rounded,
+              onPressed: () => settings.setFileFolders([
+                for (final other in folders)
+                  if (other != folder) other,
+              ]),
+            ),
+          ),
+        SettingsRow(
+          title: 'Add a folder',
+          detail: 'With what is in it, six folders deep.',
+          control: SettingsButton(label: 'Choose…', onPressed: add),
+        ),
+        SettingsRow(
+          title: 'The usual folders',
+          detail: [for (final folder in usual) _name(folder)].join(', '),
+          control: SettingsButton(
+            label: 'Restore',
+            onPressed: listEquals(folders, usual)
+                ? null
+                : () => settings.setFileFolders(usual),
+          ),
+        ),
       ],
     );
   }

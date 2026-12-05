@@ -14,6 +14,7 @@ import 'note_view.dart';
 import 'settings/controls.dart';
 import 'settings/settings_view.dart';
 import 'theme.dart';
+import 'welcome_view.dart';
 
 /// The whole launcher: a search row, the results under their headings
 /// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
@@ -183,6 +184,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
           child: switch (page) {
             BarPage.settings => const SettingsView(),
             BarPage.note => const NoteView(),
+            BarPage.welcome => const WelcomeView(),
             BarPage.search => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

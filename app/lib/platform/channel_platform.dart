@@ -68,6 +68,9 @@ class ChannelBarWindow implements BarWindow {
   }
 
   @override
+  Future<void> show() => _channel.invokeMethod<void>('show');
+
+  @override
   Future<void> hide() async {
     // The window keeps showing its last frame while hidden, so draw the
     // cleared bar first or the next show opens on the old query.
