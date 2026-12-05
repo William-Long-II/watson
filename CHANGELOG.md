@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already has settings is not shown it, and About in Settings shows it
   again.
 
+- **Settings to a file and back (#33)** - About in Settings writes
+  everything in Settings to `watson-settings.json`, and reads one in,
+  to carry settings to another computer. Folders that are not there
+  are left out, and a hotkey another app holds is not taken.
+
 ## [2.0.2] - 2026-12-04
 
 ### Changed

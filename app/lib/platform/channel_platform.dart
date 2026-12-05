@@ -321,4 +321,7 @@ class ChannelFolderPicker implements FolderPicker {
 
   @override
   Future<String?> pick() => _channel.invokeMethod<String>('pickFolder');
+
+  @override
+  Future<String?> pickFile() => _channel.invokeMethod<String>('pickFile');
 }

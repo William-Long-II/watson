@@ -346,6 +346,9 @@ class SettingsController extends Notifier<Settings> {
   void setFileFolders(List<String> folders) =>
       _save(state.copyWith(fileFolders: folders));
 
+  /// Everything at once, as when a settings file is brought in.
+  void replace(Settings settings) => _save(settings);
+
   void setWelcomed() => _save(state.copyWith(welcomed: true));
 
   void setCheckForUpdates(bool check) =>

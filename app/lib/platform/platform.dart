@@ -305,10 +305,13 @@ abstract interface class WindowSwitcher {
   Future<void> focusTab(BrowserTab tab);
 }
 
-/// The OS's own window for choosing a folder.
+/// The OS's own window for choosing a folder, or a file.
 abstract interface class FolderPicker {
   /// Null when the user closed it without choosing.
   Future<String?> pick();
+
+  /// The same, for one file.
+  Future<String?> pickFile();
 }
 
 /// An icon as premultiplied BGRA pixels.

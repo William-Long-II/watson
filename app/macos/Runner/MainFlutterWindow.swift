@@ -281,6 +281,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       result(nil)
     case "pickFolder":
       result(pickFolder())
+    case "pickFile":
+      result(pickFolder(files: true))
     case "loadIcons":
       let paths = (call.arguments as? [String]) ?? []
       DispatchQueue.global(qos: .userInitiated).async {
@@ -414,10 +416,10 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   // MARK: Folders, icons and apps
 
-  private func pickFolder() -> String? {
+  private func pickFolder(files: Bool = false) -> String? {
     let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
+    panel.canChooseDirectories = !files
+    panel.canChooseFiles = files
     panel.allowsMultipleSelection = false
     panel.prompt = "Choose"
     leavingOnPurpose = true

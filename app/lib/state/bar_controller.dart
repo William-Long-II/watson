@@ -11,6 +11,7 @@ import '../snippets/snippet.dart';
 import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
+import 'settings_file.dart';
 import 'update_controller.dart';
 
 /// Which of the window's faces is up.
@@ -451,6 +452,41 @@ class BarController extends Notifier<BarState> {
     ref.read(settingsProvider.notifier).setHotkey(hotkey);
     state = state.copyWith(hotkey: hotkey, hotkeyTaken: false);
     return true;
+  }
+
+  /// Writes the settings to a file in [folder] and answers its path.
+  /// A file already there is left alone and another name is used.
+  String exportSettings(String folder) {
+    final dot = SettingsFile.name.lastIndexOf('.');
+    final stem = SettingsFile.name.substring(0, dot);
+    final ext = SettingsFile.name.substring(dot);
+    var file = File('$folder${Platform.pathSeparator}${SettingsFile.name}');
+    for (var n = 2; file.existsSync(); n++) {
+      file = File('$folder${Platform.pathSeparator}$stem ($n)$ext');
+    }
+    file.writeAsStringSync(SettingsFile.write(ref.read(settingsProvider)));
+    return file.path;
+  }
+
+  /// Takes on the settings in the file at [path]. Throws a
+  /// [FormatException] or a [FileSystemException] when it cannot be
+  /// read as one. False when everything was taken but the hotkey,
+  /// which another app holds here.
+  Future<bool> importSettings(String path) async {
+    final current = ref.read(settingsProvider);
+    final read = SettingsFile.read(
+      File(path).readAsStringSync(),
+      current: current,
+      folderExists: (folder) => Directory(folder).existsSync(),
+      onMac: Platform.isMacOS,
+    );
+    ref
+        .read(settingsProvider.notifier)
+        .replace(read.copyWith(hotkey: current.hotkey));
+    final held =
+        read.hotkey == current.hotkey || await changeHotkey(read.hotkey);
+    _search(state.query);
+    return held;
   }
 
   /// Lets go of the hotkey, so pressing it can be read as a new choice.
