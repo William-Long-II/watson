@@ -13,8 +13,9 @@ class WatsonApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(settingsProvider.select((s) => s.theme));
-    final scheme = Scheme.byId(
+    final scheme = Scheme.find(
       ref.watch(settingsProvider.select((s) => s.scheme)),
+      ref.watch(settingsProvider.select((s) => s.customSchemes)),
     );
     return MaterialApp(
       title: 'Watson',

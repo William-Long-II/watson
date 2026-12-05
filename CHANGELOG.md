@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to carry settings to another computer. Folders that are not there
   are left out, and a hotkey another app holds is not taken.
 
+- **Colours of your own (#23)** - "New" under Appearance copies the
+  colours in use into a scheme you can name and edit: background,
+  text, border, selected row and accent, each as `#RRGGBB`. The window
+  shows each change as it is typed, and what is not a colour is said
+  to be so and is not kept.
+
 ## [2.0.2] - 2026-12-04
 
 ### Changed

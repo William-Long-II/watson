@@ -13,6 +13,8 @@ import '../../version.dart';
 import '../schemes.dart';
 import '../../search/keywords.dart';
 import '../theme.dart';
+import '../../state/custom_scheme.dart';
+import 'colours_editor.dart';
 import 'controls.dart';
 import 'files_page.dart';
 import 'hotkey_row.dart';
@@ -569,9 +571,12 @@ class _AppearancePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(settingsProvider.select((s) => s.theme));
-    final chosen = Scheme.byId(
+    final custom = ref.watch(settingsProvider.select((s) => s.customSchemes));
+    final chosen = Scheme.find(
       ref.watch(settingsProvider.select((s) => s.scheme)),
+      custom,
     );
+    final editing = chosen.id.startsWith(CustomScheme.idPrefix);
     final settings = ref.read(settingsProvider.notifier);
     // What "Watson" looks like under the theme chosen above.
     final own = switch (theme) {
@@ -584,7 +589,10 @@ class _AppearancePage extends ConsumerWidget {
     };
 
     const perRow = 3;
-    final schemes = Scheme.all;
+    final schemes = [
+      ...Scheme.all,
+      for (final own in custom) Scheme(own.id, own.name, paletteOf(own)),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -666,6 +674,28 @@ class _AppearancePage extends ConsumerWidget {
             ),
           ],
         ),
+        SettingsGroup(
+          title: 'Your own',
+          children: [
+            SettingsRow(
+              title: 'New colours',
+              detail:
+                  'Starts as a copy of the colours in use now, and is '
+                  'listed above with the others.',
+              control: SettingsButton(
+                label: 'New',
+                onPressed: () => settings.addCustomScheme(
+                  customFrom(
+                    Palette.of(context),
+                    id: CustomScheme.newId(custom),
+                    name: 'My colours',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (editing) ColoursEditor(key: ValueKey(chosen.id), id: chosen.id),
       ],
     );
   }
