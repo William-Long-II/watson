@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-05
+
 ### Added
 - **A welcome on a new installation (#21)** - Watson opens itself the
   first time, on three steps: the hotkey, with the means to change it;
@@ -25,9 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows each change as it is typed, and what is not a colour is said
   to be so and is not kept.
 
-- **Linux (#31)** - Watson runs on Linux under X11, as a folder in a
-  `.tar.gz` that updates itself like the other two. It is new and
-  little tried. Under Wayland the hotkey cannot be claimed; a desktop
+- **Linux, as a preview (#31)** - Watson runs on Linux under X11, as a folder in a
+  `.tar.gz` that updates itself like the other two. It has been run
+  only by automated tests, on no desktop of anyone's; expect rough
+  edges. Under Wayland the hotkey cannot be claimed; a desktop
   shortcut that runs `watson` shows the bar instead.
 
 ### Fixed
