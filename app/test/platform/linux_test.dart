@@ -130,7 +130,9 @@ XDG_TEMPLATES_DIR="\$HOME/"
 
     test(
       'the catalog lists apps, the user\'s copy standing for the system\'s',
-      // Its folders are read as Linux names them.
+      // XDG_DATA_DIRS is a list with colons between, and a Windows path
+      // has one after its drive: "C:\x" is read as "C" and "\x", which
+      // is found only when the tests happen to run on drive C.
       skip: !Platform.isLinux,
       () async {
         desktopFile('sys/applications/files.desktop', 'Name=Files\nExec=f');
