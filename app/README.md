@@ -176,7 +176,10 @@ as `customSchemes`, and so travel in an exported settings file.
 Done:
 
 - Hotkey bar that takes focus and gives it back
-- Single instance
+- Single instance: a second copy has the first show its bar and
+  exits, and takes the place of a first that no longer answers
+- A window whose drawing has stopped is noticed and Watson started
+  afresh (Windows); Quit never waits on one for more than three seconds
 - Start Menu apps and packaged (Store) apps, with real icons
 - Arithmetic and unit conversions in the bar; Enter copies the answer
 - Web searches by keyword (`g flutter`), typed addresses, and a list of
@@ -202,10 +205,13 @@ Done:
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter shows it in its folder
+- Apps and files kept current by watching their folders, so a new one
+  is found a second or two after it appears; looked through in full
+  every half hour besides, and the files kept between launches
 - The keywords of Watson's own lists (`cb`, `sn`, `sc`, `w`, `f`, `n`) can
   be changed in Settings, and no two things may share one
 - Watson's own commands by name: Settings, Clipboard History,
-  Snippets, Scenes, Quit
+  Snippets, Scenes, Reindex Apps and Files, Quit
 - Fuzzy matching, ranked by match quality and then by use
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
