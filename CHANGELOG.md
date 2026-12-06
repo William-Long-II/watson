@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-06
+
 ### Changed
 
 - **Starting Watson again shows the bar (#118)** - On Windows a second
