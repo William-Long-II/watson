@@ -21,7 +21,7 @@ Download from the [newest release](https://github.com/William-Long-II/watson/rel
 - **macOS:** unzip `Watson-<version>-macos.zip` and move the app into
   Applications. It is not yet signed by Apple, so the first time,
   right-click it and choose Open.
-- **Linux (new, and little tried):** unpack
+- **Linux (a preview, run so far only by automated tests):** unpack
   `Watson-<version>-linux-x64.tar.gz` somewhere in your home folder and
   run `watson/watson`; `watson/add-to-menu.sh` puts it in the desktop's
   menu. It needs GTK 3 and an X11 session. Under Wayland the hotkey
