@@ -125,6 +125,11 @@ final updateInstallerProvider = Provider<UpdateInstaller>(
   (ref) => throw UnimplementedError('updateInstallerProvider has no override'),
 );
 
+/// Whether a newer Watson is fetched by the user from its page: true
+/// for a copy a package manager put in place, which cannot replace
+/// itself.
+final updateByHandProvider = Provider<bool>((ref) => false);
+
 /// Which build of a release this copy takes, as the manifest names it.
 final updatePlatformProvider = Provider<String>((ref) => 'windows-x64');
 

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/state/update_controller.dart';
 import 'package:watson/ui/app.dart';
@@ -127,11 +128,16 @@ void main() {
     BarController controller() =>
         container.read(barControllerProvider.notifier);
 
-    Future<void> start({Settings? settings}) async {
+    Future<void> start({Settings? settings, bool byHand = false}) async {
       now = DateTime(2026, 3, 7, 9);
       fakes = Fakes(now: () => now);
       if (settings != null) fakes.settings.write(settings);
-      container = ProviderContainer(overrides: fakes.overrides);
+      container = ProviderContainer(
+        overrides: [
+          ...fakes.overrides,
+          updateByHandProvider.overrideWithValue(byHand),
+        ],
+      );
       addTearDown(container.dispose);
       await controller().start();
       await pumpEventQueue();
@@ -233,6 +239,20 @@ void main() {
       expect(fakes.updates.installed, [r'C:\data\updates\setup-9.1.0.exe']);
       expect(fakes.window.quits, 1);
       expect(state(), isA<UpdateInstalling>());
+    });
+
+    test('a packaged copy opens the page and stays open', () async {
+      await start(byHand: true);
+      fakes.updates.publish('9.1.0');
+      await updates().look();
+
+      await controller().installUpdate();
+
+      expect(fakes.opener.opened, [releasePage]);
+      expect(fakes.updates.downloaded, isEmpty);
+      expect(fakes.updates.installed, isEmpty);
+      expect(fakes.window.quits, 0);
+      expect(state(), isA<UpdateAvailable>());
     });
 
     test('a download that fails leaves Watson open, to try again', () async {

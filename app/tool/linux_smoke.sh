@@ -2,12 +2,13 @@
 # Runs the built Watson on the X display it is given and checks what
 # only a running app can show: that it starts, shows itself the first
 # time, hides, answers its hotkey, and that a second copy hands over.
-# Meant for xvfb in CI; it starts Openbox as the window manager:
+# Meant for xvfb in CI; it starts Openbox as the window manager. Given
+# a path, it runs the Watson there instead of the one just built:
 #
 #     xvfb-run -a tool/linux_smoke.sh
 set -eu
 cd "$(dirname "$0")/.."
-app=$PWD/build/linux/x64/release/bundle/watson
+app=${1:-$PWD/build/linux/x64/release/bundle/watson}
 
 home=$(mktemp -d)
 export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config"

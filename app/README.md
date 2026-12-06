@@ -253,7 +253,9 @@ Not yet, in rough order:
    bar instead), only X11 windows are listed, and a paste reaches only
    X11 apps. There is no icon in the panel, no browser tabs, and a
    paste into a terminal needs Ctrl+Shift+V by hand. It is a folder in
-   a `.tar.gz`; a `.deb` or an AppImage is still to do
+   a `.tar.gz`, and a `.deb` that CI installs and runs the same checks
+   on. No Flatpak: its sandbox keeps a launcher from the host's apps,
+   files, hotkey and windows
 
 ## Installing and updating
 
@@ -286,6 +288,13 @@ The folder Watson runs from is replaced by it in the same way, and
 Watson started again. That folder must be Watson's alone and somewhere
 it can write to.
 
+The `.deb` (`tool/package_linux.sh` makes both) puts the same folder in
+`/opt/watson`, which only the package manager may change, with a file
+called `packaged` in it. A copy that finds that file does not fetch
+anything: "Update Watson" opens the page of the release, where the new
+`.deb` is. The package and its command are `watson-launcher`, because
+Debian has another `watson`.
+
 The manifest names a download for each platform:
 
 ```json
@@ -304,8 +313,8 @@ To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
 then run the "Release (Flutter app)" workflow. It tests, builds, signs
 `watson.exe` and the installer with Azure Artifact Signing, builds and
 zips the Mac app (not yet signed), builds, smoke-tests and packs the
-Linux folder, and makes a draft release with the installer, the zip,
-the `.tar.gz` and the manifest; publishing the draft is what makes it
+Linux folder and `.deb`, and makes a draft release with the installer,
+the zip, the `.tar.gz`, the `.deb` and the manifest; publishing the draft is what makes it
 the newest. What the workflow needs set up is written at its top.
 
 ## Script commands

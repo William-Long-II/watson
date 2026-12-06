@@ -61,6 +61,9 @@ class Release {
   final String? notes;
 }
 
+/// The page of the newest release, for a release that names no page.
+const releasePage = 'https://github.com/William-Long-II/watson/releases/latest';
+
 /// Installers are taken from here and nowhere else, whatever the
 /// manifest says.
 const releaseDownloads =

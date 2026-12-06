@@ -2,7 +2,7 @@ name: Release (Flutter app)
 
 # Builds, signs and packages the Flutter Watson under app/, and makes a
 # draft release holding the Windows installer, a zip of the Mac app, the
-# Linux folder as a .tar.gz and the manifest the updater reads. Nothing is public until the draft is
+# Linux folder as a .tar.gz and as a .deb, and the manifest the updater reads. Nothing is public until the draft is
 # published by hand.
 #
 # The version is the one in app/pubspec.yaml; raise it there, and in
@@ -81,7 +81,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
             libgtk-3-dev libxtst-dev liblzma-dev \
-            xvfb openbox xdotool x11-utils x11-xserver-utils
+            xvfb openbox xdotool x11-utils x11-xserver-utils \
+            dpkg-dev desktop-file-utils
 
       - name: Check
         run: |
@@ -98,10 +99,21 @@ jobs:
       - name: Pack
         run: tool/package_linux.sh
 
+      - name: Install the .deb and smoke test what it installed
+        run: |
+          sudo apt-get install -y ./build/installer/Watson-*-linux-amd64.deb
+          desktop-file-validate /usr/share/applications/com.watson.launcher.desktop
+          test -f /opt/watson/packaged
+          xvfb-run -a tool/linux_smoke.sh /usr/bin/watson-launcher
+          sudo apt-get remove -y watson-launcher
+          test ! -e /opt/watson
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: app/build/installer/Watson-*-linux-x64.tar.gz
+          path: |
+            app/build/installer/Watson-*-linux-x64.tar.gz
+            app/build/installer/Watson-*-linux-amd64.deb
           retention-days: 1
           if-no-files-found: error
 
@@ -208,6 +220,7 @@ jobs:
             "build/installer/Watson-$version-setup.exe" `
             "build/installer/Watson-$version-macos.zip" `
             "build/installer/Watson-$version-linux-x64.tar.gz" `
+            "build/installer/Watson-$version-linux-amd64.deb" `
             "build/installer/watson-update.json" `
             --draft --target "${{ github.sha }}" `
             --title "Watson $version" --generate-notes
