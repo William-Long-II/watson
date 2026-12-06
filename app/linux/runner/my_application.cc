@@ -1,0 +1,750 @@
+#include "my_application.h"
+
+#include <flutter_linux/flutter_linux.h>
+#include <gdk/gdkx.h>
+#include <gio/gdesktopappinfo.h>
+
+#include <X11/XKBlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/XTest.h>
+#include <X11/keysym.h>
+#include <unistd.h>
+
+#include <climits>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "flutter/generated_plugin_registrant.h"
+
+// The bar: one borderless window that the hotkey shows over whatever
+// the user is in. It talks to Dart over the channel "watson/window",
+// as the Windows and macOS runners do. Everything here is X11; under
+// Wayland it runs through XWayland, where a hotkey cannot be claimed
+// and starting Watson a second time is what shows the bar.
+
+struct _MyApplication {
+  GtkApplication parent_instance;
+  char** dart_entrypoint_arguments;
+};
+
+G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+namespace {
+
+const int kWidth = 720;
+const int kHeight = 468;
+
+// The modifiers a hotkey can be made of; the locks are passed over.
+const unsigned kModifiers = ShiftMask | ControlMask | Mod1Mask | Mod4Mask;
+const unsigned kLocks[] = {0, LockMask, Mod2Mask, LockMask | Mod2Mask};
+
+GtkWindow* window = nullptr;
+FlView* view = nullptr;
+FlMethodChannel* channel = nullptr;
+
+bool visible = false;
+// True while a dialog of Watson's own has the keyboard, so losing it
+// is not taken for the user going elsewhere.
+bool leaving_on_purpose = false;
+
+unsigned hotkey_modifiers = 0;
+KeyCode hotkey_code = 0;
+bool hotkey_down = false;
+
+bool want_text = false;
+bool want_images = false;
+bool want_files = false;
+
+Display* xdisplay() { return gdk_x11_get_default_xdisplay(); }
+
+Atom atom(const char* name) { return XInternAtom(xdisplay(), name, False); }
+
+GdkWindow* gdk_window() { return gtk_widget_get_window(GTK_WIDGET(window)); }
+
+guint32 server_time() { return gdk_x11_get_server_time(gdk_window()); }
+
+void send(const char* method, FlValue* args) {
+  if (channel == nullptr) return;
+  fl_method_channel_invoke_method(channel, method, args, nullptr, nullptr,
+                                  nullptr);
+}
+
+// ---- Showing and hiding
+
+// Puts the window in the middle of the screen the pointer is on.
+void centre() {
+  GdkDisplay* display = gdk_display_get_default();
+  GdkDevice* pointer =
+      gdk_seat_get_pointer(gdk_display_get_default_seat(display));
+  gint x = 0;
+  gint y = 0;
+  gdk_device_get_position(pointer, nullptr, &x, &y);
+  GdkMonitor* monitor = gdk_display_get_monitor_at_point(display, x, y);
+  GdkRectangle area;
+  gdk_monitor_get_workarea(monitor, &area);
+  gtk_window_move(window, area.x + (area.width - kWidth) / 2,
+                  area.y + (area.height - kHeight) / 2);
+}
+
+void show_bar(guint32 time) {
+  const gint64 start = g_get_monotonic_time();
+  centre();
+  gtk_widget_show(GTK_WIDGET(window));
+  gtk_window_present_with_time(window, time == 0 ? server_time() : time);
+  gtk_widget_grab_focus(GTK_WIDGET(view));
+  visible = true;
+
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(
+      args, "nativeMs",
+      fl_value_new_float((g_get_monotonic_time() - start) / 1000.0));
+  fl_value_set_string_take(args, "foreground", fl_value_new_bool(TRUE));
+  send("shown", args);
+}
+
+void hide_bar() {
+  visible = false;
+  gtk_widget_hide(GTK_WIDGET(window));
+}
+
+gboolean on_focus_out(GtkWidget*, GdkEvent*, gpointer) {
+  if (visible && !leaving_on_purpose) send("blur", nullptr);
+  return FALSE;
+}
+
+// Closing the window puts the bar away; Watson goes on running.
+gboolean on_delete(GtkWidget*, GdkEvent*, gpointer) {
+  send("hotkey", nullptr);
+  return TRUE;
+}
+
+// ---- The hotkey
+
+void ungrab() {
+  if (hotkey_code == 0) return;
+  GdkDisplay* display = gdk_display_get_default();
+  gdk_x11_display_error_trap_push(display);
+  for (const unsigned lock : kLocks) {
+    XUngrabKey(xdisplay(), hotkey_code, hotkey_modifiers | lock,
+               DefaultRootWindow(xdisplay()));
+  }
+  gdk_x11_display_error_trap_pop_ignored(display);
+  hotkey_code = 0;
+}
+
+// False when another program already holds the combination.
+bool grab(unsigned modifiers, KeySym key) {
+  ungrab();
+  const KeyCode code = XKeysymToKeycode(xdisplay(), key);
+  if (code == 0) return false;
+  GdkDisplay* display = gdk_display_get_default();
+  gdk_x11_display_error_trap_push(display);
+  for (const unsigned lock : kLocks) {
+    XGrabKey(xdisplay(), code, modifiers | lock, DefaultRootWindow(xdisplay()),
+             False, GrabModeAsync, GrabModeAsync);
+  }
+  hotkey_code = code;
+  hotkey_modifiers = modifiers;
+  if (gdk_x11_display_error_trap_pop(display) != 0) {
+    ungrab();
+    return false;
+  }
+  return true;
+}
+
+GdkFilterReturn on_x_event(GdkXEvent* xevent, GdkEvent*, gpointer) {
+  const XEvent* event = static_cast<XEvent*>(xevent);
+  if (hotkey_code == 0 ||
+      (event->type != KeyPress && event->type != KeyRelease) ||
+      event->xkey.keycode != hotkey_code) {
+    return GDK_FILTER_CONTINUE;
+  }
+  if (event->type == KeyRelease) {
+    hotkey_down = false;
+    return GDK_FILTER_CONTINUE;
+  }
+  if ((event->xkey.state & kModifiers) != hotkey_modifiers) {
+    return GDK_FILTER_CONTINUE;
+  }
+  // Held down, the key repeats; only the first press counts.
+  if (hotkey_down) return GDK_FILTER_REMOVE;
+  hotkey_down = true;
+  if (visible) {
+    send("hotkey", nullptr);
+  } else {
+    show_bar(event->xkey.time);
+  }
+  return GDK_FILTER_REMOVE;
+}
+
+// ---- The clipboard
+
+GtkClipboard* clipboard() { return gtk_clipboard_get(GDK_SELECTION_CLIPBOARD); }
+
+void on_text(GtkClipboard*, const gchar* text, gpointer) {
+  if (text == nullptr || *text == '\0') return;
+  g_autoptr(FlValue) args = fl_value_new_string(text);
+  send("clipboard", args);
+}
+
+void on_uris(GtkClipboard*, gchar** uris, gpointer) {
+  if (uris == nullptr) return;
+  g_autoptr(FlValue) paths = fl_value_new_list();
+  for (gchar** uri = uris; *uri != nullptr; uri++) {
+    g_autofree gchar* path = g_filename_from_uri(*uri, nullptr, nullptr);
+    if (path != nullptr) fl_value_append_take(paths, fl_value_new_string(path));
+  }
+  if (fl_value_get_length(paths) > 0) send("clipboardFiles", paths);
+}
+
+void on_image(GtkClipboard*, GdkPixbuf* pixbuf, gpointer) {
+  if (pixbuf == nullptr) return;
+  gchar* png = nullptr;
+  gsize size = 0;
+  if (!gdk_pixbuf_save_to_buffer(pixbuf, &png, &size, "png", nullptr,
+                                 nullptr)) {
+    return;
+  }
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(
+      args, "png",
+      fl_value_new_uint8_list(reinterpret_cast<const uint8_t*>(png), size));
+  g_free(png);
+  send("clipboardImage", args);
+}
+
+void on_targets(GtkClipboard* board, GdkAtom* atoms, gint count, gpointer) {
+  if (atoms == nullptr || count <= 0) return;
+  // Password managers mark what they copy, and it is not kept.
+  for (gint i = 0; i < count; i++) {
+    g_autofree gchar* name = gdk_atom_name(atoms[i]);
+    if (g_strcmp0(name, "x-kde-passwordManagerHint") == 0) return;
+  }
+  // A copied file also offers its path as text, so files come first;
+  // text comes before pictures because some apps offer a picture of it.
+  if (want_files && gtk_targets_include_uri(atoms, count)) {
+    gtk_clipboard_request_uris(board, on_uris, nullptr);
+  } else if (want_text && gtk_targets_include_text(atoms, count)) {
+    gtk_clipboard_request_text(board, on_text, nullptr);
+  } else if (want_images && gtk_targets_include_image(atoms, count, FALSE)) {
+    gtk_clipboard_request_image(board, on_image, nullptr);
+  }
+}
+
+void on_clipboard_changed(GtkClipboard* board, GdkEvent*, gpointer) {
+  if (!want_text && !want_images && !want_files) return;
+  // What Watson itself copied is not news.
+  if (gdk_selection_owner_get(GDK_SELECTION_CLIPBOARD) != nullptr) return;
+  gtk_clipboard_request_targets(board, on_targets, nullptr);
+}
+
+void files_get(GtkClipboard*, GtkSelectionData* selection, guint info,
+               gpointer data) {
+  const auto* uris = static_cast<std::vector<std::string>*>(data);
+  if (info == 0) {
+    std::vector<gchar*> list;
+    for (const auto& uri : *uris) list.push_back(const_cast<gchar*>(uri.c_str()));
+    list.push_back(nullptr);
+    gtk_selection_data_set_uris(selection, list.data());
+  } else {
+    // What file managers read to tell a copy from a cut.
+    std::string text = "copy";
+    for (const auto& uri : *uris) text += "\n" + uri;
+    gtk_selection_data_set(selection, gtk_selection_data_get_target(selection),
+                           8, reinterpret_cast<const guchar*>(text.data()),
+                           static_cast<gint>(text.size()));
+  }
+}
+
+void files_clear(GtkClipboard*, gpointer data) {
+  delete static_cast<std::vector<std::string>*>(data);
+}
+
+void copy_files(FlValue* paths) {
+  auto* uris = new std::vector<std::string>();
+  for (size_t i = 0; i < fl_value_get_length(paths); i++) {
+    FlValue* path = fl_value_get_list_value(paths, i);
+    if (fl_value_get_type(path) != FL_VALUE_TYPE_STRING) continue;
+    g_autofree gchar* uri =
+        g_filename_to_uri(fl_value_get_string(path), nullptr, nullptr);
+    if (uri != nullptr) uris->push_back(uri);
+  }
+  const GtkTargetEntry targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, 0},
+      {const_cast<gchar*>("x-special/gnome-copied-files"), 0, 1},
+  };
+  if (!gtk_clipboard_set_with_data(clipboard(), targets, 2, files_get,
+                                   files_clear, uris)) {
+    delete uris;
+  }
+}
+
+void copy_image(FlValue* png) {
+  g_autoptr(GInputStream) stream = g_memory_input_stream_new_from_data(
+      fl_value_get_uint8_list(png), fl_value_get_length(png), nullptr);
+  g_autoptr(GdkPixbuf) pixbuf =
+      gdk_pixbuf_new_from_stream(stream, nullptr, nullptr);
+  if (pixbuf != nullptr) gtk_clipboard_set_image(clipboard(), pixbuf);
+}
+
+// Presses Ctrl+V for the window the keyboard went back to.
+void paste() {
+  Display* display = xdisplay();
+  const KeyCode control = XKeysymToKeycode(display, XK_Control_L);
+  const KeyCode v = XKeysymToKeycode(display, XK_v);
+  if (control == 0 || v == 0) return;
+  XTestFakeKeyEvent(display, control, True, 0);
+  XTestFakeKeyEvent(display, v, True, 0);
+  XTestFakeKeyEvent(display, v, False, 0);
+  XTestFakeKeyEvent(display, control, False, 0);
+  XFlush(display);
+}
+
+// ---- Dialogs
+
+// The folder the user chooses, or the file; null when they close it.
+FlValue* pick(bool folders) {
+  GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
+      folders ? "Choose a folder" : "Choose a file", window,
+      folders ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
+              : GTK_FILE_CHOOSER_ACTION_OPEN,
+      "_Choose", "_Cancel");
+  leaving_on_purpose = true;
+  const gint answer = gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog));
+  leaving_on_purpose = false;
+  FlValue* picked = nullptr;
+  if (answer == GTK_RESPONSE_ACCEPT) {
+    g_autofree gchar* name =
+        gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+    if (name != nullptr) picked = fl_value_new_string(name);
+  }
+  g_object_unref(dialog);
+  if (visible) gtk_window_present_with_time(window, server_time());
+  return picked == nullptr ? fl_value_new_null() : picked;
+}
+
+// ---- Icons
+
+// The icon the desktop shows for `path`, as premultiplied BGRA pixels
+// from the top row down; null when there is none. For a .desktop file
+// it is the icon of the app the file describes.
+FlValue* icon_of(const char* path) {
+  g_autoptr(GIcon) icon = nullptr;
+  if (g_str_has_suffix(path, ".desktop")) {
+    g_autoptr(GDesktopAppInfo) app = g_desktop_app_info_new_from_filename(path);
+    if (app != nullptr) {
+      GIcon* found = g_app_info_get_icon(G_APP_INFO(app));
+      if (found != nullptr) icon = G_ICON(g_object_ref(found));
+    }
+  } else {
+    g_autoptr(GFile) file = g_file_new_for_path(path);
+    g_autoptr(GFileInfo) info = g_file_query_info(
+        file, "standard::icon", G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+    if (info != nullptr) {
+      GIcon* found = g_file_info_get_icon(info);
+      if (found != nullptr) icon = G_ICON(g_object_ref(found));
+    }
+  }
+  if (icon == nullptr) return fl_value_new_null();
+
+  GtkIconInfo* info = gtk_icon_theme_lookup_by_gicon(
+      gtk_icon_theme_get_default(), icon, 64, GTK_ICON_LOOKUP_FORCE_SIZE);
+  if (info == nullptr) return fl_value_new_null();
+  g_autoptr(GdkPixbuf) pixbuf = gtk_icon_info_load_icon(info, nullptr);
+  g_object_unref(info);
+  if (pixbuf == nullptr || gdk_pixbuf_get_bits_per_sample(pixbuf) != 8) {
+    return fl_value_new_null();
+  }
+
+  const int width = gdk_pixbuf_get_width(pixbuf);
+  const int height = gdk_pixbuf_get_height(pixbuf);
+  const int stride = gdk_pixbuf_get_rowstride(pixbuf);
+  const int channels = gdk_pixbuf_get_n_channels(pixbuf);
+  const bool alpha = gdk_pixbuf_get_has_alpha(pixbuf);
+  const guchar* pixels = gdk_pixbuf_read_pixels(pixbuf);
+  std::vector<uint8_t> bgra(static_cast<size_t>(width) * height * 4);
+  for (int y = 0; y < height; y++) {
+    const guchar* from = pixels + static_cast<size_t>(y) * stride;
+    uint8_t* to = bgra.data() + static_cast<size_t>(y) * width * 4;
+    for (int x = 0; x < width; x++, from += channels, to += 4) {
+      const unsigned a = alpha ? from[3] : 255;
+      to[0] = static_cast<uint8_t>(from[2] * a / 255);
+      to[1] = static_cast<uint8_t>(from[1] * a / 255);
+      to[2] = static_cast<uint8_t>(from[0] * a / 255);
+      to[3] = static_cast<uint8_t>(a);
+    }
+  }
+  FlValue* found = fl_value_new_map();
+  fl_value_set_string_take(found, "bytes",
+                           fl_value_new_uint8_list(bgra.data(), bgra.size()));
+  fl_value_set_string_take(found, "width", fl_value_new_int(width));
+  fl_value_set_string_take(found, "height", fl_value_new_int(height));
+  return found;
+}
+
+// ---- Open windows
+
+// A property of an X window as raw items, to be freed with XFree; null
+// when the window has none of that kind.
+unsigned char* property(Window target, Atom name, Atom type,
+                        unsigned long* count) {
+  Atom actual_type = None;
+  int format = 0;
+  unsigned long after = 0;
+  unsigned char* data = nullptr;
+  *count = 0;
+  if (XGetWindowProperty(xdisplay(), target, name, 0, 65536, False, type,
+                         &actual_type, &format, count, &after,
+                         &data) != Success ||
+      data == nullptr) {
+    return nullptr;
+  }
+  if (*count == 0) {
+    XFree(data);
+    return nullptr;
+  }
+  return data;
+}
+
+bool has_atom(Window target, const char* list, const char* wanted) {
+  unsigned long count = 0;
+  unsigned char* data = property(target, atom(list), XA_ATOM, &count);
+  if (data == nullptr) return false;
+  const Atom* atoms = reinterpret_cast<Atom*>(data);
+  const Atom want = atom(wanted);
+  bool found = false;
+  for (unsigned long i = 0; i < count; i++) found = found || atoms[i] == want;
+  XFree(data);
+  return found;
+}
+
+std::string title_of(Window target) {
+  unsigned long count = 0;
+  unsigned char* data =
+      property(target, atom("_NET_WM_NAME"), atom("UTF8_STRING"), &count);
+  if (data == nullptr) data = property(target, XA_WM_NAME, XA_STRING, &count);
+  if (data == nullptr) return "";
+  g_autofree gchar* valid =
+      g_utf8_make_valid(reinterpret_cast<const gchar*>(data), -1);
+  XFree(data);
+  return valid;
+}
+
+// The program a window belongs to, as its class names it, and where
+// that program is when the window says which process it is.
+void program_of(Window target, std::string* name, std::string* path) {
+  XClassHint hint = {nullptr, nullptr};
+  if (XGetClassHint(xdisplay(), target, &hint) != 0) {
+    if (hint.res_class != nullptr) {
+      g_autofree gchar* valid = g_utf8_make_valid(hint.res_class, -1);
+      *name = valid;
+    }
+    if (hint.res_name != nullptr) XFree(hint.res_name);
+    if (hint.res_class != nullptr) XFree(hint.res_class);
+  }
+  unsigned long count = 0;
+  unsigned char* data =
+      property(target, atom("_NET_WM_PID"), XA_CARDINAL, &count);
+  if (data == nullptr) return;
+  const unsigned long process = *reinterpret_cast<unsigned long*>(data);
+  XFree(data);
+  const std::string link = "/proc/" + std::to_string(process) + "/exe";
+  char exe[PATH_MAX];
+  const ssize_t length = readlink(link.c_str(), exe, sizeof(exe) - 1);
+  if (length > 0) path->assign(exe, static_cast<size_t>(length));
+}
+
+// The windows a taskbar would show, the last used first.
+FlValue* list_windows() {
+  FlValue* found = fl_value_new_list();
+  GdkDisplay* display = gdk_display_get_default();
+  const Window root = DefaultRootWindow(xdisplay());
+  const Window own = gdk_x11_window_get_xid(gdk_window());
+  // A window can go while it is being asked about.
+  gdk_x11_display_error_trap_push(display);
+  unsigned long count = 0;
+  unsigned char* data =
+      property(root, atom("_NET_CLIENT_LIST_STACKING"), XA_WINDOW, &count);
+  if (data != nullptr) {
+    const Window* windows = reinterpret_cast<Window*>(data);
+    for (unsigned long i = count; i-- > 0;) {
+      const Window target = windows[i];
+      if (target == own) continue;
+      if (has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR")) {
+        continue;
+      }
+      unsigned long kinds = 0;
+      unsigned char* kind =
+          property(target, atom("_NET_WM_WINDOW_TYPE"), XA_ATOM, &kinds);
+      if (kind != nullptr) {
+        XFree(kind);
+        if (!has_atom(target, "_NET_WM_WINDOW_TYPE",
+                      "_NET_WM_WINDOW_TYPE_NORMAL") &&
+            !has_atom(target, "_NET_WM_WINDOW_TYPE",
+                      "_NET_WM_WINDOW_TYPE_DIALOG")) {
+          continue;
+        }
+      }
+      const std::string title = title_of(target);
+      if (title.empty()) continue;
+      std::string program;
+      std::string path;
+      program_of(target, &program, &path);
+
+      FlValue* entry = fl_value_new_map();
+      fl_value_set_string_take(entry, "id",
+                               fl_value_new_int(static_cast<int64_t>(target)));
+      fl_value_set_string_take(entry, "title",
+                               fl_value_new_string(title.c_str()));
+      fl_value_set_string_take(entry, "program",
+                               fl_value_new_string(program.c_str()));
+      fl_value_set_string_take(entry, "path", fl_value_new_string(path.c_str()));
+      fl_value_append_take(found, entry);
+    }
+    XFree(data);
+  }
+  gdk_x11_display_error_trap_pop_ignored(display);
+  return found;
+}
+
+// Asks the window manager to bring a window forward, as a taskbar does.
+void focus_window(Window target) {
+  GdkDisplay* display = gdk_display_get_default();
+  XEvent event;
+  memset(&event, 0, sizeof(event));
+  event.xclient.type = ClientMessage;
+  event.xclient.window = target;
+  event.xclient.message_type = atom("_NET_ACTIVE_WINDOW");
+  event.xclient.format = 32;
+  event.xclient.data.l[0] = 2;
+  event.xclient.data.l[1] = static_cast<long>(server_time());
+  gdk_x11_display_error_trap_push(display);
+  XSendEvent(xdisplay(), DefaultRootWindow(xdisplay()), False,
+             SubstructureRedirectMask | SubstructureNotifyMask, &event);
+  XFlush(xdisplay());
+  gdk_x11_display_error_trap_pop_ignored(display);
+}
+
+// ---- The channel
+
+bool flag(FlValue* map, const char* key) {
+  FlValue* value = fl_value_lookup_string(map, key);
+  return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL &&
+         fl_value_get_bool(value);
+}
+
+int64_t number(FlValue* map, const char* key) {
+  FlValue* value = fl_value_lookup_string(map, key);
+  return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_INT
+             ? fl_value_get_int(value)
+             : 0;
+}
+
+void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
+  const gchar* method = fl_method_call_get_name(call);
+  FlValue* args = fl_method_call_get_args(call);
+  const bool is_map =
+      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP;
+  const bool is_list =
+      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_LIST;
+  g_autoptr(FlValue) answer = nullptr;
+  bool known = true;
+
+  if (strcmp(method, "show") == 0) {
+    show_bar(0);
+  } else if (strcmp(method, "hide") == 0) {
+    hide_bar();
+  } else if (strcmp(method, "setHotkey") == 0) {
+    bool ok = true;
+    if (is_map && flag(args, "held")) {
+      ok = grab(static_cast<unsigned>(number(args, "modifiers")),
+                static_cast<KeySym>(number(args, "key")));
+    } else {
+      ungrab();
+    }
+    answer = fl_value_new_bool(ok);
+  } else if (strcmp(method, "setBorderColor") == 0) {
+    // The window manager draws no outline to colour.
+  } else if (strcmp(method, "startDrag") == 0) {
+    GdkDevice* pointer = gdk_seat_get_pointer(
+        gdk_display_get_default_seat(gdk_display_get_default()));
+    gint x = 0;
+    gint y = 0;
+    gdk_device_get_position(pointer, nullptr, &x, &y);
+    gtk_window_begin_move_drag(window, 1, x, y, server_time());
+  } else if (strcmp(method, "setClipboardKinds") == 0) {
+    want_text = is_map && flag(args, "text");
+    want_images = is_map && flag(args, "images");
+    want_files = is_map && flag(args, "files");
+  } else if (strcmp(method, "paste") == 0) {
+    paste();
+  } else if (strcmp(method, "quit") == 0) {
+    g_application_quit(G_APPLICATION(user_data));
+  } else if (strcmp(method, "pickFolder") == 0) {
+    answer = pick(true);
+  } else if (strcmp(method, "pickFile") == 0) {
+    answer = pick(false);
+  } else if (strcmp(method, "loadIcons") == 0) {
+    answer = fl_value_new_list();
+    for (size_t i = 0; is_list && i < fl_value_get_length(args); i++) {
+      FlValue* path = fl_value_get_list_value(args, i);
+      fl_value_append_take(
+          answer, fl_value_get_type(path) == FL_VALUE_TYPE_STRING
+                      ? icon_of(fl_value_get_string(path))
+                      : fl_value_new_null());
+    }
+  } else if (strcmp(method, "listWindows") == 0) {
+    answer = list_windows();
+  } else if (strcmp(method, "focusWindow") == 0) {
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_INT) {
+      focus_window(static_cast<Window>(fl_value_get_int(args)));
+    }
+  } else if (strcmp(method, "listTabs") == 0) {
+    // No browser here offers its tabs to another program.
+    answer = fl_value_new_list();
+  } else if (strcmp(method, "selectTab") == 0) {
+    answer = fl_value_new_bool(FALSE);
+  } else if (strcmp(method, "copyImage") == 0) {
+    FlValue* png = is_map ? fl_value_lookup_string(args, "png") : nullptr;
+    if (png != nullptr && fl_value_get_type(png) == FL_VALUE_TYPE_UINT8_LIST) {
+      copy_image(png);
+    }
+  } else if (strcmp(method, "copyFiles") == 0) {
+    if (is_list) copy_files(args);
+  } else {
+    known = false;
+  }
+
+  g_autoptr(FlMethodResponse) response =
+      known ? FL_METHOD_RESPONSE(fl_method_success_response_new(answer))
+            : FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  fl_method_call_respond(call, response, nullptr);
+}
+
+}  // namespace
+
+// Implements GApplication::activate.
+static void my_application_activate(GApplication* application) {
+  MyApplication* self = MY_APPLICATION(application);
+
+  // Watson started again while it is running: that shows the bar,
+  // which is how a desktop's own shortcut can open it.
+  if (window != nullptr) {
+    if (!visible) show_bar(0);
+    return;
+  }
+
+  window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  gtk_window_set_title(window, "Watson");
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_resizable(window, FALSE);
+  gtk_window_set_keep_above(window, TRUE);
+  gtk_window_set_skip_taskbar_hint(window, TRUE);
+  gtk_window_set_skip_pager_hint(window, TRUE);
+  gtk_window_set_type_hint(window, GDK_WINDOW_TYPE_HINT_DIALOG);
+
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  fl_dart_project_set_dart_entrypoint_arguments(
+      project, self->dart_entrypoint_arguments);
+
+  view = fl_view_new(project);
+  GdkRGBA background_color;
+  gdk_rgba_parse(&background_color, "#2B2C32");
+  fl_view_set_background_color(view, &background_color);
+  gtk_widget_set_size_request(GTK_WIDGET(view), kWidth, kHeight);
+  gtk_widget_show(GTK_WIDGET(view));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+
+  // Realized but not shown: Flutter starts, and the window waits for
+  // the hotkey.
+  gtk_widget_realize(GTK_WIDGET(view));
+
+  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "watson/window",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(channel, on_call, application,
+                                            nullptr);
+
+  g_signal_connect(window, "focus-out-event", G_CALLBACK(on_focus_out),
+                   nullptr);
+  g_signal_connect(window, "delete-event", G_CALLBACK(on_delete), nullptr);
+  g_signal_connect(clipboard(), "owner-change",
+                   G_CALLBACK(on_clipboard_changed), nullptr);
+
+  // Without this a held key arrives as presses and releases in turn,
+  // and the bar would open and close for as long as it is held.
+  XkbSetDetectableAutoRepeat(xdisplay(), True, nullptr);
+  gdk_window_add_filter(gdk_get_default_root_window(), on_x_event, nullptr);
+}
+
+// Implements GApplication::local_command_line.
+static gboolean my_application_local_command_line(GApplication* application,
+                                                  gchar*** arguments,
+                                                  int* exit_status) {
+  MyApplication* self = MY_APPLICATION(application);
+  // Strip out the first argument as it is the binary name.
+  self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+
+  g_autoptr(GError) error = nullptr;
+  if (!g_application_register(application, nullptr, &error)) {
+    g_warning("Failed to register: %s", error->message);
+    *exit_status = 1;
+    return TRUE;
+  }
+
+  g_application_activate(application);
+  *exit_status = 0;
+
+  return TRUE;
+}
+
+// Implements GApplication::startup.
+static void my_application_startup(GApplication* application) {
+  G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+}
+
+// Implements GApplication::shutdown.
+static void my_application_shutdown(GApplication* application) {
+  ungrab();
+  G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
+}
+
+// Implements GObject::dispose.
+static void my_application_dispose(GObject* object) {
+  MyApplication* self = MY_APPLICATION(object);
+  g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
+}
+
+static void my_application_class_init(MyApplicationClass* klass) {
+  G_APPLICATION_CLASS(klass)->activate = my_application_activate;
+  G_APPLICATION_CLASS(klass)->local_command_line =
+      my_application_local_command_line;
+  G_APPLICATION_CLASS(klass)->startup = my_application_startup;
+  G_APPLICATION_CLASS(klass)->shutdown = my_application_shutdown;
+  G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
+}
+
+static void my_application_init(MyApplication* self) {}
+
+MyApplication* my_application_new() {
+  // Hotkeys, the window list and pasting are all asked of X11.
+  gdk_set_allowed_backends("x11");
+
+  // The program name is the application id, so desktops tie the
+  // running app to its .desktop file.
+  g_set_prgname(APPLICATION_ID);
+
+  // Not G_APPLICATION_NON_UNIQUE: a second copy hands over to the
+  // first and exits.
+  return MY_APPLICATION(g_object_new(my_application_get_type(),
+                                     "application-id", APPLICATION_ID, "flags",
+                                     static_cast<GApplicationFlags>(0),
+                                     nullptr));
+}

@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
-
 import '../../apps/apps_source.dart';
 import '../platform.dart';
 
@@ -124,29 +122,6 @@ class MacAppCatalog implements AppCatalog {
         await _scan(entry, root, depth + 1, byName);
       }
     }
-  }
-}
-
-/// The runner asks the workspace for each icon and draws it.
-class MacIconSource implements IconSource {
-  static const _channel = MethodChannel('watson/window');
-
-  @override
-  Future<List<IconPixels?>> load(List<String> paths) async {
-    if (paths.isEmpty) return const [];
-    final found = await _channel.invokeListMethod<Object?>('loadIcons', paths);
-    return [
-      for (final (index, _) in paths.indexed)
-        switch (found != null && index < found.length ? found[index] : null) {
-          {
-            'bytes': final Uint8List bytes,
-            'width': final int width,
-            'height': final int height,
-          } =>
-            IconPixels(bytes, width, height),
-          _ => null,
-        },
-    ];
   }
 }
 

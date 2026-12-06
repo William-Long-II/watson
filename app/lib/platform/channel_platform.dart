@@ -14,7 +14,7 @@ typedef HotkeyCodes = ({int modifiers, int key}) Function(Hotkey hotkey);
 
 /// The bar window, which each OS's runner owns and this talks to over
 /// a channel: `windows/runner/flutter_window.cpp`,
-/// `macos/Runner/MainFlutterWindow.swift`.
+/// `macos/Runner/MainFlutterWindow.swift`, `linux/runner/my_application.cc`.
 class ChannelBarWindow implements BarWindow {
   ChannelBarWindow({required this.hotkeyCodes}) {
     _channel.setMethodCallHandler(_onCall);
@@ -324,4 +324,28 @@ class ChannelFolderPicker implements FolderPicker {
 
   @override
   Future<String?> pickFile() => _channel.invokeMethod<String>('pickFile');
+}
+
+/// The runner asks the desktop for each icon and draws it, on macOS
+/// and Linux.
+class ChannelIconSource implements IconSource {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<List<IconPixels?>> load(List<String> paths) async {
+    if (paths.isEmpty) return const [];
+    final found = await _channel.invokeListMethod<Object?>('loadIcons', paths);
+    return [
+      for (final (index, _) in paths.indexed)
+        switch (found != null && index < found.length ? found[index] : null) {
+          {
+            'bytes': final Uint8List bytes,
+            'width': final int width,
+            'height': final int height,
+          } =>
+            IconPixels(bytes, width, height),
+          _ => null,
+        },
+    ];
+  }
 }

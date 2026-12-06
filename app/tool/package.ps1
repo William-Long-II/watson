@@ -70,6 +70,14 @@ if (Test-Path "build\installer\$macName") {
         sha256 = (Get-FileHash "build\installer\$macName" -Algorithm SHA256).Hash.ToLower()
     }
 }
+# The same for the Linux build, which is made on Linux.
+$linuxName = "Watson-$version-linux-x64.tar.gz"
+if (Test-Path "build\installer\$linuxName") {
+    $manifest.platforms['linux-x64'] = [ordered]@{
+        url    = "https://github.com/William-Long-II/watson/releases/download/v$version/$linuxName"
+        sha256 = (Get-FileHash "build\installer\$linuxName" -Algorithm SHA256).Hash.ToLower()
+    }
+}
 $json = $manifest | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText("$app\build\installer\watson-update.json", $json)
 

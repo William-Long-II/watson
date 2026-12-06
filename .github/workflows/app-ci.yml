@@ -1,7 +1,7 @@
 name: CI (Flutter app)
 
 # Checks the Flutter Watson under app/ and builds it for each OS. The
-# Mac build is kept for a week as an artifact, for trying on a Mac.
+# Mac and Linux builds are kept for a week as artifacts, for trying.
 
 on:
   push:
@@ -63,5 +63,39 @@ jobs:
         with:
           name: Watson-macos
           path: Watson-macos.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - name: Install what the build and the smoke test need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev libxtst-dev liblzma-dev \
+            xvfb openbox xdotool x11-utils
+      - run: flutter pub get
+      - run: flutter analyze
+      # The rest of the tests are run on Windows; this one needs Linux.
+      - run: flutter test test/platform/linux_test.dart
+      - run: flutter build linux --release
+      # The real app, on a display nobody sees.
+      - name: Smoke test
+        run: xvfb-run -a sh -c 'openbox & sleep 1; tool/linux_smoke.sh'
+      - run: tool/package_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Watson-linux
+          path: app/build/installer/Watson-*-linux-x64.tar.gz
           retention-days: 7
           if-no-files-found: error
