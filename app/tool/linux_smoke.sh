@@ -2,9 +2,9 @@
 # Runs the built Watson on the X display it is given and checks what
 # only a running app can show: that it starts, shows itself the first
 # time, hides, answers its hotkey, and that a second copy hands over.
-# Meant for xvfb in CI, with a window manager running:
+# Meant for xvfb in CI; it starts Openbox as the window manager:
 #
-#     xvfb-run -a sh -c 'openbox --config-file tool/linux_smoke_openbox.xml & sleep 1; tool/linux_smoke.sh'
+#     xvfb-run -a tool/linux_smoke.sh
 set -eu
 cd "$(dirname "$0")/.."
 app=$PWD/build/linux/x64/release/bundle/watson
@@ -12,6 +12,13 @@ app=$PWD/build/linux/x64/release/bundle/watson
 home=$(mktemp -d)
 export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config"
 export WATSON_DEBUG=1
+
+# Openbox keeps Alt+Space for its window menu; without that one key of
+# its own, the combination is free for Watson to claim.
+sed '/<keybind key="A-space">/,/<\/keybind>/d' /etc/xdg/openbox/rc.xml > "$home/openbox.xml"
+openbox --config-file "$home/openbox.xml" &
+wm=$!
+sleep 1
 
 shown() { xdotool search --onlyvisible --name '^Watson$' >/dev/null 2>&1; }
 
@@ -33,7 +40,7 @@ expect() {
 
 "$app" &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; rm -rf "$home"' EXIT
+trap 'kill "$pid" "$wm" 2>/dev/null || true; rm -rf "$home"' EXIT
 
 expect yes "a new installation shows the welcome"
 kill -0 "$pid" || { echo "FAILED: Watson exited" >&2; exit 1; }

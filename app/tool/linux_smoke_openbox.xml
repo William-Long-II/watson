@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- Openbox with no keys of its own, so that Alt+Space, which it
-     otherwise keeps for its window menu, is free for Watson. -->
-<openbox_config xmlns="http://openbox.org/3.4/rc">
-  <keyboard></keyboard>
-</openbox_config>
