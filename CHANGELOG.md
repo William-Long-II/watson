@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-06
+
 ### Added
 
 - **The Mac app is signed and notarised (#128)** - macOS opens it from
