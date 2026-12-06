@@ -382,4 +382,77 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('That file is not a settings file.'), findsOneWidget);
   });
+
+  group('colours of your own', () {
+    Future<Fakes> pumpNew(WidgetTester tester) async {
+      final fakes = await pumpSettings(tester);
+      await tester.tap(find.text('Appearance'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(SettingsButton, 'New'));
+      await tester.tap(find.widgetWithText(SettingsButton, 'New'));
+      await tester.pumpAndSettle();
+      return fakes;
+    }
+
+    Future<void> type(WidgetTester tester, String row, String text) async {
+      final field = find.descendant(
+        of: find.byKey(ValueKey(row)),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('New copies the colours in use and puts the copy in use', (
+      tester,
+    ) async {
+      final fakes = await pumpNew(tester);
+
+      final saved = fakes.settings.read();
+      expect(saved.scheme, 'custom-1');
+      expect(saved.customSchemes.single.name, 'My colours');
+      expect(find.text('EDIT MY COLOURS', skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('a colour typed recolours the window at once', (tester) async {
+      final fakes = await pumpNew(tester);
+
+      await type(tester, 'colour-accent', '#33CC99');
+
+      expect(fakes.settings.read().customSchemes.single.accent, 0x33CC99);
+      final palette = Palette.of(tester.element(find.text('Accent')));
+      expect(palette.accent, const Color(0xFF33CC99));
+    });
+
+    testWidgets('what is not a colour is said to be so and is not kept', (
+      tester,
+    ) async {
+      final fakes = await pumpNew(tester);
+      final before = fakes.settings.read().customSchemes.single.accent;
+
+      await type(tester, 'colour-accent', '#33CC9');
+
+      expect(find.textContaining('Write a colour as'), findsOneWidget);
+      expect(fakes.settings.read().customSchemes.single.accent, before);
+
+      await type(tester, 'colour-accent', '#33CC99');
+      expect(find.textContaining('Write a colour as'), findsNothing);
+    });
+
+    testWidgets('Delete goes back to the colours Watson came with', (
+      tester,
+    ) async {
+      final fakes = await pumpNew(tester);
+
+      final delete = find.widgetWithText(SettingsButton, 'Delete');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+
+      expect(fakes.settings.read().customSchemes, isEmpty);
+      expect(fakes.settings.read().scheme, 'watson');
+      expect(find.text('Accent', skipOffstage: false), findsNothing);
+    });
+  });
 }

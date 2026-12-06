@@ -134,6 +134,16 @@ A colour scheme is a `Palette` in `lib/ui/schemes.dart`. "Watson"
 follows the light or dark theme; each of the others brings all its own
 colours, accent included.
 
+"New" under Appearance makes a scheme of your own, a copy of the
+colours in use, and puts it in use so the window shows each change as
+it is typed. It has a name and five colours, each written as
+`#RRGGBB`: background, text, border, selected row and accent. The
+rest are worked out in `paletteOf` in `lib/ui/schemes.dart`: whether
+the scheme is dark follows from its background, and the quieter texts
+are its text faded toward that background. Something that is not a
+colour is said to be so and is not kept. They are in `settings.json`
+as `customSchemes`, and so travel in an exported settings file.
+
 ## Where it stands
 
 Done:
@@ -176,7 +186,7 @@ Done:
   Settings and Quit
 - Settings: start at sign-in, a hotkey you choose, rank by use, clear
   usage history, what the clipboard history keeps, theme, ten colour
-  schemes
+  schemes and any number of your own
 - Icons kept between launches
 - Settings out to a file and in from one, from About
 - A welcome on a new installation, in three steps: the hotkey, what

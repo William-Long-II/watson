@@ -9,6 +9,7 @@ import '../scenes/scene.dart';
 import '../scripts/script_command.dart';
 import '../snippets/snippet.dart';
 import '../web/web_search.dart';
+import 'custom_scheme.dart';
 import 'providers.dart';
 
 /// Which of the two looks to use.
@@ -29,6 +30,7 @@ class Settings {
     this.rankByUse = true,
     this.checkForUpdates = true,
     this.scheme = 'watson',
+    this.customSchemes = const [],
     this.webSearches = WebSearch.defaults,
     this.webOffer = true,
     this.clipboardHistory = true,
@@ -50,6 +52,9 @@ class Settings {
 
   /// The id of the colour scheme; see `ui/schemes.dart`.
   final String scheme;
+
+  /// Colour schemes of the user's own, in the order they were made.
+  final List<CustomScheme> customSchemes;
   final Hotkey hotkey;
 
   /// Whether what is opened most rises in the list and fills "Recent".
@@ -112,6 +117,7 @@ class Settings {
     bool? rankByUse,
     bool? checkForUpdates,
     String? scheme,
+    List<CustomScheme>? customSchemes,
     List<WebSearch>? webSearches,
     bool? webOffer,
     bool? clipboardHistory,
@@ -134,6 +140,7 @@ class Settings {
       rankByUse: rankByUse ?? this.rankByUse,
       checkForUpdates: checkForUpdates ?? this.checkForUpdates,
       scheme: scheme ?? this.scheme,
+      customSchemes: customSchemes ?? this.customSchemes,
       webSearches: webSearches ?? this.webSearches,
       webOffer: webOffer ?? this.webOffer,
       clipboardHistory: clipboardHistory ?? this.clipboardHistory,
@@ -160,6 +167,7 @@ class Settings {
     'rankByUse': rankByUse,
     'checkForUpdates': checkForUpdates,
     'scheme': scheme,
+    'customSchemes': [for (final custom in customSchemes) custom.toJson()],
     'webSearches': [for (final search in webSearches) search.toJson()],
     'webOffer': webOffer,
     'clipboardHistory': clipboardHistory,
@@ -184,6 +192,7 @@ class Settings {
     final rankByUse = json['rankByUse'];
     final checkForUpdates = json['checkForUpdates'];
     final scheme = json['scheme'];
+    final customSchemes = json['customSchemes'];
     final webSearches = json['webSearches'];
     final webOffer = json['webOffer'];
     final clipboardHistory = json['clipboardHistory'];
@@ -205,6 +214,9 @@ class Settings {
           ? checkForUpdates
           : defaults.checkForUpdates,
       scheme: scheme is String ? scheme : defaults.scheme,
+      customSchemes: customSchemes is List
+          ? [for (final entry in customSchemes) ?CustomScheme.fromJson(entry)]
+          : defaults.customSchemes,
       // An empty list is a choice; a missing one is an older file.
       webSearches: webSearches is List
           ? [for (final entry in webSearches) ?WebSearch.fromJson(entry)]
@@ -307,6 +319,35 @@ class SettingsController extends Notifier<Settings> {
       _save(state.copyWith(theme: theme, scheme: 'watson'));
 
   void setScheme(String id) => _save(state.copyWith(scheme: id));
+
+  /// Adds [custom] and puts it in use.
+  void addCustomScheme(CustomScheme custom) => _save(
+    state.copyWith(
+      customSchemes: [...state.customSchemes, custom],
+      scheme: custom.id,
+    ),
+  );
+
+  /// Puts [custom] in place of the one with its id.
+  void changeCustomScheme(CustomScheme custom) => _save(
+    state.copyWith(
+      customSchemes: [
+        for (final other in state.customSchemes)
+          other.id == custom.id ? custom : other,
+      ],
+    ),
+  );
+
+  /// Forgets the scheme [id]; if it was in use, Watson's own is.
+  void removeCustomScheme(String id) => _save(
+    state.copyWith(
+      customSchemes: [
+        for (final other in state.customSchemes)
+          if (other.id != id) other,
+      ],
+      scheme: state.scheme == id ? 'watson' : state.scheme,
+    ),
+  );
 
   void setWebSearches(List<WebSearch> searches) =>
       _save(state.copyWith(webSearches: searches));

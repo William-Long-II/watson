@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../state/custom_scheme.dart';
 import 'theme.dart';
 
 /// A set of colours the user can pick in Settings.
@@ -179,4 +180,59 @@ class Scheme {
   /// does not have.
   static Scheme byId(String id) =>
       all.firstWhere((scheme) => scheme.id == id, orElse: () => watson);
+
+  /// The same, looking among the user's [custom] ones as well.
+  static Scheme find(String id, List<CustomScheme> custom) {
+    for (final own in custom) {
+      if (own.id == id) return Scheme(own.id, own.name, paletteOf(own));
+    }
+    return byId(id);
+  }
+}
+
+Color _rgb(int rgb) => Color(0xFF000000 | rgb);
+
+/// Every colour the app draws with, from the five in [custom]. Whether
+/// it is a dark scheme follows from its background; the quieter texts
+/// are its text faded toward that background.
+Palette paletteOf(CustomScheme custom) {
+  final surface = _rgb(custom.background);
+  final text = _rgb(custom.text);
+  final accent = _rgb(custom.accent);
+  final dark = surface.computeLuminance() < 0.4;
+  return Palette(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    surface: surface,
+    side: Color.alphaBlend(
+      const Color(0xFF000000).withValues(alpha: dark ? 0.12 : 0.05),
+      surface,
+    ),
+    rowSelected: _rgb(custom.selected),
+    line: _rgb(custom.border),
+    text: text,
+    dim: Color.lerp(text, surface, 0.45)!,
+    faint: Color.lerp(text, surface, 0.62)!,
+    accent: accent,
+    warnText: Color.lerp(accent, text, 0.35)!,
+    inkBase: dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+  );
+}
+
+/// The five colours that [palette] would be made from, for a scheme
+/// of the user's own that starts out as a copy of it.
+CustomScheme customFrom(
+  Palette palette, {
+  required String id,
+  required String name,
+}) {
+  int rgb(Color colour) => colour.toARGB32() & 0xFFFFFF;
+  return CustomScheme(
+    id: id,
+    name: name,
+    background: rgb(palette.surface),
+    text: rgb(palette.text),
+    border: rgb(palette.line),
+    selected: rgb(palette.rowSelected),
+    accent: rgb(palette.accent),
+  );
 }

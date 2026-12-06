@@ -50,6 +50,7 @@ abstract final class SettingsFile {
       rankByUse: read.rankByUse,
       checkForUpdates: read.checkForUpdates,
       scheme: read.scheme,
+      customSchemes: read.customSchemes,
       webSearches: read.webSearches,
       webOffer: read.webOffer,
       clipboardHistory: read.clipboardHistory,
