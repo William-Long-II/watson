@@ -1,12 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../clipboard/clipboard_history.dart';
-import '../../platform/platform.dart';
 import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
@@ -16,6 +14,7 @@ import '../../search/keywords.dart';
 import '../theme.dart';
 import 'controls.dart';
 import 'files_page.dart';
+import 'hotkey_row.dart';
 import 'keywords_page.dart';
 import 'scenes_page.dart';
 import 'scripts_page.dart';
@@ -341,17 +340,11 @@ class _GeneralPage extends ConsumerStatefulWidget {
 }
 
 class _GeneralPageState extends ConsumerState<_GeneralPage> {
-  /// The combination another app turned out to hold, if the last
-  /// attempt failed.
-  Hotkey? _refused;
   bool _cleared = false;
   bool _emptied = false;
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.read(barControllerProvider.notifier);
-    final hotkey = ref.watch(barControllerProvider.select((s) => s.hotkey));
-    final taken = ref.watch(barControllerProvider.select((s) => s.hotkeyTaken));
     final atSignIn = ref.watch(signInLaunchEnabledProvider);
     final rankByUse = ref.watch(settingsProvider.select((s) => s.rankByUse));
     final keepClipboard = ref.watch(
@@ -375,19 +368,6 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
       settingsProvider.select((s) => s.notesFolder == null),
     );
 
-    final String? hotkeyNote;
-    if (_refused case final refused?) {
-      hotkeyNote =
-          '${refused.label} is used by another app. '
-          'Still using ${hotkey.label}.';
-    } else if (taken) {
-      hotkeyNote =
-          '${hotkey.label} is used by another app, so it cannot open '
-          'Watson. Choose another.';
-    } else {
-      hotkeyNote = null;
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -409,30 +389,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
             ),
           ],
         ),
-        SettingsGroup(
-          title: 'Hotkey',
-          children: [
-            SettingsRow(
-              title: 'Open Watson',
-              detail:
-                  'Click, then press ${Platform.isMacOS ? 'Cmd, ' : ''}Ctrl, Alt or Shift with a letter, '
-                  'a digit, Space or F1 to F12.',
-              note: hotkeyNote,
-              control: HotkeyRecorder(
-                hotkey: hotkey,
-                onStart: () {
-                  setState(() => _refused = null);
-                  unawaited(controller.suspendHotkey());
-                },
-                onCancel: () => unawaited(controller.resumeHotkey()),
-                onRecorded: (chosen) async {
-                  final ok = await controller.changeHotkey(chosen);
-                  if (mounted) setState(() => _refused = ok ? null : chosen);
-                },
-              ),
-            ),
-          ],
-        ),
+        const SettingsGroup(title: 'Hotkey', children: [HotkeyRow()]),
         SettingsGroup(
           title: 'Search',
           children: [
@@ -897,6 +854,14 @@ class _AboutPage extends ConsumerWidget {
               control: SettingsButton(
                 label: 'Open',
                 onPressed: () => ref.read(openerProvider).open(folder),
+              ),
+            ),
+            SettingsRow(
+              title: 'Welcome',
+              detail: 'The hotkey, what to type and where files are found.',
+              control: SettingsButton(
+                label: 'Show again',
+                onPressed: ref.read(barControllerProvider.notifier).openWelcome,
               ),
             ),
           ],

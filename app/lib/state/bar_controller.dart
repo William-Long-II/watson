@@ -13,8 +13,8 @@ import 'providers.dart';
 import 'settings.dart';
 import 'update_controller.dart';
 
-/// Which of the window's two faces is up.
-enum BarPage { search, settings, note }
+/// Which of the window's faces is up.
+enum BarPage { search, settings, note, welcome }
 
 /// What the bar is showing.
 class BarState {
@@ -156,6 +156,7 @@ class BarController extends Notifier<BarState> {
         .read(barWindowProvider)
         .setHotkey(state.hotkey);
     state = state.copyWith(hotkeyTaken: !registered);
+    if (!ref.read(settingsProvider).welcomed) unawaited(_welcome());
 
     final clock = Stopwatch()..start();
     await ref.read(searchEngineProvider).refresh();
@@ -409,6 +410,22 @@ class BarController extends Notifier<BarState> {
       first = false;
       opener.open(target);
     }
+  }
+
+  /// Shows the welcome on a new installation, once: it is recorded as
+  /// shown before it is read, so closing it any way is enough.
+  Future<void> _welcome() async {
+    ref.read(settingsProvider.notifier).setWelcomed();
+    state = state.copyWith(page: BarPage.welcome);
+    await ref.read(barWindowProvider).show();
+  }
+
+  /// The welcome again, asked for in Settings.
+  void openWelcome() => state = state.copyWith(page: BarPage.welcome);
+
+  void closeWelcome() {
+    state = state.copyWith(page: BarPage.search);
+    _search(state.query);
   }
 
   void openSettings() {

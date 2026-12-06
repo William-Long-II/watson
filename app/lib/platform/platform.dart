@@ -138,6 +138,9 @@ abstract interface class BarWindow {
   /// hotkey is held, which is how a new one can be typed.
   Future<bool> setHotkey(Hotkey? hotkey);
 
+  /// Shows the bar without the hotkey being pressed.
+  Future<void> show();
+
   /// Hides the bar once the current frame is drawn, and gives focus
   /// back to the window the user came from.
   Future<void> hide();
