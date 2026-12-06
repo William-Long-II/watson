@@ -69,8 +69,7 @@ void note(const char* format, ...) {
   va_start(args, format);
   g_autofree gchar* line = g_strdup_vprintf(format, args);
   va_end(args);
-  g_printerr("watson: %s
-", line);
+  g_printerr("watson: %s\n", line);
 }
 
 Display* xdisplay() { return gdk_x11_get_default_xdisplay(); }
