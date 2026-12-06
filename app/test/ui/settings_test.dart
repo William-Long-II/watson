@@ -336,6 +336,22 @@ void main() {
     expect(find.text('Choose…'), findsNothing);
   });
 
+  testWidgets('General counts the apps and looks for them again', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    final known = fakes.catalog.names.length;
+    expect(find.text('$known apps found'), findsOneWidget);
+
+    fakes.catalog.names = [...fakes.catalog.names, 'Just Installed'];
+    await tester.ensureVisible(find.text('Look again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Look again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('${known + 1} apps found'), findsOneWidget);
+  });
+
   testWidgets('Clear forgets what was opened', (tester) async {
     final fakes = await pumpSettings(tester);
     fakes.usage.record('app:c:\\apps\\paint.lnk');

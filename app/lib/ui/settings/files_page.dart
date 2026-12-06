@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../files/files_source.dart';
 import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
@@ -44,10 +45,13 @@ class FilesPage extends ConsumerWidget {
                 title: scanning
                     ? 'Looking through the folders…'
                     : '$count files and folders found',
-                detail:
-                    'Looked through again as Watson opens, at most every '
-                    'five minutes. Hidden files, shortcuts and '
-                    'node_modules are left out.',
+                detail: count >= fileLimit
+                    ? 'That is as many as Watson keeps, and the deepest '
+                          'were left out. Choose fewer folders, or '
+                          'folders with less in them, to find the rest.'
+                    : 'Kept up as files come and go, and looked through '
+                          'in full every half hour. Hidden files, '
+                          'shortcuts and node_modules are left out.',
                 control: SettingsButton(
                   label: 'Look again',
                   onPressed: scanning

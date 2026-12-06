@@ -85,6 +85,12 @@ class CommandsSource implements SearchSource {
           action: const RunCommand(BarCommand.update),
         ),
       (
+        id: 'reindex',
+        title: 'Reindex Apps and Files',
+        subtitle: 'Looks again for what is new',
+        action: const RunCommand(BarCommand.reindex),
+      ),
+      (
         id: 'settings',
         title: 'Watson Settings',
         subtitle: 'Ctrl+,',

@@ -251,7 +251,9 @@ XDG_TEMPLATES_DIR="\$HOME/"
           'watson',
         ]);
         expect(packed.exitCode, 0);
-        final running = await Process.start('/bin/sleep', ['2']);
+        // Long enough that a slow machine is still unpacking, and not
+        // yet replacing, when the folder is looked at below.
+        final running = await Process.start('/bin/sleep', ['6']);
 
         await LinuxUpdateInstaller(
           executable: '$bundle/watson',

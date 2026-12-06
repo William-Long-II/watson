@@ -133,6 +133,9 @@ class LinuxAppCatalog implements AppCatalog {
   final Map<String, String> _env;
 
   @override
+  List<String> get folders => linuxAppFolders(_env);
+
+  @override
   Future<List<AppEntry>> scan() async {
     final desktops = {
       for (final name in (_env['XDG_CURRENT_DESKTOP'] ?? '').split(':'))

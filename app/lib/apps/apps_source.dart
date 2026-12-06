@@ -23,6 +23,9 @@ class AppEntry {
 /// Finds the apps installed on this computer.
 abstract interface class AppCatalog {
   Future<List<AppEntry>> scan();
+
+  /// The folders a new app turns up in, to be watched for one.
+  List<String> get folders;
 }
 
 /// Installed apps, matched by name.
@@ -31,6 +34,9 @@ class AppsSource implements SearchSource {
 
   final AppCatalog _catalog;
   List<AppEntry> _apps = const [];
+
+  /// How many apps are known.
+  int get count => _apps.length;
 
   /// The file to read each app's icon from.
   Iterable<String> get iconPaths => _apps.map((app) => app.path);

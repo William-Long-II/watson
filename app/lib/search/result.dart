@@ -134,7 +134,7 @@ final class ShowQuery extends ResultAction {
 }
 
 /// Something Watson does itself.
-enum BarCommand { settings, quit, update }
+enum BarCommand { settings, quit, update, reindex }
 
 final class RunCommand extends ResultAction {
   const RunCommand(this.command);
@@ -145,6 +145,7 @@ final class RunCommand extends ResultAction {
     BarCommand.settings => 'Open',
     BarCommand.quit => 'Quit',
     BarCommand.update => 'Install',
+    BarCommand.reindex => 'Look again',
   };
 }
 

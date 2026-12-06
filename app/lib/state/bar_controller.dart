@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../files/file_catalog.dart';
+import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/result.dart';
@@ -29,6 +31,7 @@ class BarState {
     this.lastShown,
     this.visible = false,
     this.page = BarPage.search,
+    this.appCount = 0,
     this.fileCount = 0,
     this.filesScanning = false,
     this.note,
@@ -61,6 +64,9 @@ class BarState {
 
   final BarPage page;
 
+  /// How many apps are known.
+  final int appCount;
+
   /// How many files and folders the last look through found, and
   /// whether another is under way.
   final int fileCount;
@@ -86,6 +92,7 @@ class BarState {
     BarShown? lastShown,
     bool? visible,
     BarPage? page,
+    int? appCount,
     int? fileCount,
     bool? filesScanning,
     Object? note = _keep,
@@ -101,6 +108,7 @@ class BarState {
       lastShown: lastShown ?? this.lastShown,
       visible: visible ?? this.visible,
       page: page ?? this.page,
+      appCount: appCount ?? this.appCount,
       fileCount: fileCount ?? this.fileCount,
       filesScanning: filesScanning ?? this.filesScanning,
       note: identical(note, _keep) ? this.note : note as Note?,
@@ -116,10 +124,29 @@ final barControllerProvider = NotifierProvider<BarController, BarState>(
 class BarController extends Notifier<BarState> {
   bool _dismissing = false;
 
-  /// How long a look through the folders is trusted before the bar
-  /// being opened starts another.
+  /// How long a look through folders that cannot be watched is
+  /// trusted before the bar being opened starts another.
   static const _filesFresh = Duration(minutes: 5);
+
+  /// How often everything is looked through anyway, bar open or not,
+  /// for what watching missed.
+  static const _lookAgain = Duration(minutes: 30);
   DateTime? _filesScanned;
+  DateTime? _appsScanned;
+  Timer? _lookTimer;
+
+  /// The folders files were last looked for in.
+  List<String> _fileRoots = const [];
+  bool _filesRecalled = false;
+
+  /// What came and went while a look through the folders was under
+  /// way, and whether there was too much of it to take in piece by
+  /// piece.
+  List<FolderEvent> _missed = [];
+  bool _filesStale = false;
+
+  late FolderWatch _appFolders;
+  late FolderWatch _fileFolders;
 
   /// A note being written is kept this long after the last key, and
   /// its folder read again this long after the last time.
@@ -134,6 +161,26 @@ class BarController extends Notifier<BarState> {
     final subscription = ref.watch(barWindowProvider).events.listen(_onEvent);
     ref.onDispose(subscription.cancel);
     ref.onDispose(() => _noteTimer?.cancel());
+    final watch = ref.watch(watchFolderProvider);
+    final apps = _appFolders = FolderWatch(
+      watch,
+      // Linux tells only of a folder itself, where its apps mostly are.
+      recursive: !Platform.isLinux,
+      // What an app does inside its own bundle is not a new app.
+      wanted: (event) => !event.path.contains('.app/'),
+      onEvents: (_) => unawaited(scanApps()),
+    );
+    final files = _fileFolders = FolderWatch(
+      watch,
+      recursive: true,
+      wanted: (event) => depthUnder(event.path, _fileRoots) != null,
+      onEvents: _filesChanged,
+    );
+    ref.onDispose(() {
+      _lookTimer?.cancel();
+      apps.stop();
+      files.stop();
+    });
     ref.listen(
       settingsProvider.select((s) => s.notesFolder),
       (_, _) => _readNotes(),
@@ -162,9 +209,15 @@ class BarController extends Notifier<BarState> {
     final clock = Stopwatch()..start();
     await ref.read(searchEngineProvider).refresh();
     ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
-    state = state.copyWith(indexing: false);
+    _appsScanned = ref.read(nowProvider)();
+    _appFolders.watch(ref.read(appCatalogProvider).folders);
+    state = state.copyWith(
+      indexing: false,
+      appCount: ref.read(appsSourceProvider).count,
+    );
     _search(state.query);
     _loadIcons();
+    _lookTimer = Timer.periodic(_lookAgain, (_) => unawaited(reindex()));
     await Future.wait([scanFiles(), _readNotes()]);
     unawaited(ref.read(updateProvider.notifier).lookIfDue());
   }
@@ -238,6 +291,30 @@ class BarController extends Notifier<BarState> {
     state = state.copyWith(note: null, noteText: '');
   }
 
+  /// Looks for apps and through the chosen folders again.
+  Future<void> reindex() => Future.wait([
+    scanApps(),
+    if (ref.read(settingsProvider).files) scanFiles(),
+  ]);
+
+  /// Looks again for the apps that are installed.
+  Future<void> scanApps() async {
+    final source = ref.read(appsSourceProvider);
+    _appsScanned = ref.read(nowProvider)();
+    final clock = Stopwatch()..start();
+    await source.refresh();
+    if (!ref.mounted) return;
+    ref
+        .read(timingsProvider)
+        .ms('apps', clock.elapsedMicroseconds / 1000, 'count=${source.count}');
+    if (!_appFolders.whole) {
+      _appFolders.watch(ref.read(appCatalogProvider).folders);
+    }
+    state = state.copyWith(appCount: source.count);
+    _showChange();
+    _loadUnseen(source.iconPaths);
+  }
+
   /// Looks through the chosen folders again, or forgets them when files
   /// are turned off.
   Future<void> scanFiles() async {
@@ -248,15 +325,93 @@ class BarController extends Notifier<BarState> {
     // before a provider made from them has caught up.
     final folders = settings.fileFolders ?? ref.read(userFoldersProvider).usual;
     _filesScanned = ref.read(nowProvider)();
+    _filesStale = false;
+    _fileRoots = wanted ? folders : const [];
+    // Watched from before the look, so nothing falls between the two.
+    _fileFolders.watch(_fileRoots);
     state = state.copyWith(filesScanning: wanted);
+    if (!_filesRecalled) {
+      _filesRecalled = true;
+      await source.recall(_fileRoots);
+      if (!ref.mounted) return;
+      if (source.count > 0) {
+        state = state.copyWith(fileCount: source.count);
+        _loadUnseen(source.iconPaths);
+      }
+    }
     final clock = Stopwatch()..start();
-    await source.scan(wanted ? folders : const []);
+    await source.scan(_fileRoots);
     if (!ref.mounted) return;
     ref
         .read(timingsProvider)
         .ms('files', clock.elapsedMicroseconds / 1000, 'count=${source.count}');
     state = state.copyWith(fileCount: source.count, filesScanning: false);
     if (source.iconPaths.isNotEmpty) _loadIcons();
+    final missed = _missed;
+    _missed = [];
+    if (missed.isNotEmpty) _filesChanged(missed);
+  }
+
+  /// Takes in what came and went in the watched folders.
+  void _filesChanged(List<FolderEvent> events) {
+    if (!ref.read(settingsProvider).files) return;
+    if (state.filesScanning) {
+      // The look under way may already have passed where these were.
+      _missed.addAll(events);
+      if (_missed.length > FolderWatch.most) {
+        _missed = [];
+        _filesStale = true;
+      }
+      return;
+    }
+    if (events.length > FolderWatch.most) {
+      // Too much to follow: an unzip, or a build. One look takes it all
+      // in, but not one after another while it goes on.
+      final scanned = _filesScanned;
+      final recent =
+          scanned != null &&
+          ref.read(nowProvider)().difference(scanned) < _filesFresh;
+      if (recent) {
+        _filesStale = true;
+      } else {
+        unawaited(scanFiles());
+      }
+      return;
+    }
+    unawaited(() async {
+      final source = ref.read(filesSourceProvider);
+      final clock = Stopwatch()..start();
+      await source.change(events, _fileRoots);
+      if (!ref.mounted) return;
+      ref
+          .read(timingsProvider)
+          .ms(
+            'files-changed',
+            clock.elapsedMicroseconds / 1000,
+            'count=${source.count} events=${events.length}',
+          );
+      state = state.copyWith(fileCount: source.count);
+      _showChange();
+      _loadUnseen(source.iconPaths);
+    }());
+  }
+
+  /// Puts what was just found into the list on screen, unless the user
+  /// has already moved down it.
+  void _showChange() {
+    if (state.visible && state.page == BarPage.search && state.selected == 0) {
+      _search(state.query);
+    }
+  }
+
+  /// Reads the icons among [paths] that no row has shown yet.
+  void _loadUnseen(Iterable<String> paths) {
+    final known = ref.read(iconsProvider);
+    final unseen = [
+      for (final path in paths)
+        if (!known.containsKey(path)) path,
+    ];
+    if (unseen.isNotEmpty) _loadIcons(only: unseen);
   }
 
   /// Asks what is open now. Run as the bar comes up, so the answer is
@@ -272,12 +427,7 @@ class BarController extends Notifier<BarState> {
     if (state.query.trim().isNotEmpty && state.selected == 0) {
       _search(state.query);
     }
-    final known = ref.read(iconsProvider);
-    final unseen = [
-      for (final path in source.iconPaths)
-        if (!known.containsKey(path)) path,
-    ];
-    if (unseen.isNotEmpty) _loadIcons(only: unseen);
+    _loadUnseen(source.iconPaths);
   }
 
   /// One load after another: each saves the icons it was asked for, and
@@ -384,6 +534,8 @@ class BarController extends Notifier<BarState> {
         await quit();
       case RunCommand(command: BarCommand.update):
         await installUpdate();
+      case RunCommand(command: BarCommand.reindex):
+        await reindex();
       case ShowQuery() ||
           RunCommand() ||
           NoAction() ||
@@ -530,12 +682,15 @@ class BarController extends Notifier<BarState> {
             ref.read(nowProvider)().difference(read) > _notesFresh) {
           unawaited(_readNotes());
         }
-        final scanned = _filesScanned;
-        if (scanned != null &&
-            ref.read(settingsProvider).files &&
-            ref.read(nowProvider)().difference(scanned) > _filesFresh) {
+        // Folders that are watched are up to date already.
+        final now = ref.read(nowProvider)();
+        bool old(DateTime? looked) =>
+            looked != null && now.difference(looked) > _filesFresh;
+        if (ref.read(settingsProvider).files &&
+            (_fileFolders.whole ? _filesStale : old(_filesScanned))) {
           unawaited(scanFiles());
         }
+        if (!_appFolders.whole && old(_appsScanned)) unawaited(scanApps());
       case BarBlurred():
         // Settings and a note stay up while the user looks at another
         // window; the note is kept in case they never come back.

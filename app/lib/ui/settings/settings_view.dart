@@ -350,6 +350,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
   Widget build(BuildContext context) {
     final atSignIn = ref.watch(signInLaunchEnabledProvider);
     final rankByUse = ref.watch(settingsProvider.select((s) => s.rankByUse));
+    final appCount = ref.watch(barControllerProvider.select((s) => s.appCount));
     final keepClipboard = ref.watch(
       settingsProvider.select((s) => s.clipboardHistory),
     );
@@ -403,6 +404,16 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                 label: 'Rank by use',
                 value: rankByUse,
                 onChanged: ref.read(settingsProvider.notifier).setRankByUse,
+              ),
+            ),
+            SettingsRow(
+              title: '$appCount apps found',
+              detail:
+                  'A new one is found as it is installed. Look again if '
+                  'one is missing.',
+              control: SettingsButton(
+                label: 'Look again',
+                onPressed: ref.read(barControllerProvider.notifier).scanApps,
               ),
             ),
             SettingsRow(
