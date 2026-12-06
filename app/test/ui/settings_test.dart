@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -355,5 +357,29 @@ void main() {
     await tester.tap(find.text('Open'));
 
     expect(fakes.opener.opened, ['C:\\data']);
+  });
+
+  testWidgets('About exports the settings and refuses a file that is not one', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('watson_about_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    fakes.folders.choice = temp.path;
+    await tester.ensureVisible(find.text('Choose folder…'));
+    await tester.tap(find.text('Choose folder…'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saved as'), findsOneWidget);
+    expect(temp.listSync(), hasLength(1));
+
+    final other = File('${temp.path}/other.json')..writeAsStringSync('{}');
+    fakes.folders.file = other.path;
+    await tester.ensureVisible(find.text('Choose file…'));
+    await tester.tap(find.text('Choose file…'));
+    await tester.pumpAndSettle();
+    expect(find.text('That file is not a settings file.'), findsOneWidget);
   });
 }

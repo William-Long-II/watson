@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -867,6 +868,7 @@ class _AboutPage extends ConsumerWidget {
           ],
         ),
         const _UpdatesGroup(),
+        const _SettingsFileGroup(),
         const SettingsGroup(
           title: 'Credits',
           children: [
@@ -879,6 +881,88 @@ class _AboutPage extends ConsumerWidget {
               detail: 'The look of this app follows Shush.',
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Settings out to a file, and in from one.
+class _SettingsFileGroup extends ConsumerStatefulWidget {
+  const _SettingsFileGroup();
+
+  @override
+  ConsumerState<_SettingsFileGroup> createState() => _SettingsFileGroupState();
+}
+
+class _SettingsFileGroupState extends ConsumerState<_SettingsFileGroup> {
+  /// What the last export or import came to, and whether it failed.
+  String? _exported;
+  String? _imported;
+  String? _problem;
+
+  Future<void> _export() async {
+    final folder = await ref.read(folderPickerProvider).pick();
+    if (folder == null || !mounted) return;
+    try {
+      final path = ref
+          .read(barControllerProvider.notifier)
+          .exportSettings(folder);
+      setState(() {
+        _exported = 'Saved as $path';
+        _problem = null;
+      });
+    } on FileSystemException {
+      setState(() => _problem = 'Nothing could be written in that folder.');
+    }
+  }
+
+  Future<void> _import() async {
+    final file = await ref.read(folderPickerProvider).pickFile();
+    if (file == null || !mounted) return;
+    final String? problem;
+    try {
+      final held = await ref
+          .read(barControllerProvider.notifier)
+          .importSettings(file);
+      problem = held
+          ? null
+          : 'Its hotkey is used by another app here, so yours was kept.';
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _problem = error.message);
+      return;
+    } on FileSystemException {
+      if (mounted) setState(() => _problem = 'That file could not be read.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _imported = 'Settings brought in.';
+      _problem = problem;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsGroup(
+      title: 'Settings file',
+      children: [
+        SettingsRow(
+          title: 'Export',
+          detail:
+              _exported ??
+              'Everything in Settings, snippets, scenes and web searches '
+                  'included, as one file. Notes and histories stay here.',
+          control: SettingsButton(label: 'Choose folder…', onPressed: _export),
+        ),
+        SettingsRow(
+          title: 'Import',
+          detail:
+              _imported ??
+              'Replaces the settings here with those in a file. Folders '
+                  'that are not on this computer are left out.',
+          note: _problem,
+          control: SettingsButton(label: 'Choose file…', onPressed: _import),
         ),
       ],
     );

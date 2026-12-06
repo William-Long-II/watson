@@ -189,8 +189,14 @@ class FakeFolderPicker implements FolderPicker {
   /// What the user chooses next; null is closing the dialog.
   String? choice;
 
+  /// The file chosen next, likewise.
+  String? file;
+
   @override
   Future<String?> pick() async => choice;
+
+  @override
+  Future<String?> pickFile() async => file;
 }
 
 class FakeIconSource implements IconSource {

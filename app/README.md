@@ -107,6 +107,16 @@ files are looked for in, and whether the welcome has been shown: an
 installation with no such file yet is a new one. Anything in it that this version does not understand keeps
 its default.
 
+About in Settings writes all of that to `watson-settings.json` in a
+folder you choose, and reads such a file back in, which is how settings
+go from one computer to another. The file is `settings.json` with
+`"format": "watson-settings"` and `"version": 1` added, and nothing is
+taken from a file without them. Reading one in replaces the settings
+here, except that folders which are not on this computer are left out
+(with none of them here, yours are kept), a hotkey another app holds is
+not taken, and one that needs Cmd is taken only on a Mac. Notes, the
+clipboard history and what was opened most are not in it.
+
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
 value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 that points at the running executable.
@@ -168,6 +178,7 @@ Done:
   usage history, what the clipboard history keeps, theme, ten colour
   schemes
 - Icons kept between launches
+- Settings out to a file and in from one, from About
 - A welcome on a new installation, in three steps: the hotkey, what
   to type, and the folders files are found in; About in Settings
   shows it again

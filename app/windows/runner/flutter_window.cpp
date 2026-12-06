@@ -150,8 +150,9 @@ const T* Arg(const flutter::EncodableMap& map, const char* key) {
   return found == map.end() ? nullptr : std::get_if<T>(&found->second);
 }
 
-// The folder the user chooses in the system's own dialog, if any.
-std::optional<std::wstring> PickFolder(HWND owner) {
+// The folder the user chooses in the system's own dialog, if any; or
+// the file, when `folders` is false.
+std::optional<std::wstring> PickFolder(HWND owner, bool folders = true) {
   IFileOpenDialog* dialog = nullptr;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr,
                               CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
@@ -160,7 +161,8 @@ std::optional<std::wstring> PickFolder(HWND owner) {
   std::optional<std::wstring> picked;
   DWORD options = 0;
   dialog->GetOptions(&options);
-  dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+  dialog->SetOptions(options | (folders ? FOS_PICKFOLDERS : 0) |
+                     FOS_FORCEFILESYSTEM);
   IShellItem* item = nullptr;
   if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
     PWSTR path = nullptr;
@@ -632,8 +634,10 @@ bool FlutterWindow::OnCreate() {
         } else if (call.method_name() == "paste") {
           PasteIntoForeground();
           result->Success();
-        } else if (call.method_name() == "pickFolder") {
-          const auto folder = PickFolder(GetHandle());
+        } else if (call.method_name() == "pickFolder" ||
+                   call.method_name() == "pickFile") {
+          const auto folder =
+              PickFolder(GetHandle(), call.method_name() == "pickFolder");
           if (folder) {
             result->Success(flutter::EncodableValue(
                 Utf8(folder->c_str(), static_cast<int>(folder->size()))));
