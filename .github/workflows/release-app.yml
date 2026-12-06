@@ -19,16 +19,26 @@ name: Release (Flutter app)
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Only build and sign the Mac app, to try the signing; no release is drafted
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   id-token: write
 
 jobs:
-  # Not signed or notarised yet: macOS will not open it from a download
-  # without being told to.
+  # Signed and notarised when the secrets tool/sign_mac.sh reads are
+  # set: MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, NOTARY_KEY,
+  # NOTARY_KEY_ID and NOTARY_ISSUER_ID. Without them the app is left
+  # unsigned, and macOS will not open it from a download without being
+  # told to.
   macos:
     runs-on: macos-15
+    env:
+      SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.NOTARY_KEY != '' }}
     defaults:
       run:
         working-directory: app
@@ -50,6 +60,20 @@ jobs:
       - name: Build
         run: flutter build macos --release
 
+      - name: Sign and notarise
+        if: env.SIGNING == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: tool/sign_mac.sh
+
+      - name: Say so when it is not signed
+        if: env.SIGNING != 'true'
+        run: echo "::warning::The Mac app is not signed - the signing secrets are not set."
+
       # ditto keeps what makes the folder an app; zip alone does not.
       - name: Zip the app
         run: |
@@ -65,6 +89,7 @@ jobs:
           if-no-files-found: error
 
   linux:
+    if: ${{ !inputs.macos_only }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -118,6 +143,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    if: ${{ !inputs.macos_only }}
     needs: [macos, linux]
     runs-on: windows-2025
     defaults:
