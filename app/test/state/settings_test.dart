@@ -95,6 +95,32 @@ void main() {
       expect(SettingsStore(file: file).read().theme, ThemeChoice.system);
     });
 
+    test('a file that cannot be read is set aside, not written over', () {
+      for (final unreadable in ['{"snippets": [{"name": "Si', '[1, 2]']) {
+        file.writeAsStringSync(unreadable);
+        final store = SettingsStore(file: file);
+
+        expect(store.read().theme, ThemeChoice.system);
+        final aside = File(store.setAside!);
+        expect(aside.readAsStringSync(), unreadable, reason: unreadable);
+        expect(file.existsSync(), isFalse);
+
+        // The next change is saved as usual, and what was there is kept.
+        store.write(const Settings(theme: ThemeChoice.dark));
+        expect(SettingsStore(file: file).read().theme, ThemeChoice.dark);
+        expect(aside.readAsStringSync(), unreadable);
+        file.deleteSync();
+      }
+    });
+
+    test('settings that read well are not set aside', () {
+      file.writeAsStringSync('{"theme": "dark"}');
+      final store = SettingsStore(file: file);
+
+      expect(store.read().theme, ThemeChoice.dark);
+      expect(store.setAside, isNull);
+    });
+
     test('values it does not understand keep their defaults', () {
       file.writeAsStringSync(
         '{"theme": "sepia", "hotkey": {"key": "K"}, "rankByUse": false}',

@@ -23,9 +23,35 @@ import 'win32.dart';
 /// Runs the Inno Setup installer of a newer Watson without its
 /// pages. It closes this copy if it is still open, and opens the
 /// new one when it is done.
+///
+/// When this copy is signed, the installer must be signed by the same
+/// people: the hash it was checked against came from the same place as
+/// the installer, and proves only that the two belong together.
 class WindowsUpdateInstaller implements UpdateInstaller {
+  WindowsUpdateInstaller({required this.signerOf, String? executable})
+    : _executable = executable ?? Platform.resolvedExecutable;
+
+  /// Who signed a file, or null when nobody Windows trusts did.
+  final Future<String?> Function(String path) signerOf;
+  final String _executable;
+
   @override
   Future<void> install(String path) async {
+    final String? mine;
+    final String? theirs;
+    try {
+      mine = await signerOf(_executable);
+      theirs = mine == null ? null : await signerOf(path);
+    } on Exception {
+      throw const UpdateFailure('The download could not be checked.');
+    }
+    // A copy nobody signed was built by hand, and has no one to match.
+    if (mine != null && theirs != mine) {
+      throw const UpdateFailure(
+        'The download is not signed by the makers of this Watson, so it '
+        'was not installed.',
+      );
+    }
     try {
       await Process.start(path, const [
         '/SILENT',

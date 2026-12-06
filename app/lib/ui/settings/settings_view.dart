@@ -962,11 +962,13 @@ class _SettingsFileGroupState extends ConsumerState<_SettingsFileGroup> {
     final file = await ref.read(folderPickerProvider).pickFile();
     if (file == null || !mounted) return;
     final String? problem;
+    final int scripts;
     try {
-      final held = await ref
+      final imported = await ref
           .read(barControllerProvider.notifier)
           .importSettings(file);
-      problem = held
+      scripts = imported.scriptsLeftOut;
+      problem = imported.hotkeyHeld
           ? null
           : 'Its hotkey is used by another app here, so yours was kept.';
     } on FormatException catch (error) {
@@ -978,16 +980,33 @@ class _SettingsFileGroupState extends ConsumerState<_SettingsFileGroup> {
     }
     if (!mounted) return;
     setState(() {
-      _imported = 'Settings brought in.';
+      _imported = switch (scripts) {
+        0 => 'Settings brought in.',
+        1 =>
+          'Settings brought in, but for 1 script: a script runs a '
+              'program, so add it yourself under Scripts.',
+        _ =>
+          'Settings brought in, but for $scripts scripts: a script runs '
+              'a program, so add them yourself under Scripts.',
+      };
       _problem = problem;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final aside = ref.watch(settingsStoreProvider).setAside;
     return SettingsGroup(
       title: 'Settings file',
       children: [
+        if (aside != null)
+          SettingsRow(
+            key: const ValueKey('settings-set-aside'),
+            title: 'Your settings could not be read',
+            detail:
+                'Watson started with its own, and kept the file it could '
+                'not read as $aside',
+          ),
         SettingsRow(
           title: 'Export',
           detail:
@@ -1001,7 +1020,8 @@ class _SettingsFileGroupState extends ConsumerState<_SettingsFileGroup> {
           detail:
               _imported ??
               'Replaces the settings here with those in a file. Folders '
-                  'that are not on this computer are left out.',
+                  'that are not on this computer are left out, and so are '
+                  'scripts.',
           note: _problem,
           control: SettingsButton(label: 'Choose file…', onPressed: _import),
         ),

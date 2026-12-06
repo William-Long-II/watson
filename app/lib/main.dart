@@ -106,7 +106,9 @@ List<Override> _windows() => [
   iconSourceProvider.overrideWithValue(WindowsIconSource()),
   appCatalogProvider.overrideWithValue(WindowsAppCatalog()),
   userFoldersProvider.overrideWithValue(windowsUserFolders()),
-  updateInstallerProvider.overrideWithValue(WindowsUpdateInstaller()),
+  updateInstallerProvider.overrideWithValue(
+    WindowsUpdateInstaller(signerOf: windowsSignerOf),
+  ),
 ];
 
 List<Override> _mac() => [

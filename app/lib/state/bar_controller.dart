@@ -117,6 +117,9 @@ class BarState {
   }
 }
 
+/// How bringing in a settings file went.
+typedef ImportedSettings = ({bool hotkeyHeld, int scriptsLeftOut});
+
 final barControllerProvider = NotifierProvider<BarController, BarState>(
   BarController.new,
 );
@@ -670,23 +673,26 @@ class BarController extends Notifier<BarState> {
 
   /// Takes on the settings in the file at [path]. Throws a
   /// [FormatException] or a [FileSystemException] when it cannot be
-  /// read as one. False when everything was taken but the hotkey,
-  /// which another app holds here.
-  Future<bool> importSettings(String path) async {
+  /// read as one. [ImportedSettings.hotkeyHeld] is false when
+  /// everything was taken but the hotkey, which another app holds
+  /// here; scripts are never taken, and are counted instead.
+  Future<ImportedSettings> importSettings(String path) async {
     final current = ref.read(settingsProvider);
+    final text = File(path).readAsStringSync();
     final read = SettingsFile.read(
-      File(path).readAsStringSync(),
+      text,
       current: current,
       folderExists: (folder) => Directory(folder).existsSync(),
       onMac: Platform.isMacOS,
     );
+    final scripts = SettingsFile.scriptsIn(text, current: current).length;
     ref
         .read(settingsProvider.notifier)
         .replace(read.copyWith(hotkey: current.hotkey));
     final held =
         read.hotkey == current.hotkey || await changeHotkey(read.hotkey);
     _search(state.query);
-    return held;
+    return (hotkeyHeld: held, scriptsLeftOut: scripts);
   }
 
   /// Lets go of the hotkey, so pressing it can be read as a new choice.

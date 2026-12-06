@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../scripts/script_command.dart';
 import 'settings.dart';
 
 /// Settings as a file to carry to another computer: what `settings.json`
@@ -19,6 +20,10 @@ abstract final class SettingsFile {
   /// here are kept, and with none left the choice stays as [current]
   /// has it. A hotkey that needs Cmd is kept only [onMac]. Whoever has
   /// settings to bring in has no need of the welcome.
+  ///
+  /// Scripts are not taken: a script is a program that runs as its
+  /// keyword is typed, and a file from someone else should not be able
+  /// to add one. [scriptsIn] says which were left out.
   static Settings read(
     String text, {
     required Settings current,
@@ -58,7 +63,7 @@ abstract final class SettingsFile {
       clipboardFiles: read.clipboardFiles,
       snippets: read.snippets,
       scenes: read.scenes,
-      scripts: read.scripts,
+      scripts: current.scripts,
       files: read.files,
       fileFolders: folders == null || folders.isEmpty
           ? current.fileFolders
@@ -70,5 +75,25 @@ abstract final class SettingsFile {
           : current.notesFolder,
       keywords: read.keywords,
     );
+  }
+
+  /// The scripts in [text] that [current] does not already have; none
+  /// when it is not a settings file.
+  static List<ScriptCommand> scriptsIn(
+    String text, {
+    required Settings current,
+  }) {
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      return const [];
+    }
+    if (json is! Map<String, Object?>) return const [];
+    final here = {for (final s in current.scripts) jsonEncode(s.toJson())};
+    return [
+      for (final script in Settings.fromJson(json).scripts)
+        if (!here.contains(jsonEncode(script.toJson()))) script,
+    ];
   }
 }

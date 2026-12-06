@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../platform.dart';
+import 'mac_signature.dart';
 
 /// The app bundle [executable] runs from, such as
 /// `/Applications/watson.app`; null when it is not inside one.
@@ -28,13 +29,24 @@ rm -rf "$staging"
 ''';
 
 /// Replaces the app Watson runs from with the one in a downloaded zip.
+///
+/// When this copy is signed, the new app must be signed by the same
+/// team: the hash the zip was checked against came from the same place
+/// as the zip, and proves only that the two belong together.
 class MacUpdateInstaller implements UpdateInstaller {
-  MacUpdateInstaller({String? executable, int? appPid, this.reopen = true})
-    : _executable = executable ?? Platform.resolvedExecutable,
-      _pid = appPid ?? pid;
+  MacUpdateInstaller({
+    String? executable,
+    int? appPid,
+    this.reopen = true,
+    this.teamOf = macTeamOf,
+  }) : _executable = executable ?? Platform.resolvedExecutable,
+       _pid = appPid ?? pid;
 
   final String _executable;
   final int _pid;
+
+  /// The team that signed an app, or null when none did.
+  final Future<String?> Function(String bundle) teamOf;
 
   /// Whether the new app is opened once it is in place.
   final bool reopen;
@@ -81,6 +93,14 @@ class MacUpdateInstaller implements UpdateInstaller {
           apps.length != 1 ||
           !Directory('${apps.single}/Contents/MacOS').existsSync()) {
         throw const UpdateFailure('The download could not be unpacked.');
+      }
+      // A copy nobody signed was built by hand, and has no one to match.
+      final mine = await teamOf(bundle);
+      if (mine != null && await teamOf(apps.single) != mine) {
+        throw const UpdateFailure(
+          'The download is not signed by the makers of this Watson, so it '
+          'was not installed.',
+        );
       }
       final script = File('${staging.path}/replace.sh')
         ..writeAsStringSync(_replace);

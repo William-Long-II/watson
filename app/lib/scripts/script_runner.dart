@@ -26,16 +26,20 @@ class ProcessScriptRunner implements ScriptRunner {
   }) async {
     final script = arguments.isEmpty ? program : arguments.last;
     final folder = File(script).parent;
+    // Batch files, and anything else the shell knows how to start.
+    final inShell =
+        !program.toLowerCase().endsWith('.exe') && arguments.isEmpty;
     final Process process;
     try {
       process = await Process.start(
         program,
-        [...arguments, query],
+        // The shell would read the words as part of its command, so a
+        // `&` in them would start another: there they are only in the
+        // environment.
+        [...arguments, if (!inShell || !Platform.isWindows) query],
         workingDirectory: folder.existsSync() ? folder.path : null,
         environment: {'WATSON_QUERY': query},
-        // Batch files, and anything else the shell knows how to start.
-        runInShell:
-            !program.toLowerCase().endsWith('.exe') && arguments.isEmpty,
+        runInShell: inShell,
       );
     } on ProcessException catch (error) {
       throw ScriptFailure('Could not start $program: ${error.message}');

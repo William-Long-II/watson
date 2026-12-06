@@ -265,22 +265,53 @@ class SettingsStore {
   final File? file;
   Settings _unsaved = const Settings();
 
+  /// Whether the file is there but could not be read, so that what it
+  /// holds is not known and must not be written over.
+  bool _unread = false;
+
+  /// Where settings that could not be read were put, for the user to
+  /// look at or put back; null when there were none.
+  String? get setAside => _setAside;
+  String? _setAside;
+
   /// The saved settings, or the defaults when there are none to read.
   /// With no file at all this is a new installation, which is yet to
   /// be welcomed.
+  ///
+  /// A file that is not settings is moved out of the way, and one that
+  /// cannot be opened is left alone: either way the defaults are used
+  /// and what was there is kept.
   Settings read() {
     final file = this.file;
     if (file == null) return _unsaved;
     if (!file.existsSync()) return const Settings(welcomed: false);
     try {
       final json = jsonDecode(file.readAsStringSync());
-      if (json is Map<String, Object?>) return Settings.fromJson(json);
+      if (json is Map<String, Object?>) {
+        _unread = false;
+        return Settings.fromJson(json);
+      }
     } on FormatException {
-      // Falls through to the defaults; the next change rewrites the file.
+      // Set aside below.
     } on FileSystemException {
-      // The same.
+      // Held by another program, perhaps only for now.
+      _unread = true;
+      return const Settings();
     }
+    _unread = !_moveAside(file);
     return const Settings();
+  }
+
+  /// Moves [file] to a name beside it. False when it is still there.
+  bool _moveAside(File file) {
+    final aside = '${file.path}.unreadable';
+    try {
+      file.renameSync(aside);
+      _setAside = aside;
+      return true;
+    } on FileSystemException {
+      return !file.existsSync();
+    }
   }
 
   void write(Settings settings) {
@@ -289,6 +320,10 @@ class SettingsStore {
       _unsaved = settings;
       return;
     }
+    // Not over settings nobody has read: they go aside first, and
+    // while they will not, the change lasts only until the app closes.
+    if (_unread && file.existsSync() && !_moveAside(file)) return;
+    _unread = false;
     try {
       file.parent.createSync(recursive: true);
       // Written beside the file and renamed, so a crash part-way leaves

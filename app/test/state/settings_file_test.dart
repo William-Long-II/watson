@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/scripts/script_command.dart';
 import 'package:watson/search/keywords.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
@@ -46,6 +47,26 @@ void main() {
 
       expect(back.toJson(), theirs.toJson());
       expect(SettingsFile.write(back), text);
+    });
+
+    test('scripts are not taken, and are named instead', () {
+      const mine = ScriptCommand(name: 'Mine', keyword: 'm', script: 'm.py');
+      const other = ScriptCommand(name: 'Other', keyword: 'o', script: 'o.py');
+      const current = Settings(scripts: [mine]);
+      final text = SettingsFile.write(
+        theirs.copyWith(scripts: const [mine, other]),
+      );
+
+      expect(read(text, current: current).scripts, [mine]);
+      expect(read(text).scripts, isEmpty);
+      expect(
+        [
+          for (final s in SettingsFile.scriptsIn(text, current: current))
+            s.name,
+        ],
+        ['Other'],
+      );
+      expect(SettingsFile.scriptsIn('not a file', current: current), isEmpty);
     });
 
     test('folders that are not on this computer are left out', () {
@@ -131,7 +152,9 @@ void main() {
       final file = File('${temp.path}/in.json')
         ..writeAsStringSync(SettingsFile.write(theirs));
 
-      expect(await controller().importSettings(file.path), isTrue);
+      final imported = await controller().importSettings(file.path);
+      expect(imported.hotkeyHeld, isTrue);
+      expect(imported.scriptsLeftOut, 0);
 
       final settings = container.read(settingsProvider);
       expect(settings.scheme, 'nord');
@@ -147,12 +170,33 @@ void main() {
       final file = File('${temp.path}/in.json')
         ..writeAsStringSync(SettingsFile.write(theirs));
 
-      expect(await controller().importSettings(file.path), isFalse);
+      final imported = await controller().importSettings(file.path);
+      expect(imported.hotkeyHeld, isFalse);
 
       final settings = container.read(settingsProvider);
       expect(settings.hotkey, Hotkey.altSpace);
       expect(settings.scheme, 'nord');
       expect(container.read(barControllerProvider).hotkey, Hotkey.altSpace);
+    });
+
+    test('import leaves scripts out and says how many', () async {
+      await controller().start();
+      final file = File('${temp.path}/in.json')
+        ..writeAsStringSync(
+          SettingsFile.write(
+            theirs.copyWith(
+              scripts: const [
+                ScriptCommand(name: 'Theirs', keyword: 't', script: 't.py'),
+              ],
+            ),
+          ),
+        );
+
+      final imported = await controller().importSettings(file.path);
+
+      expect(imported.scriptsLeftOut, 1);
+      expect(container.read(settingsProvider).scripts, isEmpty);
+      expect(container.read(settingsProvider).scheme, 'nord');
     });
 
     test('a file that is not settings changes nothing', () async {
