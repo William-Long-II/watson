@@ -1,7 +1,7 @@
 # Watson
 
-A keyboard launcher for Windows and macOS. Press Alt+Space (Option+Space
-on a Mac), type a few letters, press Enter.
+A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
+(Option+Space on a Mac), type a few letters, press Enter.
 
 - Apps, files and folders by name
 - Open windows and browser tabs
@@ -21,6 +21,12 @@ Download from the [newest release](https://github.com/William-Long-II/watson/rel
 - **macOS:** unzip `Watson-<version>-macos.zip` and move the app into
   Applications. It is not yet signed by Apple, so the first time,
   right-click it and choose Open.
+- **Linux (new, and little tried):** unpack
+  `Watson-<version>-linux-x64.tar.gz` somewhere in your home folder and
+  run `watson/watson`; `watson/add-to-menu.sh` puts it in the desktop's
+  menu. It needs GTK 3 and an X11 session. Under Wayland the hotkey
+  cannot be claimed: give your desktop a keyboard shortcut that runs
+  `watson`, which shows the bar of the copy already running.
 
 After that Watson offers newer versions itself, under Settings → About
 and as "Update Watson" in the bar.

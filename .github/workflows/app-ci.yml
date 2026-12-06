@@ -91,7 +91,7 @@ jobs:
       - run: flutter build linux --release
       # The real app, on a display nobody sees.
       - name: Smoke test
-        run: xvfb-run -a sh -c 'openbox & sleep 1; tool/linux_smoke.sh'
+        run: xvfb-run -a sh -c 'openbox --config-file tool/linux_smoke_openbox.xml & sleep 1; tool/linux_smoke.sh'
       - run: tool/package_linux.sh
       - uses: actions/upload-artifact@v4
         with:

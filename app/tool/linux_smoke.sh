@@ -4,7 +4,7 @@
 # time, hides, answers its hotkey, and that a second copy hands over.
 # Meant for xvfb in CI, with a window manager running:
 #
-#     xvfb-run -a sh -c 'openbox & sleep 1; tool/linux_smoke.sh'
+#     xvfb-run -a sh -c 'openbox --config-file tool/linux_smoke_openbox.xml & sleep 1; tool/linux_smoke.sh'
 set -eu
 cd "$(dirname "$0")/.."
 app=$PWD/build/linux/x64/release/bundle/watson
