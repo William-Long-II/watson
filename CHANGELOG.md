@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A long list of files no longer slows typing (#124)** - A search
+  used to look through every file between one key and the next, up to
+  20 ms with the 100,000 the index may hold. A list of more than
+  20,000 is now looked through a part at a time: apps and commands
+  are listed at once, files join them when they are found, and typing
+  is held up 5 ms at most. Measured up to 500,000 files.
+
 ## [2.3.0] - 2026-12-06
 
 ### Changed
