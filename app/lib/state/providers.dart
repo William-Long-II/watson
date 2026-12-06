@@ -7,6 +7,7 @@ import '../calc/calculator_source.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../files/files_source.dart';
+import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../notes/notes_source.dart';
 import '../platform/platform.dart';
@@ -75,6 +76,13 @@ final clipboardHistoryProvider = Provider<ClipboardHistory>(
 
 final fileCatalogProvider = Provider<FileCatalog>(
   (ref) => throw UnimplementedError('fileCatalogProvider has no override'),
+);
+
+/// Tells of what comes and goes in a folder. Until overridden no
+/// folder can be watched, and each is looked through on a timer.
+final watchFolderProvider = Provider<WatchFolder>(
+  (ref) =>
+      (folder, {required recursive}) => null,
 );
 
 final userFoldersProvider = Provider<UserFolders>(

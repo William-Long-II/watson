@@ -39,7 +39,7 @@ Run it after any change to the window, focus or search path.
 | `lib/web` | Web searches and their source | `search` |
 | `lib/clipboard` | Clipboard history and its source | `search` |
 | `lib/switcher` | Open windows and browser tabs as results | `search`, `platform` |
-| `lib/files` | Files and folders by name, and the walk that finds them | `search` |
+| `lib/files` | Files and folders by name, the walk that finds them, the watch that keeps them current and the copy kept between runs | `search` |
 | `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
 | `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |

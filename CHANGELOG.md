@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Apps and files are kept current (#116)** - A newly installed app
+  used to be missing until Watson was restarted, and a new file until
+  the bar was opened more than five minutes after the last look. Now
+  the folders are watched: an app or a file appears a second or two
+  after it does on disk, with no look through everything. What was
+  found is kept between runs, so files are there as soon as Watson
+  starts. Everything is still looked through in full every half hour,
+  in the background, for what watching missed. On Linux folders below
+  the chosen ones cannot be watched, and files are looked for as the
+  bar opens, as before.
+
+### Added
+
+- **Reindex Apps and Files** - A command in the bar, and "Look again"
+  beside the count of apps in Settings, for when something is missing.
+- Settings says when there are more files than Watson keeps.
+
 ## [2.1.0] - 2026-12-05
 
 ### Added

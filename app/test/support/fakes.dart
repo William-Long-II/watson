@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
+import 'package:watson/files/folder_watch.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
@@ -126,17 +127,45 @@ class FakeFileCatalog implements FileCatalog {
   var files = <String>[];
   final scans = <List<String>>[];
 
+  /// What was kept from the last time Watson ran, if anything.
+  List<String>? kept;
+  var forgotten = 0;
+
+  /// The paths each [look] was asked about.
+  final looks = <List<String>>[];
+
   @override
   Future<List<FileEntry>> scan(List<String> folders) async {
     scans.add(folders);
-    return [
-      for (final path in files)
-        if (path.endsWith('\\'))
-          _entry(path.substring(0, path.length - 1), isFolder: true)
-        else
-          _entry(path),
-    ];
+    return _entries(files);
   }
+
+  /// Those of the paths asked about that are in [files], and what is
+  /// in the ones that are folders.
+  @override
+  Future<List<FileEntry>> look(List<String> paths, List<String> folders) async {
+    looks.add(paths);
+    return _entries([
+      for (final file in files)
+        if (paths.any((path) => file == path || file.startsWith('$path\\')))
+          file,
+    ]);
+  }
+
+  @override
+  Future<List<FileEntry>?> recall(List<String> folders) async =>
+      kept == null ? null : _entries(kept!);
+
+  @override
+  void forget() => forgotten++;
+
+  static List<FileEntry> _entries(List<String> paths) => [
+    for (final path in paths)
+      if (path.endsWith('\\'))
+        _entry(path.substring(0, path.length - 1), isFolder: true)
+      else
+        _entry(path),
+  ];
 
   static FileEntry _entry(String path, {bool isFolder = false}) {
     final slash = path.lastIndexOf('\\');
@@ -218,12 +247,49 @@ class FakeIconSource implements IconSource {
 class FakeAppCatalog implements AppCatalog {
   FakeAppCatalog(this.names);
 
-  final List<String> names;
+  /// Changed by a test to stand for an app installed or removed.
+  List<String> names;
+  var scans = 0;
 
   @override
-  Future<List<AppEntry>> scan() async => [
-    for (final name in names) AppEntry(name: name, path: 'C:\\apps\\$name.lnk'),
+  List<String> folders = const [];
+
+  @override
+  Future<List<AppEntry>> scan() async {
+    scans++;
+    return [
+      for (final name in names)
+        AppEntry(name: name, path: 'C:\\apps\\$name.lnk'),
+    ];
+  }
+}
+
+/// Folders a test can say something happened in. Only those in
+/// [watchable] can be watched; the rest are as Linux has them.
+class FakeFolders {
+  /// Null for any folder at all.
+  Set<String>? watchable = const {};
+  final _watched = <String, StreamController<FolderEvent>>{};
+
+  /// The folders being watched now.
+  List<String> get watched => [
+    for (final entry in _watched.entries)
+      if (entry.value.hasListener) entry.key,
   ];
+
+  Stream<FolderEvent>? watch(String folder, {required bool recursive}) {
+    if (!(watchable?.contains(folder) ?? true)) return null;
+    return (_watched[folder] = StreamController<FolderEvent>()).stream;
+  }
+
+  void created(String folder, String path) =>
+      _watched[folder]!.add(FolderEvent(path, created: true));
+
+  void removed(String folder, String path) =>
+      _watched[folder]!.add(FolderEvent(path, created: false));
+
+  /// The OS stops telling of [folder].
+  void fail(String folder) => _watched[folder]!.addError(StateError('lost'));
 }
 
 /// Prints [printed] for every run, or fails with [failure], and keeps
@@ -312,6 +378,7 @@ class Fakes {
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
   final files = FakeFileCatalog();
+  final watching = FakeFolders();
   final folders = FakeFolderPicker();
   final switcher = FakeWindowSwitcher();
   final scripts = FakeScriptRunner();
@@ -345,6 +412,7 @@ class Fakes {
     settingsStoreProvider.overrideWithValue(settings),
     signInLaunchProvider.overrideWithValue(signIn),
     fileCatalogProvider.overrideWithValue(files),
+    watchFolderProvider.overrideWithValue(watching.watch),
     folderPickerProvider.overrideWithValue(folders),
     windowSwitcherProvider.overrideWithValue(switcher),
     noteStoreProvider.overrideWithValue(notes),

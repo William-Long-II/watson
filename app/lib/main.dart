@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart';
 
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
+import 'files/folder_watch.dart';
 import 'notes/note_store.dart';
 import 'platform/channel_platform.dart';
 import 'platform/linux/linux_platform.dart';
@@ -46,7 +47,10 @@ void main() {
       iconStoreProvider.overrideWithValue(
         IconStore(file: File(at('icons.bin'))),
       ),
-      fileCatalogProvider.overrideWithValue(DiskFileCatalog()),
+      fileCatalogProvider.overrideWithValue(
+        DiskFileCatalog(kept: File(at('files.txt'))),
+      ),
+      watchFolderProvider.overrideWithValue(watchOnDisk),
       folderPickerProvider.overrideWithValue(ChannelFolderPicker()),
       windowSwitcherProvider.overrideWithValue(ChannelWindowSwitcher()),
       noteStoreProvider.overrideWithValue(NoteStore()),

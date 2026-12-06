@@ -3,6 +3,7 @@ import 'dart:io';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
+import 'folder_watch.dart';
 
 /// A file or folder the bar can open.
 class FileEntry {
@@ -23,9 +24,24 @@ class FileEntry {
       : '$folder${Platform.pathSeparator}$name';
 }
 
+/// The most files and folders that are kept. The deepest are the
+/// ones left out.
+const fileLimit = 100000;
+
 /// Finds what is in the folders the user chose.
 abstract interface class FileCatalog {
   Future<List<FileEntry>> scan(List<String> folders);
+
+  /// What is at [paths] now, and in those that are folders, as far as
+  /// a [scan] of [folders] would have found them.
+  Future<List<FileEntry>> look(List<String> paths, List<String> folders);
+
+  /// What the last [scan] of these same [folders] found, kept from
+  /// when Watson last ran. Null when nothing was kept for them.
+  Future<List<FileEntry>?> recall(List<String> folders);
+
+  /// Throws away what is kept for [recall].
+  void forget();
 }
 
 /// Files and folders, matched by name. Under an app that matches as
@@ -71,14 +87,30 @@ class FilesSource implements SearchSource {
   @override
   Future<void> refresh() async {}
 
+  /// Whether there were more than are kept.
+  bool get full => _files.length >= fileLimit;
+
   /// Replaces what is known with what is in [folders] now.
   Future<void> scan(List<String> folders) async {
     final mine = _latest = Object();
+    if (folders.isEmpty) _catalog.forget();
     final found = folders.isEmpty
         ? const <FileEntry>[]
         : await _catalog.scan(folders);
     // A scan started since, for other folders, has the say.
     if (!identical(mine, _latest)) return;
+    _know(found);
+  }
+
+  /// Until the first [scan] is back, knows what the last one of
+  /// [folders] found before Watson was closed.
+  Future<void> recall(List<String> folders) async {
+    if (_latest != null || folders.isEmpty) return;
+    final found = await _catalog.recall(folders);
+    if (found != null && _latest == null) _know(found);
+  }
+
+  void _know(List<FileEntry> found) {
     final icons = <String, String>{};
     for (final file in found) {
       final kind = _kind(file);
@@ -86,6 +118,61 @@ class FilesSource implements SearchSource {
     }
     _files = found;
     _icons = icons;
+  }
+
+  /// Takes in what [events] say came and went under [folders], without
+  /// a look through all of them.
+  Future<void> change(List<FolderEvent> events, List<String> folders) async {
+    final mine = _latest;
+    final separator = Platform.pathSeparator;
+    final gone = {for (final event in events) event.path.toLowerCase()};
+    final come = {
+      for (final event in events)
+        if (event.created) event.path,
+    };
+    final found = come.isEmpty
+        ? const <FileEntry>[]
+        : await _catalog.look(come.toList(), folders);
+    // A scan started since knows better.
+    if (!identical(mine, _latest)) return;
+
+    String pathOf(String folder, String key) =>
+        folder.endsWith(separator) ? '$folder$key' : '$folder$separator$key';
+    // Entries beside each other share a folder, asked about once.
+    final asked = <String, (String, bool)>{};
+    final kept = <FileEntry>[];
+    for (final file in _files) {
+      var answer = asked[file.folder];
+      if (answer == null) {
+        final lower = file.folder.toLowerCase();
+        answer = asked[file.folder] = (lower, _within(lower, gone));
+      }
+      final (folder, lost) = answer;
+      if (!lost && !gone.contains(pathOf(folder, file.key))) kept.add(file);
+    }
+    final icons = {..._icons};
+    final added = <String>{};
+    for (final file in found) {
+      if (kept.length >= fileLimit) break;
+      if (!added.add(pathOf(file.folder.toLowerCase(), file.key))) continue;
+      kept.add(file);
+      final kind = _kind(file);
+      if (kind != null) icons.putIfAbsent(kind, () => file.path);
+    }
+    _files = kept;
+    _icons = icons;
+  }
+
+  /// Whether [folder], or a folder it is in, is one of [paths].
+  static bool _within(String folder, Set<String> paths) {
+    final separator = Platform.pathSeparator;
+    var at = folder;
+    while (true) {
+      if (paths.contains(at)) return true;
+      final slash = at.lastIndexOf(separator);
+      if (slash <= 0) return false;
+      at = at.substring(0, slash);
+    }
   }
 
   /// What tells files with the same icon apart, or null when the file

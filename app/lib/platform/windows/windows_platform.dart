@@ -78,16 +78,23 @@ List<IconPixels?> _readIcons(List<String> paths) {
 class WindowsAppCatalog implements AppCatalog {
   @override
   Future<List<AppEntry>> scan() => Isolate.run(_scanApps);
+
+  @override
+  List<String> get folders => _startMenus();
+}
+
+List<String> _startMenus() {
+  final env = Platform.environment;
+  return [
+    '${env['ProgramData']}\\Microsoft\\Windows\\Start Menu\\Programs',
+    '${env['APPDATA']}\\Microsoft\\Windows\\Start Menu\\Programs',
+  ];
 }
 
 /// Runs in one go, with no awaits, so every shell call stays on the
 /// thread that initialised COM.
 List<AppEntry> _scanApps() {
-  final env = Platform.environment;
-  final roots = [
-    '${env['ProgramData']}\\Microsoft\\Windows\\Start Menu\\Programs',
-    '${env['APPDATA']}\\Microsoft\\Windows\\Start Menu\\Programs',
-  ];
+  final roots = _startMenus();
   final byName = <String, AppEntry>{};
   for (final root in roots) {
     final dir = Directory(root);

@@ -65,17 +65,19 @@ UserFolders macUserFolders() {
 
 /// The apps in the folders Finder and Launchpad show them from.
 class MacAppCatalog implements AppCatalog {
+  /// The user's own first: a copy there is the one they chose.
+  @override
+  List<String> get folders => [
+    '${Platform.environment['HOME'] ?? ''}/Applications',
+    '/Applications',
+    '/System/Applications',
+    '/System/Library/CoreServices/Applications',
+  ];
+
   @override
   Future<List<AppEntry>> scan() async {
-    final home = Platform.environment['HOME'] ?? '';
     final byName = <String, AppEntry>{};
-    // The user's own first: a copy there is the one they chose.
-    for (final root in [
-      '$home/Applications',
-      '/Applications',
-      '/System/Applications',
-      '/System/Library/CoreServices/Applications',
-    ]) {
+    for (final root in folders) {
       await _scan(Directory(root), root, 0, byName);
     }
     // Finder is an app like any other, kept where no folder above looks.
