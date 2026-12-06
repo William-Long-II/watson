@@ -48,7 +48,7 @@ abstract interface class FileCatalog {
 /// well, and only on letters typed together; `f words` lists files
 /// alone and matches more loosely.
 class FilesSource implements SearchSource {
-  FilesSource(this._catalog, {this.home});
+  FilesSource(this._catalog, {this.home, this.inOneGo = 20000});
 
   /// Settings may change it while the files stay known.
   String keyword = 'f';
@@ -118,6 +118,7 @@ class FilesSource implements SearchSource {
     }
     _files = found;
     _icons = icons;
+    _answered = null;
   }
 
   /// Takes in what [events] say came and went under [folders], without
@@ -161,6 +162,7 @@ class FilesSource implements SearchSource {
     }
     _files = kept;
     _icons = icons;
+    _answered = null;
   }
 
   /// Whether [folder], or a folder it is in, is one of [paths].
@@ -187,61 +189,146 @@ class FilesSource implements SearchSource {
 
   static final _spaces = RegExp(r'\s+');
 
+  /// As many as this are looked through in one go, at once: a
+  /// millisecond or two. More are looked through [_atATime], with the
+  /// window given a turn in between, and [search] answers when asked
+  /// again after [answer].
+  final int inOneGo;
+  static const _atATime = 4000;
+
+  /// What is being looked for, until [answer] has looked.
+  _Sought? _wanted;
+
+  /// What the last [answer] looked for and found.
+  _Sought? _answered;
+  List<FileEntry> _found = const [];
+  Object? _looking;
+
+  /// Whether [search] gave less than there is to find, and [answer]
+  /// would find the rest.
+  bool get waiting => _wanted != null;
+
   @override
   List<SearchResult> search(String query) {
     final typed = query.trimLeft().toLowerCase();
+    final _Sought sought;
     if (typed.startsWith('$keyword ')) {
       final wanted = typed.substring(keyword.length).trim();
-      final results = _find(wanted.split(_spaces), listed, listing: true);
-      if (results.isEmpty) {
-        // Say so, or the keyword looks as if it did nothing.
-        results.add(
-          SearchResult(
-            id: 'file:none',
-            title: 'No file is called “$wanted”',
-            subtitle: _files.isEmpty ? 'Choose folders in Settings' : null,
-            kind: ResultKind.file,
-            action: const NoAction(),
-            score: 0,
-            remembered: false,
-            exclusive: true,
-          ),
-        );
+      sought = _Sought(wanted, wanted.split(_spaces), listed, listing: true);
+    } else {
+      // One letter is in nearly every name.
+      final words = typed.trim();
+      if (words.length < 2) {
+        _wanted = null;
+        return const [];
       }
-      return results;
+      sought = _Sought(words, words.split(_spaces), shown, listing: false);
     }
-    // One letter is in nearly every name.
-    final words = typed.trim();
-    if (words.length < 2) return const [];
-    return _find(words.split(_spaces), shown, listing: false);
+
+    final List<SearchResult> results;
+    var looked = true;
+    if (_files.length <= inOneGo) {
+      final best = _Best(sought.limit);
+      _look(best, _files, 0, _files.length, sought);
+      results = _rows(best.hits, sought);
+    } else if (sought == _answered) {
+      results = _rows(_matched(_found, sought), sought);
+    } else {
+      // Until the whole list has been looked through: what the last
+      // look found that these words also fit, which is all there is of
+      // it when a letter was only added.
+      looked = false;
+      final narrowed =
+          _answered != null &&
+          _answered!.listing == sought.listing &&
+          sought.text.startsWith(_answered!.text);
+      results = _rows(narrowed ? _matched(_found, sought) : const [], sought);
+    }
+    _wanted = looked ? null : sought;
+    if (sought.listing && results.isEmpty) {
+      // Say so, or the keyword looks as if it did nothing.
+      results.add(
+        SearchResult(
+          id: 'file:none',
+          title: looked
+              ? 'No file is called “${sought.text}”'
+              : 'Looking through $count files…',
+          subtitle: _files.isEmpty ? 'Choose folders in Settings' : null,
+          kind: ResultKind.file,
+          action: const NoAction(),
+          score: 0,
+          remembered: false,
+          exclusive: true,
+        ),
+      );
+    }
+    return results;
   }
 
-  List<SearchResult> _find(
-    List<String> words,
-    int limit, {
-    required bool listing,
-  }) {
-    final hits = <(FileEntry, FuzzyMatch)>[];
-    for (final file in _files) {
-      final match = _match(words, file.key, scattered: listing);
-      if (match != null) hits.add((file, match));
+  /// Looks through the whole of a long list for what [search] was last
+  /// asked, a part at a time. True when it is done and [search] will
+  /// now answer in full; false when other words were asked for, or the
+  /// list changed, before it was.
+  Future<bool> answer() async {
+    final sought = _wanted;
+    if (sought == null) return false;
+    final mine = _looking = Object();
+    final files = _files;
+    final best = _Best(sought.limit);
+    for (var from = 0; from < files.length; from += _atATime) {
+      final to = from + _atATime < files.length
+          ? from + _atATime
+          : files.length;
+      _look(best, files, from, to, sought);
+      // Keys and frames waiting are seen to before the next part.
+      await Future<void>.delayed(Duration.zero);
+      if (!identical(mine, _looking) || !identical(files, _files)) {
+        return false;
+      }
     }
-    hits.sort((a, b) {
-      final byScore = b.$2.score.compareTo(a.$2.score);
-      return byScore != 0 ? byScore : a.$1.key.compareTo(b.$1.key);
-    });
+    _answered = sought;
+    _found = [for (final (file, _) in best.hits) file];
+    if (_wanted == sought) _wanted = null;
+    return true;
+  }
+
+  static void _look(
+    _Best best,
+    List<FileEntry> files,
+    int from,
+    int to,
+    _Sought sought,
+  ) {
+    for (var i = from; i < to; i++) {
+      final file = files[i];
+      final match = _match(sought.words, file.key, scattered: sought.listing);
+      if (match != null) best.add(file, match);
+    }
+  }
+
+  /// Those of [files] that [sought] fits, best first.
+  static List<(FileEntry, FuzzyMatch)> _matched(
+    List<FileEntry> files,
+    _Sought sought,
+  ) {
+    final best = _Best(sought.limit);
+    _look(best, files, 0, files.length, sought);
+    return best.hits;
+  }
+
+  List<SearchResult> _rows(List<(FileEntry, FuzzyMatch)> hits, _Sought sought) {
     return [
-      for (final (file, match) in hits.take(limit))
+      for (final (file, match) in hits)
         SearchResult(
           id: 'file:${file.path.toLowerCase()}',
           title: file.name,
           subtitle: _where(file.folder),
           kind: ResultKind.file,
           action: OpenPath(file.path),
-          score: listing ? match.score : match.score - _behindApps,
+          score: sought.listing ? match.score : match.score - _behindApps,
           highlights: match.positions,
           iconPath: _icons[_kind(file)],
-          exclusive: listing,
+          exclusive: sought.listing,
         ),
     ];
   }
@@ -278,5 +365,52 @@ class FilesSource implements SearchSource {
     return under && folder[home.length] == Platform.pathSeparator
         ? folder.substring(home.length + 1)
         : folder;
+  }
+}
+
+/// What a search of the files is for.
+class _Sought {
+  _Sought(this.text, this.words, this.limit, {required this.listing});
+
+  /// The words as typed, without the keyword.
+  final String text;
+  final List<String> words;
+
+  /// The most rows wanted.
+  final int limit;
+
+  /// Whether files alone are listed, and matched more loosely.
+  final bool listing;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Sought && other.text == text && other.listing == listing;
+
+  @override
+  int get hashCode => Object.hash(text, listing);
+}
+
+/// Keeps the best few of the matches it is given, best first: by
+/// score, and by name where scores are level.
+class _Best {
+  _Best(this.limit);
+
+  final int limit;
+  final hits = <(FileEntry, FuzzyMatch)>[];
+
+  static bool _before((FileEntry, FuzzyMatch) a, (FileEntry, FuzzyMatch) b) {
+    final byScore = a.$2.score.compareTo(b.$2.score);
+    return byScore != 0 ? byScore > 0 : a.$1.key.compareTo(b.$1.key) < 0;
+  }
+
+  void add(FileEntry file, FuzzyMatch match) {
+    final hit = (file, match);
+    if (hits.length == limit && !_before(hit, hits.last)) return;
+    var at = hits.length;
+    while (at > 0 && _before(hit, hits[at - 1])) {
+      at--;
+    }
+    hits.insert(at, hit);
+    if (hits.length > limit) hits.removeLast();
   }
 }

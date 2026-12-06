@@ -84,22 +84,62 @@ void main(List<String> arguments) {
   );
   kept.parent.deleteSync(recursive: true);
 
-  final source = FilesSource(_Found(shipped));
-  source.scan(roots).then((_) {
+  searches(roots);
+}
+
+/// How a search goes for lists of several sizes: how long until the
+/// answer, the longest the UI is held up on the way, and the memory
+/// the list takes.
+Future<void> searches(List<String> roots) async {
+  for (final size in [20000, 100000, 250000, 500000]) {
+    final before = ProcessInfo.currentRss;
+    final entries = walkFolders(roots, limit: size);
+    if (entries.length < size) {
+      stdout.writeln('no ${size ~/ 1000}k: only ${entries.length} entries');
+      break;
+    }
+    final source = FilesSource(_Found(entries));
+    await source.scan(roots);
+    final mb = (ProcessInfo.currentRss - before) / (1024 * 1024);
+    stdout.writeln(
+      '${size ~/ 1000}k entries, about ${mb.toStringAsFixed(0)} MB:',
+    );
     for (final query in ['re', 'report', 'f report 2024']) {
-      final clock = Stopwatch()..start();
-      const runs = 20;
-      var hits = 0;
-      for (var i = 0; i < runs; i++) {
-        hits = source.search(query).length;
+      // Something else that wants a turn, as keys and frames do: the
+      // longest it is kept waiting is the longest the UI is held up.
+      var longest = 0;
+      var running = true;
+      final gap = Stopwatch()..start();
+      Future<void> tick() async {
+        while (running) {
+          await Future<void>.delayed(Duration.zero);
+          if (gap.elapsedMicroseconds > longest) {
+            longest = gap.elapsedMicroseconds;
+          }
+          gap.reset();
+        }
       }
+
+      final ticking = tick();
+      await Future<void>.delayed(Duration.zero);
+      gap.reset();
+      longest = 0;
+      final clock = Stopwatch()..start();
+      final rows = source.search(query).length;
+      final atOnce = clock.elapsedMicroseconds;
+      if (source.waiting) await source.answer();
+      final whole = clock.elapsedMicroseconds;
+      final found = source.search(query).length;
+      running = false;
+      await ticking;
       stdout.writeln(
-        'search of ${query.length} letters: '
-        '${(clock.elapsedMicroseconds / runs / 1000).toStringAsFixed(2)} ms, '
-        '$hits rows',
+        '  ${query.length} letters: $found rows in '
+        '${(whole / 1000).toStringAsFixed(1)} ms '
+        '($rows at once, in ${(atOnce / 1000).toStringAsFixed(2)} ms); '
+        'UI held up at most ${(longest / 1000).toStringAsFixed(1)} ms',
       );
     }
-  });
+  }
 }
 
 class _Found implements FileCatalog {

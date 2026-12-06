@@ -46,14 +46,17 @@ Measured in December 2026 on a tree of 1.15 million files and folders:
 | The same with no limit on entries | 906,000 entries, 10.5 s |
 | With no limits at all | 1,151,000 entries, 44 s |
 | The kept index of 100,000 | 2.5 MB, written in 30 ms, read in 56 ms |
-| A search of 100,000, per keystroke | 7 to 20 ms, on the UI thread |
+| A search of 20,000, in one go | 2 to 9 ms |
+| A search of 100,000, a part at a time | 8 to 16 ms to the answer, the UI held up 5 ms at most |
+| A search of 500,000, a part at a time | 54 to 78 ms to the answer, the UI held up 2 ms at most |
 
-A search is what sets the limit: it runs on the UI thread at every
-keystroke, and ten times the entries would be ten times as long. Six
-deep holds 78% of that tree, and the limit on entries is reached first.
-The usual Desktop, Documents and Downloads of the same machine hold 333
-entries, walked in 13 ms. So the limits stay; raising them wants the
-search moved off the UI thread first.
+A list of more than 20,000 is looked through 4,000 at a time, with
+keys and frames seen to in between, so a search no longer sets the
+limit: the answer takes longer on a longer list, and typing does not.
+Six deep holds 78% of that tree, and the limit on entries is reached
+first. The usual Desktop, Documents and Downloads of the same machine
+hold 333 entries, walked in 13 ms. The limits stay for now; what a
+higher one costs is the walk and the memory, not the typing.
 
 ## Layout
 
@@ -88,7 +91,9 @@ search moved off the UI thread first.
 - **A source answers a keystroke from memory.** `SearchSource.search`
   runs on the UI thread on every key. Anything slow goes in `refresh`,
   which fills the snapshot `search` reads. The Tauri app's slow
-  keystrokes came from breaking this.
+  keystrokes came from breaking this. A long list of files is the one
+  thing too big for that: `search` gives what it has, and
+  `FilesSource.answer` looks through the rest a part at a time.
 - **The OS sits behind a contract.** Providers for the window, opener,
   icons, app catalog and usage file have no default, so a test that
   forgets a fake fails instead of touching the machine. Fakes are in
