@@ -119,6 +119,11 @@ class ChannelBarWindow implements BarWindow {
 
 /// Whether the OS starts Watson at sign-in, which the runner reads and
 /// writes.
+/// Who signed the file at [path], as Windows names them; null when it
+/// is unsigned or Windows does not trust the signature. Windows only.
+Future<String?> windowsSignerOf(String path) =>
+    const MethodChannel('watson/window').invokeMethod<String>('signerOf', path);
+
 class ChannelSignInLaunch implements SignInLaunch {
   static const _channel = MethodChannel('watson/window');
 

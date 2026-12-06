@@ -137,7 +137,9 @@ time.
 use affects the order, the web searches, the snippets and the folders
 files are looked for in, and whether the welcome has been shown: an
 installation with no such file yet is a new one. Anything in it that this version does not understand keeps
-its default.
+its default. A file that cannot be read as settings at all is renamed
+to `settings.json.unreadable` and Watson starts with its own, saying so
+under About; one that another program is holding is not written over.
 
 About in Settings writes all of that to `watson-settings.json` in a
 folder you choose, and reads such a file back in, which is how settings
@@ -146,8 +148,10 @@ go from one computer to another. The file is `settings.json` with
 taken from a file without them. Reading one in replaces the settings
 here, except that folders which are not on this computer are left out
 (with none of them here, yours are kept), a hotkey another app holds is
-not taken, and one that needs Cmd is taken only on a Mac. Notes, the
-clipboard history and what was opened most are not in it.
+not taken, and one that needs Cmd is taken only on a Mac. Scripts are
+never taken, since a script is a program that runs as its keyword is
+typed; Watson says how many it left out. Notes, the clipboard history
+and what was opened most are not in it.
 
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
 value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
@@ -272,7 +276,9 @@ unless that is switched off in Settings under About. It reads
 version newer than its own there and as "Update Watson" in the bar.
 Nothing is installed until you say so. The installer is taken only
 from this repository's releases, must hash to what the manifest says,
-and is run without its pages; it waits for Watson to close, replaces
+must be signed by whoever signed the Watson that is running (on
+Windows and the Mac, where a release is signed; a copy built by hand
+is signed by nobody and does not ask), and is run without its pages; it waits for Watson to close, replaces
 it and opens the new one.
 
 On the Mac the download is a zip of the app. Watson unpacks it beside
@@ -325,7 +331,9 @@ keyword, a space and some words runs the script and lists what it
 prints. Add one in Settings under Scripts.
 
 The words are the script's last argument and are also in
-`WATSON_QUERY`. It runs in its own folder, with nothing on stdin, and
+`WATSON_QUERY`. On Windows a batch file, or anything else `cmd` has to
+start, gets them in `WATSON_QUERY` alone, because `cmd` would read
+them as part of its command. It runs in its own folder, with nothing on stdin, and
 is ended after five seconds. It is started by `python`, `node`,
 `ruby`, `sh` or `powershell -File` according to its extension, by the
 program given in Settings if there is one, and otherwise as a program

@@ -68,7 +68,10 @@ jobs:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-        run: tool/sign_mac.sh
+        run: |
+          tool/sign_mac.sh
+          # As the updater will read it: an app it would refuse is not published.
+          dart run tool/mac_team.dart build/macos/Build/Products/Release/watson.app
 
       - name: Say so when it is not signed
         if: env.SIGNING != 'true'

@@ -5,8 +5,11 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <softpub.h>
 #include <uiautomation.h>
+#include <wincrypt.h>
 #include <windowsx.h>
+#include <wintrust.h>
 
 #include <cstring>
 #include <functional>
@@ -199,6 +202,48 @@ void AnswerOffThread(HWND window, std::unique_ptr<MethodResult> result,
     // destroyed on the thread that made it.
     PostMessage(window, kReplyMessage, 0, reinterpret_cast<LPARAM>(reply));
   }).detach();
+}
+
+// Who signed the file at `path`, as the subject of their certificate,
+// when Windows trusts the signature; empty when it is unsigned, has
+// been changed since, or is signed by someone Windows does not trust.
+// Nothing is fetched to find out, so it does not wait on the network.
+std::wstring SignerOf(const std::wstring& path) {
+  WINTRUST_FILE_INFO file = {};
+  file.cbStruct = sizeof(file);
+  file.pcwszFilePath = path.c_str();
+  WINTRUST_DATA data = {};
+  data.cbStruct = sizeof(data);
+  data.dwUIChoice = WTD_UI_NONE;
+  data.fdwRevocationChecks = WTD_REVOKE_NONE;
+  data.dwUnionChoice = WTD_CHOICE_FILE;
+  data.pFile = &file;
+  data.dwStateAction = WTD_STATEACTION_VERIFY;
+  data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+  GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+  const HWND nobody = static_cast<HWND>(INVALID_HANDLE_VALUE);
+  std::wstring subject;
+  if (WinVerifyTrust(nobody, &action, &data) == ERROR_SUCCESS) {
+    CRYPT_PROVIDER_DATA* provider =
+        WTHelperProvDataFromStateData(data.hWVTStateData);
+    CRYPT_PROVIDER_SGNR* signer =
+        provider ? WTHelperGetProvSignerFromChain(provider, 0, FALSE, 0)
+                 : nullptr;
+    CRYPT_PROVIDER_CERT* certificate =
+        signer ? WTHelperGetProvCertFromChain(signer, 0) : nullptr;
+    if (certificate && certificate->pCert) {
+      DWORD as = CERT_X500_NAME_STR;
+      const DWORD size = CertGetNameStringW(
+          certificate->pCert, CERT_NAME_RDN_TYPE, 0, &as, nullptr, 0);
+      std::vector<wchar_t> name(size);
+      CertGetNameStringW(certificate->pCert, CERT_NAME_RDN_TYPE, 0, &as,
+                         name.data(), size);
+      subject = name.data();
+    }
+  }
+  data.dwStateAction = WTD_STATEACTION_CLOSE;
+  WinVerifyTrust(nobody, &action, &data);
+  return subject;
 }
 
 std::wstring ProcessPath(DWORD pid) {
@@ -687,6 +732,20 @@ bool FlutterWindow::OnCreate() {
           const std::string name = *title;
           AnswerOffThread(GetHandle(), std::move(result), [id, at, name] {
             return SelectTab(id, at, name);
+          });
+        } else if (call.method_name() == "signerOf") {
+          const auto* path = std::get_if<std::string>(call.arguments());
+          if (!path) {
+            result->Error("bad-args", "signerOf takes a path");
+            return;
+          }
+          const std::wstring file = Wide(*path);
+          AnswerOffThread(GetHandle(), std::move(result), [file] {
+            const std::wstring signer = SignerOf(file);
+            return signer.empty()
+                       ? flutter::EncodableValue()
+                       : flutter::EncodableValue(Utf8(
+                             signer.data(), static_cast<int>(signer.size())));
           });
         } else if (call.method_name() == "quit") {
           result->Success();

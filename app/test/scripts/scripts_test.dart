@@ -519,9 +519,17 @@ void main() {
       );
     }
 
-    test('is given the query twice, and run in its own folder', () async {
-      final printed = await run('echo %1/%WATSON_QUERY%/%CD%', query: 'word');
-      expect(printed.trim(), 'word/word/${folder.path}');
+    test('is given the query, and run in its own folder', () async {
+      final printed = await run('echo %WATSON_QUERY%/%CD%', query: 'word');
+      expect(printed.trim(), 'word/${folder.path}');
+    });
+
+    test('the words are never part of the command it is started by', () async {
+      // Each would start a second command were it read by the shell.
+      for (final query in ['a&echo MORE', 'a"&echo MORE', 'a|echo MORE']) {
+        final printed = await run('echo [%1]', query: query);
+        expect(printed.trim(), '[]', reason: query);
+      }
     });
 
     test('that fails gives its status and what it said', () async {

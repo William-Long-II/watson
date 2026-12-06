@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Settings that cannot be read are no longer lost (#130)** - A
+  `settings.json` that was cut short or was not settings used to be
+  replaced by the defaults at the next change, taking snippets, scenes,
+  scripts and web searches with it. It is now set aside as
+  `settings.json.unreadable`, and Settings says so under About. A file
+  another program is holding is not written over.
+- **An update must be signed by the makers of the Watson that is
+  running (#130)** - On Windows and the Mac the updater checked a
+  download only against a hash published beside it. It now also
+  refuses an installer or app that is not signed by whoever signed the
+  copy in use.
+- **Words typed for a batch-file script cannot run another command
+  (#130)** - On Windows they were handed to `cmd` as part of its
+  command, where an `&` starts a second one. A batch file now gets
+  them in `WATSON_QUERY` only, and no longer as `%1`.
+
+### Changed
+
+- **Importing a settings file no longer brings in its scripts (#130)** -
+  A script is a program that runs as its keyword is typed, so a file
+  from somewhere else cannot add one. Watson says how many it left out.
+
 ## [2.4.0] - 2026-12-06
 
 ### Added

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/platform/macos/mac_signature.dart';
 import 'package:watson/platform/macos/mac_update.dart';
 import 'package:watson/platform/platform.dart';
 
@@ -41,6 +42,21 @@ void main() {
       ),
       contains('Move Watson into Applications'),
     );
+  });
+
+  test('the team is read from what codesign prints', () {
+    expect(
+      macTeamIn(
+        'Executable=/Applications/watson.app/Contents/MacOS/watson\n'
+        'Authority=Developer ID Application: Someone (AB12CD34EF)\n'
+        'TeamIdentifier=AB12CD34EF\n'
+        'Runtime Version=15.0.0\n',
+      ),
+      'AB12CD34EF',
+    );
+    // Signed by nobody in particular, as a build made by hand is.
+    expect(macTeamIn('Signature=adhoc\nTeamIdentifier=not set\n'), isNull);
+    expect(macTeamIn(''), isNull);
   });
 
   group('on a Mac', skip: !Platform.isMacOS, () {
@@ -85,6 +101,38 @@ void main() {
     });
 
     tearDown(() => folder.deleteSync(recursive: true));
+
+    test('an app signed by another team is not put in', () async {
+      final zip = await zipOf('new');
+      final asked = <String>[];
+
+      await expectLater(
+        MacUpdateInstaller(
+          executable: '$bundle/Contents/MacOS/watson',
+          appPid: pid,
+          reopen: false,
+          teamOf: (app) async {
+            asked.add(app);
+            return app == bundle ? 'AB12CD34EF' : 'ZZ99ZZ99ZZ';
+          },
+        ).install(zip),
+        throwsA(
+          isA<UpdateFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('not signed by the makers'),
+          ),
+        ),
+      );
+
+      expect(asked, hasLength(2));
+      expect(installed(), 'old');
+      expect(Directory('${folder.path}/Apps').listSync(), hasLength(1));
+    });
+
+    test('codesign finds no team in an app made by hand', () async {
+      expect(await macTeamOf(bundle), isNull);
+    });
 
     test('replaces the app once Watson has closed', () async {
       final zip = await zipOf('new');
