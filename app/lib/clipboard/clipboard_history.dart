@@ -111,6 +111,10 @@ class ClipboardHistory {
   /// How many entries are kept; the oldest go first.
   static const limit = 100;
 
+  /// How long an entry is kept. What was copied may be private, and is
+  /// not left on disk for good.
+  static const keptFor = Duration(days: 30);
+
   /// How many of those may be pictures, which are far larger.
   static const imageLimit = 20;
 
@@ -171,7 +175,12 @@ class ClipboardHistory {
 
   /// Puts [entry] at the front, in place of any earlier copy of it.
   void _add(ClipboardEntry entry) {
-    _entries.removeWhere((other) => other._identity == entry._identity);
+    final now = _now();
+    _entries.removeWhere(
+      (other) =>
+          other._identity == entry._identity ||
+          now.difference(other.copied) > keptFor,
+    );
     _entries.insert(0, entry);
     var pictures = 0;
     _entries.removeWhere(
@@ -210,6 +219,7 @@ class ClipboardHistory {
   void _load() {
     final file = this.file;
     if (file == null || !file.existsSync()) return;
+    var aged = false;
     try {
       final json = jsonDecode(file.readAsStringSync());
       if (json is! Map || json['entries'] is! List) return;
@@ -221,7 +231,15 @@ class ClipboardHistory {
             (images == null || !File(imagePath(entry)).existsSync())) {
           continue;
         }
+        if (_now().difference(entry.copied) > keptFor) {
+          aged = true;
+          continue;
+        }
         _entries.add(entry);
+      }
+      if (aged) {
+        _save();
+        _deleteUnusedImages();
       }
     } on FormatException {
       // Starts empty; the next copy rewrites the file.

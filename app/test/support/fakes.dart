@@ -98,8 +98,18 @@ class FakeSignInLaunch implements SignInLaunch {
 class FakeClipboard implements TextClipboard {
   final copied = <String>[];
 
+  /// Whether another app holds the clipboard, so that no copy is made.
+  bool busy = false;
+
+  void _open() {
+    if (busy) throw Exception('clipboard-busy');
+  }
+
   @override
-  Future<void> copy(String text) async => copied.add(text);
+  Future<void> copy(String text) async {
+    _open();
+    copied.add(text);
+  }
 
   /// What [read] finds.
   String? text;
@@ -111,10 +121,16 @@ class FakeClipboard implements TextClipboard {
   final copiedFiles = <List<String>>[];
 
   @override
-  Future<void> copyImage(String pngPath) async => copiedImages.add(pngPath);
+  Future<void> copyImage(String pngPath) async {
+    _open();
+    copiedImages.add(pngPath);
+  }
 
   @override
-  Future<void> copyFiles(List<String> paths) async => copiedFiles.add(paths);
+  Future<void> copyFiles(List<String> paths) async {
+    _open();
+    copiedFiles.add(paths);
+  }
 }
 
 class FakeOpener implements Opener {
@@ -146,9 +162,17 @@ class FakeFileCatalog implements FileCatalog {
   /// The paths each [look] was asked about.
   final looks = <List<String>>[];
 
+  /// A scan waits for this, when a test wants one under way.
+  Completer<void>? hold;
+
+  /// What a scan fails with, when it should.
+  Exception? failure;
+
   @override
   Future<List<FileEntry>> scan(List<String> folders) async {
     scans.add(folders);
+    if (failure case final failure?) throw failure;
+    await hold?.future;
     return _entries(files);
   }
 
@@ -248,10 +272,14 @@ class FakeIconSource implements IconSource {
   /// The paths of each [load], in order.
   final asked = <List<String>>[];
 
+  /// What a load fails with, when it should.
+  Exception? failure;
+
   @override
   Future<List<IconPixels?>> load(List<String> paths) async {
     loads++;
     asked.add(paths);
+    if (failure case final failure?) throw failure;
     return [for (final path in paths) icons[path]];
   }
 }
@@ -263,12 +291,16 @@ class FakeAppCatalog implements AppCatalog {
   List<String> names;
   var scans = 0;
 
+  /// A scan waits for this, when a test wants one under way.
+  Completer<void>? hold;
+
   @override
   List<String> folders = const [];
 
   @override
   Future<List<AppEntry>> scan() async {
     scans++;
+    await hold?.future;
     return [
       for (final name in names)
         AppEntry(name: name, path: 'C:\\apps\\$name.lnk'),
@@ -340,6 +372,9 @@ class FakeUpdates implements UpdateFeed, UpdateInstaller {
 
   /// Why a download fails, when it should.
   String? downloadFailure;
+
+  /// Something nobody planned for, thrown by the next look or download.
+  Exception? surprise;
   int looks = 0;
   final downloaded = <String>[];
   final installed = <String>[];
@@ -353,6 +388,7 @@ class FakeUpdates implements UpdateFeed, UpdateInstaller {
   @override
   Future<String> manifest() async {
     looks++;
+    if (surprise case final surprise?) throw surprise;
     return manifest_ ??
         (throw const UpdateFailure('No release has been published yet.'));
   }
@@ -363,6 +399,7 @@ class FakeUpdates implements UpdateFeed, UpdateInstaller {
     void Function(double done)? onProgress,
   }) async {
     if (downloadFailure case final failure?) throw UpdateFailure(failure);
+    if (surprise case final surprise?) throw surprise;
     downloaded.add(release.url);
     onProgress?.call(1);
     return 'C:\\data\\updates\\setup-${release.version}.exe';

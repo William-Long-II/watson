@@ -38,6 +38,21 @@ void main(List<String> arguments) {
       ? linuxDataDirectory()
       : watsonDataDirectory();
   String at(String name) => '${data.path}${Platform.pathSeparator}$name';
+  if (!Platform.isWindows) {
+    // What was copied, and what is opened most, are the user's alone.
+    // Windows keeps each user's data folder from the others already.
+    try {
+      data.createSync(recursive: true);
+      unawaited(
+        Process.run('chmod', [
+          '700',
+          data.path,
+        ]).then<void>((_) {}, onError: (Object _) {}),
+      );
+    } on FileSystemException {
+      // Made, if it can be, by whatever is first written there.
+    }
+  }
 
   final container = ProviderContainer(
     overrides: [

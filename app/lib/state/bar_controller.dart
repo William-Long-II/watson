@@ -117,6 +117,40 @@ class BarState {
   }
 }
 
+/// Runs one piece of work at a time. Asked for it again meanwhile, it
+/// runs once more when that is done, however often it was asked. A run
+/// that fails is passed over: whatever asks next tries again.
+class _OneAtATime {
+  _OneAtATime(this._work);
+
+  final Future<void> Function() _work;
+  Future<void>? _running;
+  bool _again = false;
+
+  Future<void> call() {
+    if (_running != null) {
+      _again = true;
+      return _running!;
+    }
+    return _running = _run();
+  }
+
+  Future<void> _run() async {
+    try {
+      do {
+        _again = false;
+        try {
+          await _work();
+        } on Exception {
+          // Passed over.
+        }
+      } while (_again);
+    } finally {
+      _running = null;
+    }
+  }
+}
+
 /// How bringing in a settings file went.
 typedef ImportedSettings = ({bool hotkeyHeld, int scriptsLeftOut});
 
@@ -126,6 +160,8 @@ final barControllerProvider = NotifierProvider<BarController, BarState>(
 
 class BarController extends Notifier<BarState> {
   bool _dismissing = false;
+  late final _appScan = _OneAtATime(_scanApps);
+  late final _fileScan = _OneAtATime(_scanFiles);
 
   /// How long a look through folders that cannot be watched is
   /// trusted before the bar being opened starts another.
@@ -197,7 +233,16 @@ class BarController extends Notifier<BarState> {
       settingsProvider.select((s) => s.notesFolder),
       (_, _) => _readNotes(),
     );
-    ref.listen(settingsProvider, (_, settings) => _watchClipboard(settings));
+    ref.listen(settingsProvider, (before, settings) {
+      _watchClipboard(settings);
+      // Turned off, what was kept goes too: it is not left on disk for
+      // a setting that says nothing is kept.
+      if (before != null &&
+          before.clipboardHistory &&
+          !settings.clipboardHistory) {
+        ref.read(clipboardHistoryProvider).clear();
+      }
+    });
     ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
     ref.listen(settingsProvider.select((s) => s.openWindows), (_, find) {
       if (!find) ref.read(windowsSourceProvider).forget();
@@ -225,7 +270,12 @@ class BarController extends Notifier<BarState> {
     }
 
     final clock = Stopwatch()..start();
-    await ref.read(searchEngineProvider).refresh();
+    try {
+      await ref.read(searchEngineProvider).refresh();
+    } on Exception {
+      // The rest still starts, and the next look for apps tries again.
+    }
+    if (!ref.mounted) return;
     ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
     _appsScanned = ref.read(nowProvider)();
     _appFolders.watch(ref.read(appCatalogProvider).folders);
@@ -348,8 +398,12 @@ class BarController extends Notifier<BarState> {
     if (ref.read(settingsProvider).files) scanFiles(),
   ]);
 
-  /// Looks again for the apps that are installed.
-  Future<void> scanApps() async {
+  /// Looks again for the apps that are installed. Asked while a look
+  /// is under way, it looks once more when that one is done.
+  Future<void> scanApps() => _appScan();
+
+  Future<void> _scanApps() async {
+    if (!ref.mounted) return;
     final source = ref.read(appsSourceProvider);
     _appsScanned = ref.read(nowProvider)();
     final clock = Stopwatch()..start();
@@ -367,8 +421,12 @@ class BarController extends Notifier<BarState> {
   }
 
   /// Looks through the chosen folders again, or forgets them when files
-  /// are turned off.
-  Future<void> scanFiles() async {
+  /// are turned off. Asked while a look is under way, it looks once
+  /// more when that one is done, with the settings as they are then.
+  Future<void> scanFiles() => _fileScan();
+
+  Future<void> _scanFiles() async {
+    if (!ref.mounted) return;
     final source = ref.read(filesSourceProvider);
     final settings = ref.read(settingsProvider);
     final wanted = settings.files;
@@ -391,7 +449,14 @@ class BarController extends Notifier<BarState> {
       }
     }
     final clock = Stopwatch()..start();
-    await source.scan(_fileRoots);
+    try {
+      await source.scan(_fileRoots);
+    } on Exception {
+      // Not left saying it is still looking; the next look tries again.
+      if (ref.mounted) state = state.copyWith(filesScanning: false);
+      _filesStale = true;
+      rethrow;
+    }
     if (!ref.mounted) return;
     ref
         .read(timingsProvider)
@@ -496,7 +561,13 @@ class BarController extends Notifier<BarState> {
         ];
     _iconsLoaded = _iconsLoaded.then((_) async {
       if (!ref.mounted) return;
-      await ref.read(iconsProvider.notifier).load(paths, adding: only != null);
+      try {
+        await ref
+            .read(iconsProvider.notifier)
+            .load(paths, adding: only != null);
+      } on Exception {
+        // These rows keep the icons they had; the next load is its own.
+      }
     });
   }
 
@@ -559,9 +630,8 @@ class BarController extends Notifier<BarState> {
       case CopyText(:final text):
         await ref.read(clipboardProvider).copy(text);
       case PasteText(:final text):
-        await ref.read(clipboardProvider).copy(text);
         // The bar is hidden by now and the user's window has the keys.
-        await ref.read(barWindowProvider).paste();
+        await _paste(ref.read(clipboardProvider).copy(text));
       case PasteSnippet(:final template):
         final clipboard = ref.read(clipboardProvider);
         final text = expandSnippet(
@@ -571,14 +641,11 @@ class BarController extends Notifier<BarState> {
               ? await clipboard.read()
               : null,
         );
-        await clipboard.copy(text);
-        await ref.read(barWindowProvider).paste();
+        await _paste(clipboard.copy(text));
       case PasteFiles(:final paths):
-        await ref.read(clipboardProvider).copyFiles(paths);
-        await ref.read(barWindowProvider).paste();
+        await _paste(ref.read(clipboardProvider).copyFiles(paths));
       case PasteImage(:final path):
-        await ref.read(clipboardProvider).copyImage(path);
-        await ref.read(barWindowProvider).paste();
+        await _paste(ref.read(clipboardProvider).copyImage(path));
       case RunScene(:final scene):
         await _start(scene);
       case RunCommand(command: BarCommand.quit):
@@ -595,6 +662,17 @@ class BarController extends Notifier<BarState> {
           EditNote():
         break;
     }
+  }
+
+  /// Pastes once [copied] is done, and not at all when the copy could
+  /// not be made: a paste then would be of whatever was there before.
+  Future<void> _paste(Future<void> copied) async {
+    try {
+      await copied;
+    } on Exception {
+      return;
+    }
+    await ref.read(barWindowProvider).paste();
   }
 
   /// Opens each thing in [scene] in turn. One that cannot be found is
