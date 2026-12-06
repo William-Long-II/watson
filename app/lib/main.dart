@@ -9,6 +9,8 @@ import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'notes/note_store.dart';
 import 'platform/channel_platform.dart';
+import 'platform/linux/linux_platform.dart';
+import 'platform/linux/linux_update.dart';
 import 'platform/macos/mac_update.dart';
 import 'platform/macos/macos_platform.dart';
 import 'platform/windows/windows_platform.dart';
@@ -26,12 +28,20 @@ import 'version.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final data = Platform.isMacOS ? macDataDirectory() : watsonDataDirectory();
+  final data = Platform.isMacOS
+      ? macDataDirectory()
+      : Platform.isLinux
+      ? linuxDataDirectory()
+      : watsonDataDirectory();
   String at(String name) => '${data.path}${Platform.pathSeparator}$name';
 
   final container = ProviderContainer(
     overrides: [
-      ...Platform.isMacOS ? _mac() : _windows(),
+      ...Platform.isMacOS
+          ? _mac()
+          : Platform.isLinux
+          ? _linux()
+          : _windows(),
       clipboardProvider.overrideWithValue(SystemClipboard()),
       iconStoreProvider.overrideWithValue(
         IconStore(file: File(at('icons.bin'))),
@@ -59,7 +69,9 @@ void main() {
       settingsStoreProvider.overrideWithValue(
         SettingsStore(file: File(at('settings.json'))),
       ),
-      signInLaunchProvider.overrideWithValue(ChannelSignInLaunch()),
+      signInLaunchProvider.overrideWithValue(
+        Platform.isLinux ? LinuxSignInLaunch() : ChannelSignInLaunch(),
+      ),
       dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
     ],
@@ -87,9 +99,21 @@ List<Override> _mac() => [
     ChannelBarWindow(hotkeyCodes: macHotkeyCodes),
   ),
   openerProvider.overrideWithValue(MacOpener()),
-  iconSourceProvider.overrideWithValue(MacIconSource()),
+  iconSourceProvider.overrideWithValue(ChannelIconSource()),
   appCatalogProvider.overrideWithValue(MacAppCatalog()),
   userFoldersProvider.overrideWithValue(macUserFolders()),
   updateInstallerProvider.overrideWithValue(MacUpdateInstaller()),
   updatePlatformProvider.overrideWithValue('macos'),
+];
+
+List<Override> _linux() => [
+  barWindowProvider.overrideWithValue(
+    ChannelBarWindow(hotkeyCodes: linuxHotkeyCodes),
+  ),
+  openerProvider.overrideWithValue(LinuxOpener()),
+  iconSourceProvider.overrideWithValue(ChannelIconSource()),
+  appCatalogProvider.overrideWithValue(LinuxAppCatalog()),
+  userFoldersProvider.overrideWithValue(linuxUserFolders()),
+  updateInstallerProvider.overrideWithValue(LinuxUpdateInstaller()),
+  updatePlatformProvider.overrideWithValue('linux-x64'),
 ];

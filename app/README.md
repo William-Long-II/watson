@@ -4,7 +4,7 @@ Watson 2, written in Flutter. It replaced the Tauri app that was
 Watson 1 and shares no code or data files with it; that app is in this
 repository's history, last at the tag `v1.8.0`.
 
-Windows and macOS.
+Windows, macOS and Linux.
 
 ## Run, test, time
 
@@ -52,6 +52,7 @@ Run it after any change to the window, focus or search path.
 | `lib/platform/windows` | Win32 bindings and the Windows side of each contract | `platform`, `apps` |
 | `lib/state` | Riverpod providers and the bar's controller | everything above |
 | `lib/ui` | Widgets and the theme | `state`, `search` |
+| `lib/platform/linux` | The Linux side of the contracts that differ; the runner is `linux/runner` | `platform`, `apps` |
 | `windows/runner` | The native window: hotkey, show, hide, focus | |
 
 `main.dart` is the only place the real Windows classes are named.
@@ -204,7 +205,18 @@ Not yet, in rough order:
    macOS asks about once for each browser; Firefox offers no tabs.
    Its icon is drawn by `tool/mac_icon.py`. Still to do there: a
    signed and notarised build
-2. Linux
+2. Linux: built in CI, where the real app is run on a display nobody
+   sees (`tool/linux_smoke.sh`) to check that it starts, shows itself,
+   hides, answers its hotkey and hands over to a first copy. Nobody has
+   yet used it on a desktop of their own. It is X11 throughout: the
+   hotkey is a key grabbed on the root window, open windows are the
+   window manager's own list, and a paste is a synthetic Ctrl+V. Under
+   Wayland it runs through XWayland, where the hotkey cannot be
+   claimed (a shortcut of the desktop's that runs `watson` shows the
+   bar instead), only X11 windows are listed, and a paste reaches only
+   X11 apps. There is no icon in the panel, no browser tabs, and a
+   paste into a terminal needs Ctrl+Shift+V by hand. It is a folder in
+   a `.tar.gz`; a `.deb` or an AppImage is still to do
 
 ## Installing and updating
 
@@ -232,6 +244,11 @@ as Applications, and not still where it was downloaded to. Until the
 build is signed, macOS takes each version for a different app and asks
 again for Accessibility after an update.
 
+On Linux the download is a `.tar.gz` holding one folder, `watson`.
+The folder Watson runs from is replaced by it in the same way, and
+Watson started again. That folder must be Watson's alone and somewhere
+it can write to.
+
 The manifest names a download for each platform:
 
 ```json
@@ -240,7 +257,8 @@ The manifest names a download for each platform:
   "notes": "https://github.com/William-Long-II/watson/releases/tag/v2.1.0",
   "platforms": {
     "windows-x64": { "url": "https://github.com/…/Watson-2.1.0-setup.exe", "sha256": "…" },
-    "macos": { "url": "https://github.com/…/Watson-2.1.0-macos.zip", "sha256": "…" }
+    "macos": { "url": "https://github.com/…/Watson-2.1.0-macos.zip", "sha256": "…" },
+    "linux-x64": { "url": "https://github.com/…/Watson-2.1.0-linux-x64.tar.gz", "sha256": "…" }
   }
 }
 ```
@@ -248,8 +266,9 @@ The manifest names a download for each platform:
 To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
 then run the "Release (Flutter app)" workflow. It tests, builds, signs
 `watson.exe` and the installer with Azure Artifact Signing, builds and
-zips the Mac app (not yet signed), and makes a draft release with the
-installer, the zip and the manifest; publishing the draft is what makes it
+zips the Mac app (not yet signed), builds, smoke-tests and packs the
+Linux folder, and makes a draft release with the installer, the zip,
+the `.tar.gz` and the manifest; publishing the draft is what makes it
 the newest. What the workflow needs set up is written at its top.
 
 ## Script commands

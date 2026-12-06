@@ -379,7 +379,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
           children: [
             SettingsRow(
               title: 'Start at sign-in',
-              detail: 'Start Watson when you sign in to Windows.',
+              detail: 'Start Watson when you sign in.',
               control: SettingsSwitch(
                 label: 'Start at sign-in',
                 value: atSignIn.value ?? false,
@@ -609,7 +609,7 @@ class _AppearancePage extends ConsumerWidget {
                       label: choice.label,
                       semanticLabel: '${choice.label} theme',
                       note: choice == ThemeChoice.system
-                          ? 'Follows Windows'
+                          ? 'Follows the system'
                           : null,
                       // A named scheme has replaced the theme's colours.
                       selected: choice == theme && chosen.palette == null,
