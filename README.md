@@ -19,8 +19,8 @@ Download from the [newest release](https://github.com/William-Long-II/watson/rel
 - **Windows:** run `Watson-<version>-setup.exe`. It installs for you
   alone and asks for no administrator.
 - **macOS:** unzip `Watson-<version>-macos.zip` and move the app into
-  Applications. It is not yet signed by Apple, so the first time,
-  right-click it and choose Open.
+  Applications. It is signed and notarised, so it opens as any
+  downloaded app does.
 - **Linux (a preview, run so far only by automated tests):** on Ubuntu
   24.04, Debian 13 or newer, install `Watson-<version>-linux-amd64.deb`
   (`sudo apt install ./Watson-<version>-linux-amd64.deb`); Watson is

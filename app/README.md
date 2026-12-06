@@ -240,8 +240,8 @@ Not yet, in rough order:
    Accessibility (until then an app stands for its windows), and the
    tabs of Safari and the Chrome family are read by AppleScript, which
    macOS asks about once for each browser; Firefox offers no tabs.
-   Its icon is drawn by `tool/mac_icon.py`. Still to do there: a
-   signed and notarised build
+   Its icon is drawn by `tool/mac_icon.py`. A release is signed with
+   a Developer ID certificate and notarised (`tool/sign_mac.sh`)
 2. Linux: built in CI, where the real app is run on a display nobody
    sees (`tool/linux_smoke.sh`) to check that it starts, shows itself,
    hides, answers its hotkey and hands over to a first copy. Nobody has
@@ -279,9 +279,10 @@ On the Mac the download is a zip of the app. Watson unpacks it beside
 itself, and once it has closed the new app is put where the old one
 was, under the same name, and opened; if the new one will not go in,
 the old one is put back. Watson must be somewhere it can write to, such
-as Applications, and not still where it was downloaded to. Until the
-build is signed, macOS takes each version for a different app and asks
-again for Accessibility after an update.
+as Applications, and not still where it was downloaded to. A signed
+build is the same app to macOS from one version to the next, so
+Accessibility is asked for once; the versions before signing, and the
+first signed one after them, are each taken for a different app.
 
 On Linux the download is a `.tar.gz` holding one folder, `watson`.
 The folder Watson runs from is replaced by it in the same way, and
@@ -312,7 +313,7 @@ The manifest names a download for each platform:
 To release: raise the version in `pubspec.yaml` and `lib/version.dart`,
 then run the "Release (Flutter app)" workflow. It tests, builds, signs
 `watson.exe` and the installer with Azure Artifact Signing, builds and
-zips the Mac app (not yet signed), builds, smoke-tests and packs the
+signs and notarises the Mac app and zips it, builds, smoke-tests and packs the
 Linux folder and `.deb`, and makes a draft release with the installer,
 the zip, the `.tar.gz`, the `.deb` and the manifest; publishing the draft is what makes it
 the newest. What the workflow needs set up is written at its top.

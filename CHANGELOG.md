@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Mac app is signed and notarised (#128)** - macOS opens it from
+  a download without a right-click and Open, and no longer asks again
+  for Accessibility after each update; it asks once more for the first
+  signed version.
+
 - **A `.deb` for Linux (#31)** - For Ubuntu 24.04, Debian 13 and newer:
   it puts Watson in the desktop's menu and on the path as
   `watson-launcher`. A copy installed this way says when there is a
