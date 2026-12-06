@@ -18,6 +18,9 @@ class FlutterWindow : public Win32Window {
   static constexpr int kHeight = 468;
 
   explicit FlutterWindow(const flutter::DartProject& project);
+
+  // The message a second copy posts to the first, to have its bar shown.
+  static constexpr wchar_t kShowMessage[] = L"com.watson.launcher.show";
   virtual ~FlutterWindow();
 
  protected:
@@ -29,6 +32,9 @@ class FlutterWindow : public Win32Window {
  private:
   void ShowBar();
   void HideBar();
+  // Starts another copy in place of this one, without closing Flutter:
+  // this is for when its drawing has stopped and closing would wait.
+  void Restart(bool show);
   // Replaces the current hotkey. False when another app holds the keys.
   bool SetHotkey(UINT modifiers, UINT key);
   // Colours the outline Windows 11 draws round the window, from 0xRRGGBB.
@@ -59,6 +65,7 @@ class FlutterWindow : public Win32Window {
   bool watch_images_ = false;
   bool watch_files_ = false;
   UINT taskbar_created_ = 0;
+  UINT show_message_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

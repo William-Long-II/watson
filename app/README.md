@@ -17,7 +17,8 @@ build\windows\x64\runner\Release\watson.exe
 ```
 
 Alt+Space opens the bar. Esc, Alt+Space again, or clicking elsewhere
-closes it. Ctrl+Q quits. A second copy exits at once.
+closes it. Ctrl+Q quits. A second copy shows the bar of the first and
+exits.
 
 `tool\drive.ps1` presses real keys against the release build and prints
 hotkey-to-visible time, whether focus was taken and given back, memory,

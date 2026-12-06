@@ -165,6 +165,11 @@ abstract interface class BarWindow {
   Future<void> paste();
 
   Future<void> quit();
+
+  /// Starts Watson afresh in place of this copy, without waiting for
+  /// its window to close. With [show] the new copy shows its bar. Does
+  /// nothing where that cannot be done.
+  Future<void> restart({required bool show});
 }
 
 /// Whether the OS starts the app when the user signs in.

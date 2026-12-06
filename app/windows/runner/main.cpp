@@ -44,6 +44,34 @@ bool EndStuckCopy() {
   return ended;
 }
 
+// Has the copy already running show its bar. This copy was just started
+// by the user, so it may hand on the right to come to the front.
+void ShowFirstCopy() {
+  HWND first = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Watson");
+  if (!first) {
+    return;
+  }
+  DWORD pid = 0;
+  ::GetWindowThreadProcessId(first, &pid);
+  ::AllowSetForegroundWindow(pid);
+  ::PostMessageW(first, ::RegisterWindowMessageW(FlutterWindow::kShowMessage),
+                 0, 0);
+}
+
+// A copy that started this one in its own place said so with
+// "--after=<its process>"; it is given a moment to be gone.
+void WaitForCopyBefore(const wchar_t* command_line) {
+  const wchar_t* after = wcsstr(command_line, L"--after=");
+  if (!after) {
+    return;
+  }
+  const DWORD pid = wcstoul(after + 8, nullptr, 10);
+  if (HANDLE before = ::OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+    ::WaitForSingleObject(before, 5000);
+    ::CloseHandle(before);
+  }
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -54,11 +82,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
-  // A second copy would fight the first for the hotkey, so it exits.
+  WaitForCopyBefore(command_line);
+
+  // A second copy would fight the first for the hotkey, so it has the
+  // first show its bar and exits.
   HANDLE instance_lock =
       ::CreateMutexW(nullptr, TRUE, L"Local\\com.watson.launcher.instance");
   if (instance_lock && ::GetLastError() == ERROR_ALREADY_EXISTS &&
       !EndStuckCopy()) {
+    ShowFirstCopy();
     ::CloseHandle(instance_lock);
     return EXIT_SUCCESS;
   }

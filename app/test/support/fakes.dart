@@ -51,7 +51,13 @@ class FakeBarWindow implements BarWindow {
   Future<void> show() async => shows++;
 
   @override
-  Future<void> hide() async => hides++;
+  Future<void> hide() {
+    hides++;
+    // As when the frame it waits for is never drawn.
+    return hideHangs ? Completer<void>().future : Future.value();
+  }
+
+  bool hideHangs = false;
 
   @override
   Future<void> setBorderColor(int rgb) async {}
@@ -71,6 +77,12 @@ class FakeBarWindow implements BarWindow {
 
   @override
   Future<void> quit() async => quits++;
+
+  /// Whether each restart was to show the bar.
+  final restarts = <bool>[];
+
+  @override
+  Future<void> restart({required bool show}) async => restarts.add(show);
 }
 
 class FakeSignInLaunch implements SignInLaunch {

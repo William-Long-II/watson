@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-06
+
+### Changed
+
+- **Starting Watson again shows the bar (#118)** - On Windows a second
+  copy used to exit with nothing to see, which read as Watson not
+  starting. It now has the copy already running show its bar, as on
+  Linux. On macOS, opening Watson again from Finder does the same.
+
+### Fixed
+
+- **A window that has stopped drawing no longer stays that way (#119,
+  Windows)** - While its window is up, Watson checks every few seconds
+  that what it draws still reaches the screen. When two checks in a row
+  fail, as when the graphics driver stops answering, it starts itself
+  afresh, about twelve seconds after the freeze, and shows the bar
+  again unless you had already clicked away from it.
+
 ## [2.2.0] - 2026-12-06
 
 ### Changed

@@ -8,6 +8,15 @@ class AppDelegate: FlutterAppDelegate {
     return false
   }
 
+  // Opened again while it runs, from Finder or Launchpad: show the bar,
+  // or it looks as if nothing happened.
+  override func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows flag: Bool
+  ) -> Bool {
+    (mainFlutterWindow as? MainFlutterWindow)?.reopen()
+    return false
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }

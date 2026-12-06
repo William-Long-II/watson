@@ -69,6 +69,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   // MARK: Showing and hiding
 
+  /// Shows the bar when the app is opened while it is already running.
+  func reopen() {
+    if !isVisible { show() }
+  }
+
   private func show() {
     let start = CACurrentMediaTime()
     let front = NSWorkspace.shared.frontmostApplication
