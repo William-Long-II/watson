@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   little tried. Under Wayland the hotkey cannot be claimed; a desktop
   shortcut that runs `watson` shows the bar instead.
 
+### Fixed
+
+- **A Watson that had stopped answering could not be quit or restarted
+  (Windows)** - When the graphics driver stopped answering, the window
+  froze, Quit left Watson running where it could not be seen, and
+  starting it again did nothing. Quit now ends Watson within three
+  seconds whatever the driver does, and starting Watson replaces a copy
+  that no longer answers.
+
 ## [2.0.2] - 2026-12-04
 
 ### Changed

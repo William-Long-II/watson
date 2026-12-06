@@ -714,10 +714,19 @@ void FlutterWindow::OnDestroy() {
     RemoveClipboardFormatListener(hwnd);
     RemoveTrayIcon();
   }
-  channel_ = nullptr;
+  // Closing Flutter waits for its drawing thread, and a graphics driver
+  // that has stopped answering never lets that thread finish. Watson
+  // would then stay alive, unseen and deaf, so it is given a moment.
+  // (This also runs before the window is first made, with no Flutter.)
   if (flutter_controller_) {
-    flutter_controller_ = nullptr;
+    std::thread([] {
+      Sleep(3000);
+      TerminateProcess(GetCurrentProcess(), 0);
+    }).detach();
   }
+
+  channel_ = nullptr;
+  flutter_controller_ = nullptr;
 
   Win32Window::OnDestroy();
 }

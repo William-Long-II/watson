@@ -5,6 +5,47 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+namespace {
+
+// Ends the copy already running when it no longer answers, so that this
+// one can take its place. False when that copy is well, or is not found.
+bool EndStuckCopy() {
+  HWND first = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Watson");
+  if (!first) {
+    return false;
+  }
+  DWORD_PTR answer = 0;
+  if (::SendMessageTimeoutW(first, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 3000,
+                            &answer)) {
+    return false;
+  }
+  DWORD pid = 0;
+  ::GetWindowThreadProcessId(first, &pid);
+  HANDLE process = ::OpenProcess(
+      PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+      FALSE, pid);
+  if (!process) {
+    return false;
+  }
+  // Other apps made with Flutter have a window of the same class.
+  wchar_t theirs[MAX_PATH] = L"";
+  wchar_t ours[MAX_PATH] = L"";
+  DWORD length = MAX_PATH;
+  ::QueryFullProcessImageNameW(process, 0, theirs, &length);
+  ::GetModuleFileNameW(nullptr, ours, MAX_PATH);
+  const wchar_t* their_name = wcsrchr(theirs, L'\\');
+  const wchar_t* our_name = wcsrchr(ours, L'\\');
+  bool ended = false;
+  if (their_name && our_name && _wcsicmp(their_name, our_name) == 0) {
+    ::TerminateProcess(process, 1);
+    ended = ::WaitForSingleObject(process, 3000) == WAIT_OBJECT_0;
+  }
+  ::CloseHandle(process);
+  return ended;
+}
+
+}  // namespace
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Attach to console when present (e.g., 'flutter run') or create a
@@ -16,7 +57,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // A second copy would fight the first for the hotkey, so it exits.
   HANDLE instance_lock =
       ::CreateMutexW(nullptr, TRUE, L"Local\\com.watson.launcher.instance");
-  if (instance_lock && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+  if (instance_lock && ::GetLastError() == ERROR_ALREADY_EXISTS &&
+      !EndStuckCopy()) {
     ::CloseHandle(instance_lock);
     return EXIT_SUCCESS;
   }
