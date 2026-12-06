@@ -30,6 +30,31 @@ powershell -ExecutionPolicy Bypass -File tool\drive.ps1 -Rounds 20
 
 Run it after any change to the window, focus or search path.
 
+`tool\measure_index.dart` walks folders of your own and prints how long
+the walk takes, how much lies past its limits, and what the kept index
+and a search cost. It prints numbers only:
+
+```
+dart run tool\measure_index.dart C:\some\large\folder
+```
+
+Measured in December 2026 on a tree of 1.15 million files and folders:
+
+| | |
+| --- | --- |
+| The walk as shipped (six deep, 100,000 entries) | 3.9 s cold, 0.8 s warm, off the UI thread |
+| The same with no limit on entries | 906,000 entries, 10.5 s |
+| With no limits at all | 1,151,000 entries, 44 s |
+| The kept index of 100,000 | 2.5 MB, written in 30 ms, read in 56 ms |
+| A search of 100,000, per keystroke | 7 to 20 ms, on the UI thread |
+
+A search is what sets the limit: it runs on the UI thread at every
+keystroke, and ten times the entries would be ten times as long. Six
+deep holds 78% of that tree, and the limit on entries is reached first.
+The usual Desktop, Documents and Downloads of the same machine hold 333
+entries, walked in 13 ms. So the limits stay; raising them wants the
+search moved off the UI thread first.
+
 ## Layout
 
 | Folder | Holds | May import |
