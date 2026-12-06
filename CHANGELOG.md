@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-06
+
 ### Changed
 
 - **A long list of files no longer slows typing (#124)** - A search
