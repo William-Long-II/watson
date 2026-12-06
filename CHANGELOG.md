@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A `.deb` for Linux (#31)** - For Ubuntu 24.04, Debian 13 and newer:
+  it puts Watson in the desktop's menu and on the path as
+  `watson-launcher`. A copy installed this way says when there is a
+  newer version and opens its page, since only the package manager may
+  replace it. The release build installs the package and runs the same
+  checks on it as on the folder.
+
 ## [2.3.1] - 2026-12-06
 
 ### Changed

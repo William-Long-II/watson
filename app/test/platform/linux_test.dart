@@ -204,6 +204,14 @@ XDG_TEMPLATES_DIR="\$HOME/"
       expect(await launch.isEnabled(), isFalse);
     });
 
+    test('a copy with "packaged" beside it came from a package', () {
+      File(at('opt/watson')).createSync(recursive: true);
+      expect(linuxPackaged(executable: at('opt/watson')), isFalse);
+
+      File(at('opt/packaged')).writeAsStringSync('deb\n');
+      expect(linuxPackaged(executable: at('opt/watson')), isTrue);
+    });
+
     test(
       'an update says so when Watson is not in a folder of its own',
       () async {

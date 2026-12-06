@@ -1021,13 +1021,16 @@ class _UpdatesGroup extends ConsumerWidget {
       settingsProvider.select((s) => s.checkForUpdates),
     );
     final updates = ref.read(updateProvider.notifier);
+    final byHand = ref.watch(updateByHandProvider);
     final (title, detail) = switch (update) {
       UpdateUnknown() => ('Updates', 'Not looked for yet.'),
       UpdateChecking() => ('Looking for a newer version…', null),
       UpdateCurrent() => ('Watson is up to date', null),
       UpdateAvailable(:final release) => (
         'Version ${release.version} is ready',
-        'Installing closes Watson and opens the new version.',
+        byHand
+            ? 'Watson was installed as a package; the new one is on its page.'
+            : 'Installing closes Watson and opens the new version.',
       ),
       UpdateDownloading(:final release, :final done) => (
         'Fetching version ${release.version}…',
@@ -1055,7 +1058,7 @@ class _UpdatesGroup extends ConsumerWidget {
           note: update is UpdateFailed ? update.message : null,
           control: switch (update) {
             UpdateAvailable() => SettingsButton(
-              label: 'Install',
+              label: byHand ? 'Open its page' : 'Install',
               onPressed: install,
             ),
             UpdateFailed(release: _?) => SettingsButton(

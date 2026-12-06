@@ -22,6 +22,13 @@ fi
 rm -rf "$staging"
 ''';
 
+/// Whether this copy was put in place by a package, which leaves a
+/// file called `packaged` beside the program. Such a copy is replaced
+/// by the package manager and not by Watson.
+bool linuxPackaged({String? executable}) => File(
+  '${File(executable ?? Platform.resolvedExecutable).parent.path}/packaged',
+).existsSync();
+
 /// Replaces the folder Watson runs from with the one in a downloaded
 /// `.tar.gz`, which holds a single folder with `watson` in it.
 class LinuxUpdateInstaller implements UpdateInstaller {

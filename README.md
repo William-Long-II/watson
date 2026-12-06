@@ -21,15 +21,21 @@ Download from the [newest release](https://github.com/William-Long-II/watson/rel
 - **macOS:** unzip `Watson-<version>-macos.zip` and move the app into
   Applications. It is not yet signed by Apple, so the first time,
   right-click it and choose Open.
-- **Linux (a preview, run so far only by automated tests):** unpack
-  `Watson-<version>-linux-x64.tar.gz` somewhere in your home folder and
-  run `watson/watson`; `watson/add-to-menu.sh` puts it in the desktop's
-  menu. It needs GTK 3 and an X11 session. Under Wayland the hotkey
-  cannot be claimed: give your desktop a keyboard shortcut that runs
-  `watson`, which shows the bar of the copy already running.
+- **Linux (a preview, run so far only by automated tests):** on Ubuntu
+  24.04, Debian 13 or newer, install `Watson-<version>-linux-amd64.deb`
+  (`sudo apt install ./Watson-<version>-linux-amd64.deb`); Watson is
+  then in the desktop's menu and runs as `watson-launcher`. Anywhere
+  else, unpack `Watson-<version>-linux-x64.tar.gz` somewhere in your
+  home folder and run `watson/watson`; `watson/add-to-menu.sh` puts it
+  in the desktop's menu. It needs GTK 3 and an X11 session. Under
+  Wayland the hotkey cannot be claimed: give your desktop a keyboard
+  shortcut that runs `watson-launcher` (or `watson/watson`), which
+  shows the bar of the copy already running.
 
 After that Watson offers newer versions itself, under Settings → About
-and as "Update Watson" in the bar.
+and as "Update Watson" in the bar. A copy installed from the `.deb`
+says when there is a newer one and opens its page; the new `.deb` is
+installed over the old in the same way.
 
 ## Coming from Watson 1
 

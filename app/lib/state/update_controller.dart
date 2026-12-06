@@ -109,6 +109,9 @@ class UpdateController extends Notifier<UpdateState> {
   /// Fetches the release found, checks it is the file published, and
   /// starts its installer, which closes Watson and opens the new one.
   /// True when the installer was started.
+  ///
+  /// A copy that cannot replace itself opens the release's page
+  /// instead, and stays open.
   Future<bool> install() async {
     final release = switch (state) {
       UpdateAvailable(:final release) => release,
@@ -116,6 +119,15 @@ class UpdateController extends Notifier<UpdateState> {
       _ => null,
     };
     if (release == null) return false;
+    if (ref.read(updateByHandProvider)) {
+      final opened = ref
+          .read(openerProvider)
+          .open(release.notes ?? releasePage);
+      state = opened
+          ? UpdateAvailable(release)
+          : UpdateFailed('Its page could not be opened.', release: release);
+      return false;
+    }
     state = UpdateDownloading(release);
     try {
       final path = await ref

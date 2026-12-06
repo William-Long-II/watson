@@ -131,4 +131,5 @@ List<Override> _linux() => [
   userFoldersProvider.overrideWithValue(linuxUserFolders()),
   updateInstallerProvider.overrideWithValue(LinuxUpdateInstaller()),
   updatePlatformProvider.overrideWithValue('linux-x64'),
+  updateByHandProvider.overrideWithValue(linuxPackaged()),
 ];
