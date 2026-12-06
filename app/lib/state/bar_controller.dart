@@ -779,6 +779,23 @@ class BarController extends Notifier<BarState> {
         );
   }
 
+  /// Has a long list of files looked through for the words typed, and
+  /// shows what was found if the same words are still typed.
+  Future<void> _findFiles() async {
+    final source = ref.read(filesSourceProvider);
+    if (!source.waiting) return;
+    final query = state.query;
+    if (!await source.answer() || !ref.mounted) return;
+    if (state.query != query) return;
+    // The rows above the files stay where they are, and so does the
+    // highlight if it has been moved.
+    final selected = state.selected;
+    _search(query);
+    if (selected < state.results.length) {
+      state = state.copyWith(selected: selected);
+    }
+  }
+
   /// Runs the script the list is waiting for, and shows what it
   /// printed if the same words are still typed.
   Future<void> _runScript() async {
@@ -796,5 +813,6 @@ class BarController extends Notifier<BarState> {
       selected: 0,
     );
     unawaited(_runScript());
+    unawaited(_findFiles());
   }
 }
