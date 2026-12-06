@@ -83,7 +83,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
             libgtk-3-dev libxtst-dev liblzma-dev \
-            xvfb openbox xdotool x11-utils
+            xvfb openbox xdotool x11-utils x11-xserver-utils
       - run: flutter pub get
       - run: flutter analyze
       # The rest of the tests are run on Windows; this one needs Linux.

@@ -11,6 +11,7 @@ app=$PWD/build/linux/x64/release/bundle/watson
 
 home=$(mktemp -d)
 export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config"
+export WATSON_DEBUG=1
 
 shown() { xdotool search --onlyvisible --name '^Watson$' >/dev/null 2>&1; }
 
@@ -25,6 +26,8 @@ expect() {
   done
   echo "FAILED: $2" >&2
   xwininfo -root -tree >&2 || true
+  xdotool getwindowfocus getwindowname >&2 || true
+  xmodmap -pm >&2 || true
   exit 1
 }
 

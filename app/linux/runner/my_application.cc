@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <climits>
+#include <cstdarg>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -57,6 +58,20 @@ bool hotkey_down = false;
 bool want_text = false;
 bool want_images = false;
 bool want_files = false;
+
+// With WATSON_DEBUG set, says on stderr what the runner is asked and
+// what it sees, for when a desktop does not behave as expected.
+void note(const char* format, ...) G_GNUC_PRINTF(1, 2);
+void note(const char* format, ...) {
+  static const bool wanted = g_getenv("WATSON_DEBUG") != nullptr;
+  if (!wanted) return;
+  va_list args;
+  va_start(args, format);
+  g_autofree gchar* line = g_strdup_vprintf(format, args);
+  va_end(args);
+  g_printerr("watson: %s
+", line);
+}
 
 Display* xdisplay() { return gdk_x11_get_default_xdisplay(); }
 
@@ -148,7 +163,10 @@ bool grab(unsigned modifiers, KeySym key) {
   }
   hotkey_code = code;
   hotkey_modifiers = modifiers;
-  if (gdk_x11_display_error_trap_pop(display) != 0) {
+  const int error = gdk_x11_display_error_trap_pop(display);
+  note("grab keysym 0x%lx code %d modifiers 0x%x: %s", key, code, modifiers,
+       error == 0 ? "held" : "refused");
+  if (error != 0) {
     ungrab();
     return false;
   }
@@ -166,6 +184,8 @@ GdkFilterReturn on_x_event(GdkXEvent* xevent, GdkEvent*, gpointer) {
     hotkey_down = false;
     return GDK_FILTER_CONTINUE;
   }
+  note("hotkey key, state 0x%x, bar %s", event->xkey.state,
+       visible ? "shown" : "hidden");
   if ((event->xkey.state & kModifiers) != hotkey_modifiers) {
     return GDK_FILTER_CONTINUE;
   }
@@ -552,6 +572,7 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
       args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_LIST;
   g_autoptr(FlValue) answer = nullptr;
   bool known = true;
+  note("call %s", method);
 
   if (strcmp(method, "show") == 0) {
     show_bar(0);
