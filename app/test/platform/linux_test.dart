@@ -130,6 +130,8 @@ XDG_TEMPLATES_DIR="\$HOME/"
 
     test(
       'the catalog lists apps, the user\'s copy standing for the system\'s',
+      // Its folders are read as Linux names them.
+      skip: !Platform.isLinux,
       () async {
         desktopFile('sys/applications/files.desktop', 'Name=Files\nExec=f');
         desktopFile('sys/applications/kde/tool.desktop', 'Name=Tool\nExec=t');
