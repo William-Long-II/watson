@@ -10,6 +10,7 @@ import 'files/file_catalog.dart';
 import 'files/folder_watch.dart';
 import 'notes/note_store.dart';
 import 'platform/channel_platform.dart';
+import 'platform/frame_probe.dart';
 import 'platform/linux/linux_platform.dart';
 import 'platform/linux/linux_update.dart';
 import 'platform/macos/mac_update.dart';
@@ -26,8 +27,10 @@ import 'ui/app.dart';
 import 'update/update_feed.dart';
 import 'version.dart';
 
-void main() {
+void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
+  // Started by a copy whose window had stopped, which says who it was.
+  final restarted = arguments.any((a) => a.startsWith('--after='));
 
   final data = Platform.isMacOS
       ? macDataDirectory()
@@ -43,6 +46,10 @@ void main() {
           : Platform.isLinux
           ? _linux()
           : _windows(),
+      // Windows only, where a driver has been seen to stop; and not in
+      // a copy started for that reason, or it could go round for ever.
+      if (Platform.isWindows && !restarted)
+        frameProbeProvider.overrideWithValue(frameDrawn),
       clipboardProvider.overrideWithValue(SystemClipboard()),
       iconStoreProvider.overrideWithValue(
         IconStore(file: File(at('icons.bin'))),
@@ -84,7 +91,11 @@ void main() {
   runApp(
     UncontrolledProviderScope(container: container, child: const WatsonApp()),
   );
-  unawaited(container.read(barControllerProvider.notifier).start());
+  unawaited(
+    container
+        .read(barControllerProvider.notifier)
+        .start(show: arguments.contains('--show')),
+  );
 }
 
 List<Override> _windows() => [

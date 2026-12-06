@@ -145,6 +145,14 @@ class BarController extends Notifier<BarState> {
   List<FolderEvent> _missed = [];
   bool _filesStale = false;
 
+  /// While the window is up, a frame is asked for this often and given
+  /// this long to reach the screen. Two lost in a row mean drawing has
+  /// stopped; one may be the computer waking.
+  static const _drawEvery = Duration(seconds: 5);
+  static const _drawPatience = Duration(seconds: 4);
+  bool _watchingDrawing = false;
+  Timer? _drawTimer;
+
   late FolderWatch _appFolders;
   late FolderWatch _fileFolders;
 
@@ -178,6 +186,7 @@ class BarController extends Notifier<BarState> {
     );
     ref.onDispose(() {
       _lookTimer?.cancel();
+      _drawTimer?.cancel();
       apps.stop();
       files.stop();
     });
@@ -198,13 +207,19 @@ class BarController extends Notifier<BarState> {
   }
 
   /// Claims the hotkey and fills the sources. Call once, at launch.
-  Future<void> start() async {
+  /// With [show] the bar comes up without the hotkey, as it does for a
+  /// copy started in place of one whose window had stopped.
+  Future<void> start({bool show = false}) async {
     unawaited(_watchClipboard(ref.read(settingsProvider)));
     final registered = await ref
         .read(barWindowProvider)
         .setHotkey(state.hotkey);
     state = state.copyWith(hotkeyTaken: !registered);
-    if (!ref.read(settingsProvider).welcomed) unawaited(_welcome());
+    if (!ref.read(settingsProvider).welcomed) {
+      unawaited(_welcome());
+    } else if (show) {
+      unawaited(ref.read(barWindowProvider).show());
+    }
 
     final clock = Stopwatch()..start();
     await ref.read(searchEngineProvider).refresh();
@@ -289,6 +304,39 @@ class BarController extends Notifier<BarState> {
     if (state.page != BarPage.note) return;
     _saveNote(leaving: true);
     state = state.copyWith(note: null, noteText: '');
+  }
+
+  /// Checks, for as long as the window is up, that what is drawn still
+  /// reaches the screen, and starts Watson afresh when it does not: a
+  /// graphics driver that stops answering leaves the window frozen.
+  Future<void> _watchDrawing() async {
+    final drawn = ref.read(frameProbeProvider);
+    if (drawn == null || _watchingDrawing) return;
+    _watchingDrawing = true;
+    var lost = 0;
+    try {
+      // A bar put away is still up until its hide is done, and that
+      // waits for a frame: with drawing stopped it would stay for good.
+      bool up() => ref.mounted && (state.visible || _dismissing);
+      while (up()) {
+        final reached = await drawn(_drawPatience);
+        if (!up()) return;
+        ref.read(timingsProvider).ms('frame', 0, reached ? 'drawn' : 'lost');
+        if (reached) {
+          lost = 0;
+          final waited = Completer<void>();
+          _drawTimer = Timer(_drawEvery, waited.complete);
+          await waited.future;
+        } else if (++lost == 2) {
+          _saveNote();
+          ref.read(timingsProvider).ms('restart', 0, 'drawing stopped');
+          await ref.read(barWindowProvider).restart(show: state.visible);
+          return;
+        }
+      }
+    } finally {
+      _watchingDrawing = false;
+    }
   }
 
   /// Looks for apps and through the chosen folders again.
@@ -673,6 +721,7 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
         unawaited(_lookAtWindows());
+        unawaited(_watchDrawing());
         unawaited(ref.read(updateProvider.notifier).lookIfDue());
         // A script's list may have changed since it was last asked.
         ref.read(scriptsSourceProvider).forget();

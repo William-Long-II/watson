@@ -85,6 +85,12 @@ final watchFolderProvider = Provider<WatchFolder>(
       (folder, {required recursive}) => null,
 );
 
+/// Has a frame drawn and answers whether it reached the screen in the
+/// time given. Null where a stopped window is not looked for.
+final frameProbeProvider = Provider<Future<bool> Function(Duration)?>(
+  (ref) => null,
+);
+
 final userFoldersProvider = Provider<UserFolders>(
   (ref) => throw UnimplementedError('userFoldersProvider has no override'),
 );

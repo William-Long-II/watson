@@ -691,6 +691,10 @@ bool FlutterWindow::OnCreate() {
         } else if (call.method_name() == "quit") {
           result->Success();
           DestroyWindow(GetHandle());
+        } else if (call.method_name() == "restart") {
+          const bool* show = std::get_if<bool>(call.arguments());
+          result->Success();
+          Restart(show && *show);
         } else {
           result->NotImplemented();
         }
@@ -698,6 +702,7 @@ bool FlutterWindow::OnCreate() {
 
   // Explorer announces this when it restarts and has lost every icon.
   taskbar_created_ = RegisterWindowMessage(L"TaskbarCreated");
+  show_message_ = RegisterWindowMessage(kShowMessage);
   AddClipboardFormatListener(hwnd);
   AddTrayIcon();
 
@@ -962,6 +967,31 @@ void FlutterWindow::ShowBar() {
   }
 }
 
+void FlutterWindow::Restart(bool show) {
+  wchar_t path[MAX_PATH];
+  if (!GetModuleFileNameW(nullptr, path, MAX_PATH)) {
+    return;
+  }
+  // The new copy waits for this one to be gone, and shows its bar if
+  // the user was looking at this one.
+  std::wstring command = L"\"" + std::wstring(path) + L"\"" +
+                         (show ? L" --show" : L"") + L" --after=" +
+                         std::to_wstring(GetCurrentProcessId());
+  STARTUPINFOW startup = {sizeof(startup)};
+  PROCESS_INFORMATION started = {};
+  if (!CreateProcessW(path, command.data(), nullptr, nullptr, FALSE, 0,
+                      nullptr, nullptr, &startup, &started)) {
+    return;
+  }
+  // This window has the keyboard; the new one may take it.
+  AllowSetForegroundWindow(started.dwProcessId);
+  CloseHandle(started.hThread);
+  CloseHandle(started.hProcess);
+  UnregisterHotKey(GetHandle(), kHotkeyId);
+  RemoveTrayIcon();
+  TerminateProcess(GetCurrentProcess(), 0);
+}
+
 void FlutterWindow::HideBar() {
   hiding_ = true;
   // Left alone, Windows picks the next window in z-order, which is often
@@ -991,6 +1021,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   if (message == taskbar_created_ && taskbar_created_ != 0) {
     AddTrayIcon();
+    return 0;
+  }
+  if (message == show_message_ && show_message_ != 0) {
+    if (!IsWindowVisible(hwnd)) {
+      ShowBar();
+    } else {
+      SetForegroundWindow(hwnd);
+    }
     return 0;
   }
 

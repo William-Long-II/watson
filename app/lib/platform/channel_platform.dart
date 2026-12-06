@@ -106,6 +106,15 @@ class ChannelBarWindow implements BarWindow {
 
   @override
   Future<void> quit() => _channel.invokeMethod<void>('quit');
+
+  @override
+  Future<void> restart({required bool show}) async {
+    try {
+      await _channel.invokeMethod<void>('restart', show);
+    } on MissingPluginException {
+      // Only the Windows runner can.
+    }
+  }
 }
 
 /// Whether the OS starts Watson at sign-in, which the runner reads and
