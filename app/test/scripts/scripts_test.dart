@@ -372,6 +372,44 @@ void main() {
       expect(titles(), isNot(contains('big-kebab')));
     });
 
+    test('the same words with a space after them still get their '
+        'rows', () async {
+      fakes.scripts.hold = Completer<void>();
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      controller().setQuery('case big ');
+      fakes.scripts.hold!.complete();
+      await pumpEventQueue();
+
+      expect(titles(), ['big-kebab']);
+      expect(fakes.scripts.runs, hasLength(1));
+    });
+
+    test('a run nobody is waiting for is stopped', () async {
+      fakes.scripts.hold = Completer<void>();
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      controller().setQuery('cas');
+      await pumpEventQueue();
+
+      expect(fakes.scripts.stops, 1);
+      fakes.scripts.hold!.complete();
+    });
+
+    test('a run that fails as nobody planned says so, and is not left '
+        'running', () async {
+      fakes.scripts.surprise = const FileSystemException('no room');
+      controller().setQuery('case big');
+      await pumpEventQueue();
+
+      expect(titles().single, isNot(startsWith('Running')));
+
+      fakes.scripts.surprise = null;
+      controller().setQuery('case other');
+      await pumpEventQueue();
+      expect(titles(), ['other-kebab']);
+    });
+
     test('a list is asked for again when the bar is next opened', () async {
       controller().setQuery('case ');
       await pumpEventQueue();
@@ -538,6 +576,19 @@ void main() {
         final printed = await run('echo [%1]', query: query);
         expect(printed.trim(), '[]', reason: query);
       }
+    });
+
+    test('that leaves something running behind it is not waited on', () async {
+      final clock = Stopwatch()..start();
+      // The ping has the script's output for as long as it runs.
+      final printed = await run(
+        'start /b ping -n 4 127.0.0.1 >nul\r\necho done',
+      );
+
+      expect(printed, contains('done'));
+      expect(clock.elapsed, lessThan(const Duration(milliseconds: 2500)));
+      // Gone before its folder is taken away.
+      await Future<void>.delayed(const Duration(seconds: 3));
     });
 
     test('that fails gives its status and what it said', () async {

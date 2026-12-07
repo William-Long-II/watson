@@ -28,6 +28,8 @@ constexpr int kHotkeyId = 1;
 constexpr UINT kTrayId = 1;
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kReplyMessage = WM_APP + 2;
+// Posted to close Watson once the call that asked for it is over.
+constexpr UINT kQuitMessage = WM_APP + 3;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuQuit = 2;
 constexpr UINT kMenuSettings = 3;
@@ -764,7 +766,9 @@ bool FlutterWindow::OnCreate() {
           });
         } else if (call.method_name() == "quit") {
           result->Success();
-          DestroyWindow(GetHandle());
+          // Once this call is over: closing ends the engine that is
+          // in the middle of making it.
+          PostMessage(GetHandle(), kQuitMessage, 0, 0);
         } else if (call.method_name() == "restart") {
           const bool* show = std::get_if<bool>(call.arguments());
           result->Success();
@@ -1023,6 +1027,16 @@ void FlutterWindow::ShowBar() {
   const int y = work.top + (work.bottom - work.top - height) / 3;
 
   SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_SHOWWINDOW);
+  // Moved to a screen of another scale, Windows resizes the window on
+  // the way as it sees fit. Put again, it is there already and stays.
+  RECT placed;
+  if (GetWindowRect(hwnd, &placed) &&
+      (placed.left != x || placed.top != y ||
+       placed.right - placed.left != width ||
+       placed.bottom - placed.top != height)) {
+    SetWindowPos(hwnd, nullptr, x, y, width, height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
   SetForegroundWindow(hwnd);
   LARGE_INTEGER frequency;
   QueryPerformanceFrequency(&frequency);
@@ -1112,6 +1126,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       reply->result->Success(reply->value);
       return 0;
     }
+    case kQuitMessage:
+      DestroyWindow(hwnd);
+      return 0;
     case kTrayMessage:
       // Version 4 packs the event in lparam and the pointer in wparam.
       switch (LOWORD(lparam)) {

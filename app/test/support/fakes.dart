@@ -343,6 +343,12 @@ class FakeScriptRunner implements ScriptRunner {
   String Function(String query) printed = (query) => '';
   String? failure;
 
+  /// What a run fails with that is no failure of the script's.
+  Exception? surprise;
+
+  /// How many runs were told to stop.
+  int stops = 0;
+
   /// When set, a run does not end until it completes.
   Completer<void>? hold;
 
@@ -358,7 +364,9 @@ class FakeScriptRunner implements ScriptRunner {
     Future<void>? stop,
   }) async {
     runs.add([program, ...arguments, query]);
+    unawaited(stop?.then((_) => stops++));
     await hold?.future;
+    if (surprise case final surprise?) throw surprise;
     if (failure case final failure?) throw ScriptFailure(failure);
     return printed(query);
   }

@@ -99,7 +99,11 @@ void main() {
       ..icons['C:\\apps\\Paint.lnk'] = IconPixels(Uint8List(4), 1, 1);
     fakes.catalog.names = ['Notepad', 'Paint'];
     await controller().scanApps();
-    await pumpEventQueue();
+    // Decoded by the engine, in its own time.
+    for (var tries = 0; tries < 100; tries++) {
+      if (container.read(iconsProvider).isNotEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
 
     expect(container.read(iconsProvider).keys, contains('C:\\apps\\Paint.lnk'));
   });

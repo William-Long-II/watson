@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,6 +161,25 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
     });
+    // The keyboard stays in the field, so a screen reader is not told
+    // which row is chosen unless it is said.
+    ref.listen(
+      barControllerProvider.select(
+        (s) => (s.selectedResult?.title, s.selected, s.results.length),
+      ),
+      (_, chosen) {
+        final (title, index, count) = chosen;
+        if (!SemanticsBinding.instance.semanticsEnabled) return;
+        if (!ref.read(barControllerProvider).visible) return;
+        unawaited(
+          SemanticsService.sendAnnouncement(
+            View.of(context),
+            title == null ? 'No results' : '$title, ${index + 1} of $count',
+            TextDirection.ltr,
+          ),
+        );
+      },
+    );
     ref.listen(barControllerProvider.select((s) => s.lastShown), (_, shown) {
       if (shown != null) _onShown(shown.nativeMs);
     });

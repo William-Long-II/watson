@@ -884,10 +884,11 @@ class BarController extends Notifier<BarState> {
   /// printed if the same words are still typed.
   Future<void> _runScript() async {
     final source = ref.read(scriptsSourceProvider);
-    if (!source.waiting) return;
-    final query = state.query;
+    if (!source.waiting) return source.stop();
+    // True when what is typed now still wants this answer, though it
+    // may not be letter for letter what was typed when it was asked.
     if (!await source.answer() || !ref.mounted) return;
-    if (state.query == query) _search(query);
+    _search(state.query);
   }
 
   void _search(String query) {
