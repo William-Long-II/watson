@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-06
+
 ### Fixed
 
 - **On a Mac, a window chosen from the bar keeps the keyboard (#134)** -
