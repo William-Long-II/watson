@@ -241,6 +241,48 @@ void main() {
       expect(state(), isA<UpdateInstalling>());
     });
 
+    test('installing takes what is newest by then', () async {
+      await start();
+      fakes.updates.publish('9.1.0');
+      await updates().look();
+      fakes.updates.publish('9.2.0');
+
+      await controller().installUpdate();
+
+      expect(fakes.updates.downloaded, [
+        '${_downloads}v9.2.0/Watson-9.2.0-setup.exe',
+      ]);
+      expect((state() as UpdateInstalling).release.version.toString(), '9.2.0');
+    });
+
+    test('installing takes what was found when nobody can say '
+        'what is newest', () async {
+      await start();
+      fakes.updates.publish('9.1.0');
+      await updates().look();
+      fakes.updates.manifest_ = null;
+
+      await controller().installUpdate();
+
+      expect(fakes.updates.downloaded, [
+        '${_downloads}v9.1.0/Watson-9.1.0-setup.exe',
+      ]);
+    });
+
+    test('one waiting does not stop a newer one being found', () async {
+      await start();
+      fakes.updates.publish('9.1.0');
+      await updates().look();
+
+      now = now.add(const Duration(hours: 13));
+      fakes.updates.publish('9.2.0');
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await pumpEventQueue();
+
+      final found = state() as UpdateAvailable;
+      expect(found.release.version, const Version(9, 2, 0));
+    });
+
     test('a packaged copy opens the page and stays open', () async {
       await start(byHand: true);
       fakes.updates.publish('9.1.0');

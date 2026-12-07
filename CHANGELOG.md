@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updating installs the newest release, not the one found earlier
+  (#138)** - A copy that had found an update held on to it, so with a
+  newer one out since, updating took two steps. Installing now asks
+  again first, and a waiting update no longer stops the twelve-hourly
+  look.
+
 ## [2.4.4] - 2026-12-07
 
 ### Fixed

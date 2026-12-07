@@ -72,8 +72,33 @@ class UpdateController extends Notifier<UpdateState> {
     final now = ref.read(nowProvider)();
     final looked = _looked;
     if (looked != null && now.difference(looked) < _fresh) return;
+    if (state case UpdateAvailable(:final release)) {
+      // One waiting is still offered while a newer one is asked after.
+      _looked = now;
+      final newest = await _newest(release);
+      if (ref.mounted && state is UpdateAvailable && newest != release) {
+        state = UpdateAvailable(newest);
+      }
+      return;
+    }
     if (state is! UpdateUnknown && state is! UpdateCurrent) return;
     await look(quiet: true);
+  }
+
+  /// What is published now if it is newer than [held], which may have
+  /// been found hours ago; [held] when it is not, or nobody can say.
+  Future<Release> _newest(Release held) async {
+    try {
+      final manifest = await ref.read(updateFeedProvider).manifest();
+      if (!ref.mounted) return held;
+      final release = releaseFrom(
+        manifest,
+        platform: ref.read(updatePlatformProvider),
+      );
+      return release != null && release.version > held.version ? release : held;
+    } on Exception {
+      return held;
+    }
   }
 
   /// Looks now. With [quiet], a failure leaves things as they were.
@@ -119,13 +144,17 @@ class UpdateController extends Notifier<UpdateState> {
   /// A copy that cannot replace itself opens the release's page
   /// instead, and stays open.
   Future<bool> install() async {
-    final release = switch (state) {
+    final found = switch (state) {
       UpdateAvailable(:final release) => release,
       UpdateFailed(:final release?) => release,
       _ => null,
     };
-    if (release == null) return false;
-    if (ref.read(updateByHandProvider)) {
+    if (found == null) return false;
+    final byHand = ref.read(updateByHandProvider);
+    if (!byHand) state = UpdateDownloading(found);
+    final release = await _newest(found);
+    if (!ref.mounted) return false;
+    if (byHand) {
       final opened = ref
           .read(openerProvider)
           .open(release.notes ?? releasePage);
