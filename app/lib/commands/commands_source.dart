@@ -2,6 +2,7 @@ import '../search/fuzzy.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
 import '../search/source.dart';
+import '../ui/words.dart';
 import '../update/release.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
@@ -93,7 +94,7 @@ class CommandsSource implements SearchSource {
       (
         id: 'settings',
         title: 'Watson Settings',
-        subtitle: 'Ctrl+,',
+        subtitle: '$mainKey+,',
         action: const RunCommand(BarCommand.settings),
       ),
       (

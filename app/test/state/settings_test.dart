@@ -11,6 +11,7 @@ import '../support/fakes.dart';
 void main() {
   group('Hotkey', () {
     test('is written modifiers first', () {
+      expect(Hotkey.altSpace.labelOn(mac: true), 'Option+Space');
       expect(Hotkey.altSpace.label, 'Alt+Space');
       expect(
         const Hotkey(ctrl: true, shift: true, key: 'K').label,
@@ -27,7 +28,7 @@ void main() {
 
     test('comes back from its own JSON', () {
       const command = Hotkey(cmd: true, key: 'Space');
-      expect(command.label, 'Cmd+Space');
+      expect(command.labelOn(mac: true), 'Cmd+Space');
       expect(Hotkey.fromJson(command.toJson()), command);
       const hotkey = Hotkey(ctrl: true, alt: true, key: '7');
       expect(Hotkey.fromJson(hotkey.toJson()), hotkey);

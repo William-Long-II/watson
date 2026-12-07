@@ -4,6 +4,7 @@ library;
 
 import '../update/release.dart';
 
+import 'dart:io';
 import 'dart:typed_data';
 
 /// A global key combination: some of Ctrl, Alt, Shift and, on a Mac,
@@ -35,10 +36,14 @@ class Hotkey {
   /// Without a modifier the key could no longer be typed anywhere.
   bool get isUsable => (ctrl || alt || shift || cmd) && isKey(key);
 
-  /// How the combination is written for the user.
-  String get label => [
+  /// How the combination is written for the user, with the names
+  /// their keyboard has for the keys.
+  String get label => labelOn(mac: Platform.isMacOS);
+
+  /// [label] as a Mac writes it, or as Windows and Linux do.
+  String labelOn({required bool mac}) => [
     if (ctrl) 'Ctrl',
-    if (alt) 'Alt',
+    if (alt) mac ? 'Option' : 'Alt',
     if (shift) 'Shift',
     if (cmd) 'Cmd',
     key,

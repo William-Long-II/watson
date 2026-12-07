@@ -87,7 +87,7 @@ void main() {
   testWidgets('a new hotkey is typed into the recorder', (tester) async {
     final fakes = await pumpSettings(tester);
 
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
     expect(find.text('Press keys…'), findsOneWidget);
     expect(fakes.window.hotkeys.last, isNull, reason: 'old hotkey let go');
@@ -106,13 +106,13 @@ void main() {
     tester,
   ) async {
     final fakes = await pumpSettings(tester);
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text(Hotkey.altSpace.label), findsOneWidget);
     expect(find.text('Start at sign-in'), findsOneWidget);
     expect(fakes.window.hotkeys.last, Hotkey.altSpace);
   });
@@ -122,7 +122,7 @@ void main() {
   ) async {
     final fakes = await pumpSettings(tester);
     fakes.window.taken.add(const Hotkey(ctrl: true, key: 'K'));
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -131,10 +131,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Ctrl+K is used by another app. Still using Alt+Space.'),
+      find.text(
+        'Ctrl+K is used by another app. Still using ${Hotkey.altSpace.label}.',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text(Hotkey.altSpace.label), findsOneWidget);
   });
 
   testWidgets('choosing Dark turns the window dark', (tester) async {

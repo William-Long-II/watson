@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   They are read a few at a time, between keys and drawing.
 - **On Linux, a file with a comma in its path is shown in its folder
   (#134)**
-- **Words for this desktop (#134)** - Macs are told of Cmd and Finder,
-  and nobody but Windows of the Start Menu and File Explorer.
+- **Words for this desktop (#134)** - Macs are told of Cmd, Option and
+  Finder, and nobody but Windows of the Start Menu and File Explorer.
+  The README lists the keys for each.
 
 ### Changed
 
