@@ -101,10 +101,14 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   private func hideBar() {
+    let wasUp = isVisible
     leavingOnPurpose = true
     orderOut(nil)
     leavingOnPurpose = false
-    cameFrom?.activate(options: [])
+    // Handed back only by a bar that was up and still has the keyboard:
+    // not after a window was chosen, nor when the user clicked elsewhere.
+    if wasUp && NSApp.isActive { cameFrom?.activate(options: []) }
+    cameFrom = nil
   }
 
   func windowDidResignKey(_ notification: Notification) {
@@ -299,12 +303,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       work.async {
         let found = MainFlutterWindow.openWindows(trusted: ask)
         DispatchQueue.main.async {
-          self.listed = found
           self.tabWindows = [:]
           result(
-            found.enumerated().map { index, window in
+            self.number(found).map { id, window in
               [
-                "id": index + 1, "title": window.title, "program": window.program,
+                "id": id, "title": window.title, "program": window.program,
                 "path": window.path,
               ]
             })
@@ -316,8 +319,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       leavingOnPurpose = true
       orderOut(nil)
       leavingOnPurpose = false
-      if id >= 1 && id <= listed.count {
-        let window = listed[id - 1]
+      // The keyboard is the chosen window's, not the app's before.
+      cameFrom = nil
+      if let window = listed[id] {
         if let element = window.element {
           AXUIElementSetAttributeValue(
             element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
@@ -478,13 +482,40 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let window: Int
   }
 
-  /// What the last "listWindows" answered, in order; a window's id is
-  /// its place here, from one.
-  private var listed: [Listed] = []
+  /// What the last "listWindows" answered, by id. A window keeps its
+  /// id from one answer to the next, so a row chosen just as the list
+  /// is asked for again still means the window it named.
+  private var listed: [Int: Listed] = [:]
+  private var lastId = 0
   private var tabWindows: [Int: TabPlace] = [:]
 
   /// Asking other apps can take a moment, and must not hold up typing.
   private let work = DispatchQueue(label: "watson.windows")
+
+  /// Gives each window [found] the id it had last time, or a new one.
+  private func number(_ found: [Listed]) -> [(Int, Listed)] {
+    var before = listed
+    var numbered: [(Int, Listed)] = []
+    for window in found {
+      let same = before.first { _, old in
+        if old.pid != window.pid { return false }
+        if let a = old.element, let b = window.element { return CFEqual(a, b) }
+        return old.element == nil && window.element == nil
+      }
+      let id: Int
+      if let same = same {
+        id = same.key
+        before.removeValue(forKey: id)
+      } else {
+        lastId += 1
+        id = lastId
+      }
+      numbered.append((id, window))
+    }
+    listed = [:]
+    for (id, window) in numbered { listed[id] = window }
+    return numbered
+  }
 
   /// Whether Watson may read other apps' windows. The first time ever,
   /// macOS is asked to show the user where to allow it; after that it
@@ -656,14 +687,14 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// The tabs of the windows with these ids, and where each window is
   /// to its browser. A window is matched to the browser's own by the
   /// title of its tab in front, which is how its title starts.
-  private static func tabs(of ids: [Int], among listed: [Listed])
+  private static func tabs(of ids: [Int], among listed: [Int: Listed])
     -> ([[String: Any]], [Int: TabPlace])
   {
     var titles: [[String: Any]] = []
     var places: [Int: TabPlace] = [:]
     var byBrowser: [String: [Int]] = [:]
-    for id in ids where id >= 1 && id <= listed.count {
-      let window = listed[id - 1]
+    for id in ids {
+      guard let window = listed[id] else { continue }
       if window.element != nil && browsers[window.bundle] != nil {
         byBrowser[window.bundle, default: []].append(id)
       }
@@ -672,7 +703,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       guard let scripted = scriptedTabs(bundle) else { continue }
       var free = Array(scripted.indices)
       for id in wanted {
-        let title = listed[id - 1].title
+        let title = listed[id]?.title ?? ""
         let matches = free.filter {
           !scripted[$0].front.isEmpty && title.hasPrefix(scripted[$0].front)
         }

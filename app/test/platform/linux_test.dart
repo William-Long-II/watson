@@ -6,6 +6,14 @@ import 'package:watson/platform/linux/linux_update.dart';
 import 'package:watson/platform/platform.dart';
 
 void main() {
+  test('a path shown in its folder is one item to dbus-send, comma or '
+      'not', () {
+    expect(
+      LinuxOpener.revealAddress('/home/sam/Bills, 2026/gas bill.pdf'),
+      'file:///home/sam/Bills%2C%202026/gas%20bill.pdf',
+    );
+  });
+
   test('a hotkey is X11 modifier bits and the keysym of its key', () {
     expect(linuxHotkeyCodes(Hotkey.altSpace), (modifiers: 0x08, key: 0x20));
     expect(linuxHotkeyCodes(const Hotkey(ctrl: true, shift: true, key: 'K')), (

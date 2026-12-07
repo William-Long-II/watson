@@ -8,6 +8,7 @@ import '../../files/files_source.dart';
 import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
+import '../words.dart';
 import 'controls.dart';
 
 /// Whether files are found, and the folders they are looked for in.
@@ -33,7 +34,7 @@ class FilesPage extends ConsumerWidget {
               title: 'Find files',
               detail:
                   'By name, not by what is in them. Enter opens a file; '
-                  'Ctrl+Enter shows it in its folder.',
+                  '$mainKey+Enter shows it in its folder.',
               control: SettingsSwitch(
                 label: 'Find files',
                 value: on,

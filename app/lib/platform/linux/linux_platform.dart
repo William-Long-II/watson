@@ -211,6 +211,11 @@ class LinuxOpener implements Opener {
     unawaited(_reveal(path));
   }
 
+  /// [path] as an address `dbus-send` takes as one item of a list: it
+  /// parts a list at each comma, so a comma is written as its code.
+  static String revealAddress(String path) =>
+      Uri.file(path, windows: false).toString().replaceAll(',', '%2C');
+
   /// Asks the file manager to show [path] selected; one that does not
   /// answer to that is asked for the folder instead.
   Future<void> _reveal(String path) async {
@@ -221,7 +226,7 @@ class LinuxOpener implements Opener {
         '--dest=org.freedesktop.FileManager1',
         '/org/freedesktop/FileManager1',
         'org.freedesktop.FileManager1.ShowItems',
-        'array:string:${Uri.file(path)}',
+        'array:string:${revealAddress(path)}',
         'string:',
       ]);
       if (asked.exitCode == 0) return;

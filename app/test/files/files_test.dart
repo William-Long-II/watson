@@ -353,16 +353,14 @@ void main() {
       expect(fakes.files.scans, hasLength(2));
     });
 
-    test('the icons of files are read with those of apps', () async {
+    test('the icons of files are read beside those of apps, which are '
+        'not read again', () async {
       await start();
       await pumpEventQueue();
 
       expect(fakes.icons.loads, 2);
-      expect(fakes.icons.asked.last, [
-        'C:\\apps\\Notepad.lnk',
-        '$docs\\notes.txt',
-        '$docs\\Notebooks',
-      ]);
+      expect(fakes.icons.asked.first, ['C:\\apps\\Notepad.lnk']);
+      expect(fakes.icons.asked.last, ['$docs\\notes.txt', '$docs\\Notebooks']);
     });
   });
 

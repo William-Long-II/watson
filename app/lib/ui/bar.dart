@@ -15,6 +15,7 @@ import 'settings/controls.dart';
 import 'settings/settings_view.dart';
 import 'theme.dart';
 import 'welcome_view.dart';
+import 'words.dart';
 
 /// The whole launcher: a search row, the results under their headings
 /// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
@@ -561,7 +562,7 @@ class _Empty extends ConsumerWidget {
       advice = null;
     } else if (query.isEmpty) {
       headline = 'No apps found';
-      advice = 'Watson lists the apps in your Start Menu.';
+      advice = 'Watson lists the apps in $appsPlace.';
     } else {
       headline = 'No matches for “$query”';
       advice = 'Try part of the name, or its initials.';
@@ -630,7 +631,7 @@ class _Footer extends ConsumerWidget {
                       pair('↑↓', 'Move'),
                       if (action != null && action.isNotEmpty)
                         pair('Enter', action),
-                      if (isFile) pair('Ctrl+Enter', 'Show in folder'),
+                      if (isFile) pair('$mainKey+Enter', 'Show in folder'),
                       pair('Esc', 'Close'),
                     ],
                   ),
@@ -648,7 +649,7 @@ class _Footer extends ConsumerWidget {
             const SizedBox(width: 10),
             // Not a Tab stop: Tab must never leave the search field.
             Tooltip(
-              message: 'Settings (Ctrl+,)',
+              message: 'Settings ($mainKey+,)',
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(

@@ -462,7 +462,7 @@ class BarController extends Notifier<BarState> {
         .read(timingsProvider)
         .ms('files', clock.elapsedMicroseconds / 1000, 'count=${source.count}');
     state = state.copyWith(fileCount: source.count, filesScanning: false);
-    if (source.iconPaths.isNotEmpty) _loadIcons();
+    _loadUnseen(source.iconPaths);
     final missed = _missed;
     _missed = [];
     if (missed.isNotEmpty) _filesChanged(missed);

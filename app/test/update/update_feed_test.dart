@@ -125,4 +125,15 @@ void main() {
     final kept = Directory('${folder.path}${Platform.pathSeparator}updates');
     expect(kept.listSync(), isEmpty);
   });
+
+  test('the installers of updates gone by are removed', () async {
+    final kept = Directory('${folder.path}${Platform.pathSeparator}updates')
+      ..createSync(recursive: true);
+    File('${kept.path}${Platform.pathSeparator}Watson-9.0.0-setup.exe')
+        .writeAsStringSync('the one before');
+
+    final path = await feed.download(release('/Watson-9.1.0-setup.exe'));
+
+    expect([for (final file in kept.listSync()) file.path], [path]);
+  });
 }

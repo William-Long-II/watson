@@ -207,7 +207,7 @@ jobs:
         run: |
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
               -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup --no-progress -y
+            choco install innosetup --version 6.7.1 --no-progress -y
           }
           ./tool/package.ps1 -SkipBuild
 
