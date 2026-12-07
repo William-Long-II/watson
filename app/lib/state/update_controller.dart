@@ -103,6 +103,12 @@ class UpdateController extends Notifier<UpdateState> {
     } on UpdateFailure catch (failure) {
       if (!ref.mounted) return;
       state = quiet ? before : UpdateFailed(failure.message);
+    } on Exception {
+      // Whatever it was, not left looking for ever.
+      if (!ref.mounted) return;
+      state = quiet
+          ? before
+          : const UpdateFailed('Could not look for a newer version.');
     }
   }
 
@@ -147,6 +153,16 @@ class UpdateController extends Notifier<UpdateState> {
       return true;
     } on UpdateFailure catch (failure) {
       if (ref.mounted) state = UpdateFailed(failure.message, release: release);
+      return false;
+    } on Exception {
+      // A full disk, a file held by another program: not left fetching
+      // for ever, and the user may try again.
+      if (ref.mounted) {
+        state = UpdateFailed(
+          'The update could not be fetched or started.',
+          release: release,
+        );
+      }
       return false;
     }
   }

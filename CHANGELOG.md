@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-06
+
+### Fixed
+
+- **Looks for apps and files no longer overlap (#132)** - Asked for
+  while one was under way, a second used to start beside it, and a file
+  made meanwhile could be missed until the next. One now runs at a
+  time, and once more after if it was asked for. A look that fails no
+  longer leaves the bar saying it is still looking.
+- **An update that fails in a way nobody planned for can be tried
+  again (#132)** - A full disk or a file held by another program used
+  to leave it looking or fetching until Watson was restarted.
+- **A note its folder refused is written when the note is next left
+  (#132)** - It used to be taken as saved, and was lost when Watson
+  closed.
+- **One icon that cannot be read no longer stops the rest (#132)**
+- **Nothing is pasted when the copy before it could not be made
+  (#132)** - On Windows, while another app held the clipboard, choosing
+  a picture or files from the history pasted whatever was there before.
+  Watson now waits a little longer for the clipboard, and pastes
+  nothing if it cannot have it.
+
+### Changed
+
+- **Clipboard history is kept for 30 days, and removed when it is
+  turned off (#132)** - What was copied used to stay on disk for good,
+  and stayed there with the history switched off. On macOS and Linux
+  the data folder is now the user's alone.
+- **The release build gives less away (#132)** - Only the job that
+  signs and drafts a release may write one or ask for a signing token,
+  the actions it runs are named by commit, and packages are the ones
+  in the lock file.
+
 ## [2.4.1] - 2026-12-06
 
 ### Fixed

@@ -355,8 +355,30 @@ void main() {
     });
 
     test('a file written before there were kinds still loads', () {
-      file.writeAsStringSync('{"entries":[{"text":"old","copied":1}]}');
+      final copied = clock.millisecondsSinceEpoch;
+      file.writeAsStringSync('{"entries":[{"text":"old","copied":$copied}]}');
       expect(open().entries.single.text, 'old');
+    });
+
+    test('what was copied over a month ago is not kept', () {
+      open()
+        ..addText('old')
+        ..addImage(png(1), 4, 4);
+      clock = clock.add(const Duration(days: 29));
+      open().addText('newer');
+      expect(open().entries, hasLength(3));
+
+      // Gone when the history is next opened, and its picture with it.
+      clock = clock.add(const Duration(days: 2));
+      final history = open();
+      expect([for (final e in history.entries) e.text], ['newer']);
+      expect(file.readAsStringSync(), isNot(contains('old')));
+      expect(images.listSync(), isEmpty);
+
+      // And when something is copied, in a Watson that stays open.
+      clock = clock.add(const Duration(days: 30));
+      history.addText('newest');
+      expect([for (final e in history.entries) e.text], ['newest']);
     });
 
     test('rows say what each entry is', () {

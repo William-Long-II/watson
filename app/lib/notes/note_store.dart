@@ -121,6 +121,13 @@ class NoteStore {
     }
   }
 
+  /// Notes whose last write did not reach the disk.
+  final _unwritten = <String>{};
+
+  /// Whether any note is held only in memory, its folder having
+  /// refused it.
+  bool get hasUnwritten => _unwritten.isNotEmpty;
+
   /// Keeps [text] as [note], or as a new note when that is null. A note
   /// with nothing in it is not kept, and an old one is removed. Returns
   /// the note as saved, or null when there is none.
@@ -129,7 +136,9 @@ class NoteStore {
       if (note != null) delete(note);
       return null;
     }
-    if (note != null && note.text == text) return note;
+    if (note != null && note.text == text && !_unwritten.contains(note.file)) {
+      return note;
+    }
     final file = note?.file ?? _newName(Note.titleOf(text));
     final folder = _folder;
     if (_onDisk && folder != null) {
@@ -140,8 +149,11 @@ class NoteStore {
         final temp = File('${_path(folder, file)}.tmp');
         temp.writeAsStringSync(text, flush: true);
         temp.renameSync(_path(folder, file));
+        _unwritten.remove(file);
       } on FileSystemException {
-        // Kept in memory until the app closes; the next save tries again.
+        // Kept in memory until the app closes; the next save, which
+        // comes whenever the note is left, tries again.
+        _unwritten.add(file);
       }
     }
     final saved = Note(file: file, text: text, modified: _now());

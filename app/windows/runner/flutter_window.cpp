@@ -88,9 +88,10 @@ std::wstring Wide(const std::string& utf8) {
   return wide;
 }
 
-// The app that last used the clipboard may still hold it for a moment.
+// The app that last used the clipboard may still hold it for a moment:
+// a fifth of a second is waited for it, and no longer.
 bool OpenClipboardSoon(HWND owner) {
-  for (int attempt = 0; attempt < 5; attempt++) {
+  for (int attempt = 0; attempt < 20; attempt++) {
     if (OpenClipboard(owner)) {
       return true;
     }
@@ -129,8 +130,9 @@ HGLOBAL Global(const void* bytes, size_t size) {
   return global;
 }
 
-// Replaces what is on the clipboard with every form given.
-void SetClipboard(HWND owner,
+// Replaces what is on the clipboard with every form given. False when
+// another app held the clipboard throughout, and it is as it was.
+bool SetClipboard(HWND owner,
                   const std::vector<std::pair<UINT, HGLOBAL>>& forms) {
   const bool open = OpenClipboardSoon(owner);
   if (open) {
@@ -144,6 +146,18 @@ void SetClipboard(HWND owner,
   }
   if (open) {
     CloseClipboard();
+  }
+  return open;
+}
+
+// Answers a copy: an error when the clipboard could not be had, so
+// that nothing goes on to paste what was there before.
+void AnswerCopy(flutter::MethodResult<flutter::EncodableValue>& result,
+                bool copied) {
+  if (copied) {
+    result.Success();
+  } else {
+    result.Error("clipboard-busy", "Another app is holding the clipboard");
   }
 }
 
@@ -639,11 +653,11 @@ bool FlutterWindow::OnCreate() {
             result->Error("bad-args", "copyImage takes dib and png");
             return;
           }
-          SetClipboard(GetHandle(),
-                       {{CF_DIB, Global(dib->data(), dib->size())},
-                        {RegisterClipboardFormat(L"PNG"),
-                         Global(png->data(), png->size())}});
-          result->Success();
+          AnswerCopy(*result,
+                     SetClipboard(GetHandle(),
+                                  {{CF_DIB, Global(dib->data(), dib->size())},
+                                   {RegisterClipboardFormat(L"PNG"),
+                                    Global(png->data(), png->size())}}));
         } else if (call.method_name() == "copyFiles") {
           const auto* paths =
               std::get_if<flutter::EncodableList>(call.arguments());
@@ -671,11 +685,12 @@ bool FlutterWindow::OnCreate() {
                  names.size() * sizeof(wchar_t));
           // Explorer moves rather than copies without this.
           const DWORD effect = 1;  // DROPEFFECT_COPY
-          SetClipboard(GetHandle(),
-                       {{CF_HDROP, Global(drop.data(), drop.size())},
-                        {RegisterClipboardFormat(L"Preferred DropEffect"),
-                         Global(&effect, sizeof(effect))}});
-          result->Success();
+          AnswerCopy(
+              *result,
+              SetClipboard(GetHandle(),
+                           {{CF_HDROP, Global(drop.data(), drop.size())},
+                            {RegisterClipboardFormat(L"Preferred DropEffect"),
+                             Global(&effect, sizeof(effect))}}));
         } else if (call.method_name() == "paste") {
           PasteIntoForeground();
           result->Success();

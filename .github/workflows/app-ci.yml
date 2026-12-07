@@ -25,13 +25,13 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
@@ -43,13 +43,13 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       # The rest of the tests are run on Windows; this one needs a Mac.
       - run: flutter test test/platform/mac_update_test.dart
@@ -59,7 +59,7 @@ jobs:
         run: |
           cd build/macos/Build/Products/Release
           ditto -c -k --sequesterRsrc --keepParent watson.app "$GITHUB_WORKSPACE/Watson-macos.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Watson-macos
           path: Watson-macos.zip
@@ -72,8 +72,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
@@ -85,7 +85,7 @@ jobs:
             libgtk-3-dev libxtst-dev liblzma-dev \
             xvfb openbox xdotool x11-utils x11-xserver-utils \
             dpkg-dev desktop-file-utils
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       # The rest of the tests are run on Windows; this one needs Linux.
       - run: flutter test test/platform/linux_test.dart
@@ -103,7 +103,7 @@ jobs:
           xvfb-run -a tool/linux_smoke.sh /usr/bin/watson-launcher
           sudo apt-get remove -y watson-launcher
           test ! -e /opt/watson
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Watson-linux
           path: |

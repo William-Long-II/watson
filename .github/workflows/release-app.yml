@@ -25,9 +25,10 @@ on:
         type: boolean
         default: false
 
+# Only the job that signs and drafts the release may write one or ask
+# for a signing token.
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   # Signed and notarised when the secrets tool/sign_mac.sh reads are
@@ -43,9 +44,9 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
@@ -53,7 +54,7 @@ jobs:
 
       - name: Check
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test test/platform/mac_update_test.dart
 
@@ -84,7 +85,7 @@ jobs:
           cd build/macos/Build/Products/Release
           ditto -c -k --sequesterRsrc --keepParent watson.app "$GITHUB_WORKSPACE/Watson-$version-macos.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
           path: Watson-*-macos.zip
@@ -98,8 +99,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
@@ -114,7 +115,7 @@ jobs:
 
       - name: Check
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test test/platform/linux_test.dart
 
@@ -136,7 +137,7 @@ jobs:
           sudo apt-get remove -y watson-launcher
           test ! -e /opt/watson
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           path: |
@@ -149,14 +150,17 @@ jobs:
     if: ${{ !inputs.macos_only }}
     needs: [macos, linux]
     runs-on: windows-2025
+    permissions:
+      contents: write
+      id-token: write
     defaults:
       run:
         shell: pwsh
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.50.1
@@ -175,21 +179,21 @@ jobs:
 
       - name: Check
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
 
       - name: Build
         run: flutter build windows --release
 
-      - uses: azure/login@v3
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Sign Watson
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
@@ -208,7 +212,7 @@ jobs:
           ./tool/package.ps1 -SkipBuild
 
       - name: Sign the installer
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
@@ -226,12 +230,12 @@ jobs:
             if ($signature.Status -ne 'Valid') { throw "$file is not signed: $($signature.StatusMessage)" }
           }
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: macos
           path: app/build/installer
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: linux
           path: app/build/installer
