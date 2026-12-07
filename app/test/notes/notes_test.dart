@@ -44,15 +44,17 @@ void main() {
       addTearDown(() => folder.deleteSync(recursive: true));
       now = DateTime(2026, 3, 7, 9);
       store = NoteStore(now: () => now);
-      await store.open(Directory('${folder.path}\\notes'));
+      await store.open(Directory('${folder.path}/notes'));
     });
 
     String onDisk(String file) =>
-        File('${folder.path}\\notes\\$file').readAsStringSync();
+        File('${folder.path}/notes/$file').readAsStringSync();
 
     List<String> files() => [
-      for (final entity in Directory('${folder.path}\\notes').listSync())
-        entity.path.substring(entity.path.lastIndexOf('\\') + 1),
+      for (final entity in Directory('${folder.path}/notes').listSync())
+        entity.path.substring(
+          entity.path.lastIndexOf(Platform.pathSeparator) + 1,
+        ),
     ]..sort();
 
     test('a new note becomes a file named after its title', () {
@@ -127,9 +129,9 @@ void main() {
 
     test('files other apps put in the folder are notes too', () async {
       store.save(null, 'Mine');
-      File('${folder.path}\\notes\\Theirs.md')
+      File('${folder.path}/notes/Theirs.md')
           .writeAsStringSync('# Theirs\r\nwritten elsewhere\r\n');
-      File('${folder.path}\\notes\\picture.png').writeAsBytesSync([1, 2, 3]);
+      File('${folder.path}/notes/picture.png').writeAsBytesSync([1, 2, 3]);
 
       await store.reload();
 
@@ -140,7 +142,7 @@ void main() {
 
     test('a note is read as it is now, not as it was listed', () {
       final note = store.save(null, 'Shopping\nmilk')!;
-      File('${folder.path}\\notes\\Shopping.md')
+      File('${folder.path}/notes/Shopping.md')
           .writeAsStringSync('Shopping\nmilk\neggs');
 
       expect(store.read(note), 'Shopping\nmilk\neggs');
@@ -149,11 +151,11 @@ void main() {
     test('another folder has other notes', () async {
       store.save(null, 'Here');
 
-      await store.open(Directory('${folder.path}\\elsewhere'));
+      await store.open(Directory('${folder.path}/elsewhere'));
 
       expect(store.notes, isEmpty);
       store.save(null, 'There');
-      expect(File('${folder.path}\\elsewhere\\There.md').existsSync(), isTrue);
+      expect(File('${folder.path}/elsewhere/There.md').existsSync(), isTrue);
     });
   });
 
@@ -458,7 +460,10 @@ void main() {
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
 
-    expect(container.read(notesFolderProvider), 'C:\\data\\notes');
+    expect(
+      container.read(notesFolderProvider),
+      'C:\\data${Platform.pathSeparator}notes',
+    );
 
     container.read(settingsProvider.notifier).setNotesFolder('D:\\Notes');
     expect(container.read(notesFolderProvider), 'D:\\Notes');
@@ -468,7 +473,10 @@ void main() {
     );
 
     container.read(settingsProvider.notifier).setNotesFolder(null);
-    expect(container.read(notesFolderProvider), 'C:\\data\\notes');
+    expect(
+      container.read(notesFolderProvider),
+      'C:\\data${Platform.pathSeparator}notes',
+    );
     expect(fakes.settings.read().toJson().containsKey('notesFolder'), isFalse);
   });
 }

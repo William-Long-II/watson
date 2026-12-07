@@ -23,7 +23,8 @@ void main() {
     });
 
     void file(String path) =>
-        File('${root.path}\\$path').createSync(recursive: true);
+        File('${root.path}/$path'.replaceAll('\\', '/'))
+            .createSync(recursive: true);
 
     List<String> names(List<FileEntry> found) =>
         [for (final entry in found) entry.name]..sort();
@@ -36,7 +37,10 @@ void main() {
 
       expect(names(found), ['Reports', 'annual.pdf', 'budget.xlsx']);
       final annual = found.singleWhere((e) => e.name == 'annual.pdf');
-      expect(annual.path, '${root.path}\\Reports\\annual.pdf');
+      expect(
+        annual.path,
+        '${root.path}${Platform.pathSeparator}Reports${Platform.pathSeparator}annual.pdf',
+      );
       expect(annual.isFolder, isFalse);
       expect(found.singleWhere((e) => e.name == 'Reports').isFolder, isTrue);
     });
@@ -75,8 +79,8 @@ void main() {
 
       final found = walkFolders([
         root.path,
-        '${root.path}\\',
-        '${root.path}\\sub',
+        '${root.path}${Platform.pathSeparator}',
+        '${root.path}${Platform.pathSeparator}sub',
       ]);
 
       expect(names(found), ['one.txt', 'sub']);
@@ -85,7 +89,10 @@ void main() {
     test('a folder that is not there is passed over', () {
       file('one.txt');
 
-      final found = walkFolders(['${root.path}\\missing', root.path]);
+      final found = walkFolders([
+        '${root.path}${Platform.pathSeparator}missing',
+        root.path,
+      ]);
 
       expect(names(found), ['one.txt']);
     });
@@ -106,7 +113,7 @@ void main() {
       for (final result in source.search(query)) result.title,
     ];
 
-    test('finds a file by letters typed together', () async {
+    test('finds a file by letters typed together', testOn: 'windows', () async {
       await fill(['$docs\\Annual report.pdf', '$docs\\notes.txt']);
 
       final result = source.search('report').single;
@@ -151,7 +158,7 @@ void main() {
       expect(titles('annual zebra'), isEmpty);
     });
 
-    test('a folder is found as a file is', () async {
+    test('a folder is found as a file is', testOn: 'windows', () async {
       await fill(['$docs\\Invoices\\']);
 
       final result = source.search('invo').single;
@@ -188,25 +195,29 @@ void main() {
       expect(none.exclusive, isTrue);
     });
 
-    test('files of one kind share an icon; a program has its own', () async {
-      await fill([
-        '$docs\\a.pdf',
-        '$docs\\b.PDF',
-        '$docs\\setup.exe',
-        '$docs\\Work\\',
-        '$docs\\Play\\',
-        '$docs\\README',
-      ]);
+    test(
+      'files of one kind share an icon; a program has its own',
+      testOn: 'windows',
+      () async {
+        await fill([
+          '$docs\\a.pdf',
+          '$docs\\b.PDF',
+          '$docs\\setup.exe',
+          '$docs\\Work\\',
+          '$docs\\Play\\',
+          '$docs\\README',
+        ]);
 
-      String? icon(String query) => source.search(query).single.iconPath;
+        String? icon(String query) => source.search(query).single.iconPath;
 
-      expect(icon('a.pdf'), '$docs\\a.pdf');
-      expect(icon('b.pdf'), '$docs\\a.pdf');
-      expect(icon('setup'), isNull);
-      expect(icon('play'), '$docs\\Work');
-      expect(icon('readme'), '$docs\\README');
-      expect(source.iconPaths, hasLength(3));
-    });
+        expect(icon('a.pdf'), '$docs\\a.pdf');
+        expect(icon('b.pdf'), '$docs\\a.pdf');
+        expect(icon('setup'), isNull);
+        expect(icon('play'), '$docs\\Work');
+        expect(icon('readme'), '$docs\\README');
+        expect(source.iconPaths, hasLength(3));
+      },
+    );
 
     test('a folder outside the user\'s own is given in full', () async {
       await fill(['D:\\Shared\\plan.txt', 'C:\\Users\\samuel\\plan b.txt']);
@@ -277,18 +288,22 @@ void main() {
       );
     });
 
-    test('Enter opens a file and Ctrl+Enter shows it in its folder', () async {
-      await start();
-      controller().setQuery('notes');
+    test(
+      'Enter opens a file and Ctrl+Enter shows it in its folder',
+      testOn: 'windows',
+      () async {
+        await start();
+        controller().setQuery('notes');
 
-      await controller().openSelected();
-      expect(fakes.opener.opened, ['$docs\\notes.txt']);
+        await controller().openSelected();
+        expect(fakes.opener.opened, ['$docs\\notes.txt']);
 
-      controller().setQuery('notes');
-      await controller().openSelected(reveal: true);
-      expect(fakes.opener.revealed, ['$docs\\notes.txt']);
-      expect(fakes.opener.opened, hasLength(1));
-    });
+        controller().setQuery('notes');
+        await controller().openSelected(reveal: true);
+        expect(fakes.opener.revealed, ['$docs\\notes.txt']);
+        expect(fakes.opener.opened, hasLength(1));
+      },
+    );
 
     test('an app is opened whichever way Enter is pressed', () async {
       await start();

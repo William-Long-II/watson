@@ -18,27 +18,35 @@ void main() {
   const desktop = 'C:\\Users\\sam\\Desktop';
   const menu = 'C:\\menu';
 
-  test('depthUnder counts folders down from a chosen one', () {
-    const roots = [docs];
-    expect(depthUnder('$docs\\a.txt', roots), 1);
-    expect(depthUnder('$docs\\Work\\2026\\a.txt', roots), 3);
-    // Case is the disk's business, not a reason to miss it.
-    expect(depthUnder('c:\\users\\SAM\\documents\\a.txt', roots), 1);
-    // Its own name is judged by who knows what it is.
-    expect(depthUnder('$docs\\.git', roots), 1);
+  test(
+    'depthUnder counts folders down from a chosen one',
+    testOn: 'windows',
+    () {
+      const roots = [docs];
+      expect(depthUnder('$docs\\a.txt', roots), 1);
+      expect(depthUnder('$docs\\Work\\2026\\a.txt', roots), 3);
+      // Case is the disk's business, not a reason to miss it.
+      expect(depthUnder('c:\\users\\SAM\\documents\\a.txt', roots), 1);
+      // Its own name is judged by who knows what it is.
+      expect(depthUnder('$docs\\.git', roots), 1);
 
-    expect(depthUnder('$docs\\.git\\index', roots), isNull);
-    expect(depthUnder('$docs\\web\\node_modules\\x\\y.js', roots), isNull);
-    expect(depthUnder('$docs\\1\\2\\3\\4\\5\\6\\a.txt', roots), isNull);
-    expect(depthUnder('C:\\Users\\sam\\Documents2\\a.txt', roots), isNull);
-    expect(depthUnder('D:\\a.txt', roots), isNull);
-    expect(depthUnder(docs, roots), isNull);
-  });
+      expect(depthUnder('$docs\\.git\\index', roots), isNull);
+      expect(depthUnder('$docs\\web\\node_modules\\x\\y.js', roots), isNull);
+      expect(depthUnder('$docs\\1\\2\\3\\4\\5\\6\\a.txt', roots), isNull);
+      expect(depthUnder('C:\\Users\\sam\\Documents2\\a.txt', roots), isNull);
+      expect(depthUnder('D:\\a.txt', roots), isNull);
+      expect(depthUnder(docs, roots), isNull);
+    },
+  );
 
-  test('depthUnder takes the nearest of folders one inside another', () {
-    expect(depthUnder('$docs\\Work\\a.txt', [docs, '$docs\\Work']), 1);
-    expect(depthUnder('C:\\a.txt', ['C:\\']), 1);
-  });
+  test(
+    'depthUnder takes the nearest of folders one inside another',
+    testOn: 'windows',
+    () {
+      expect(depthUnder('$docs\\Work\\a.txt', [docs, '$docs\\Work']), 1);
+      expect(depthUnder('C:\\a.txt', ['C:\\']), 1);
+    },
+  );
 
   group('on disk', () {
     late Directory root;
@@ -54,7 +62,7 @@ void main() {
         [for (final entry in found) entry.path.substring(root.path.length + 1)]
           ..sort();
 
-    test('lookAt finds what is at a path, and in it', () {
+    test('lookAt finds what is at a path, and in it', testOn: 'windows', () {
       file('new.txt');
       file('Unzipped\\a.txt');
       file('Unzipped\\deep\\b.txt');
@@ -83,7 +91,7 @@ void main() {
       expect(found.firstWhere((e) => e.name == 'Unzipped').isFolder, isTrue);
     });
 
-    test('lookAt goes no deeper than a walk would', () {
+    test('lookAt goes no deeper than a walk would', testOn: 'windows', () {
       file('1\\2\\3\\4\\5\\6\\7.txt');
 
       final found = lookAt([at('1\\2\\3\\4')], [root.path]);
@@ -91,7 +99,7 @@ void main() {
       expect(paths(found), ['1\\2\\3\\4', '1\\2\\3\\4\\5', '1\\2\\3\\4\\5\\6']);
     });
 
-    test('what a walk found is kept and read back', () {
+    test('what a walk found is kept and read back', testOn: 'windows', () {
       file('one.txt');
       file('Work\\two.txt');
       // Outside the folders, as the real one is, so it is not found too.
@@ -125,23 +133,27 @@ void main() {
       expect(readFileIndex(kept, [root.path]), isNull);
     });
 
-    test('the catalog keeps a scan, recalls it and forgets it', () async {
-      file('docs\\one.txt');
-      final kept = File(at('kept\\files.txt'));
-      final catalog = DiskFileCatalog(kept: kept);
-      final folders = [at('docs')];
-      expect(await catalog.recall(folders), isNull);
+    test(
+      'the catalog keeps a scan, recalls it and forgets it',
+      testOn: 'windows',
+      () async {
+        file('docs\\one.txt');
+        final kept = File(at('kept\\files.txt'));
+        final catalog = DiskFileCatalog(kept: kept);
+        final folders = [at('docs')];
+        expect(await catalog.recall(folders), isNull);
 
-      await catalog.scan(folders);
+        await catalog.scan(folders);
 
-      expect(
-        [for (final e in (await catalog.recall(folders))!) e.name],
-        ['one.txt'],
-      );
-      catalog.forget();
-      expect(kept.existsSync(), isFalse);
-      expect(await catalog.recall(folders), isNull);
-    });
+        expect(
+          [for (final e in (await catalog.recall(folders))!) e.name],
+          ['one.txt'],
+        );
+        catalog.forget();
+        expect(kept.existsSync(), isFalse);
+        expect(await catalog.recall(folders), isNull);
+      },
+    );
 
     test('a folder is watched for what comes and goes below it', () async {
       Directory(at('sub')).createSync();
@@ -272,60 +284,72 @@ void main() {
       ]);
     });
 
-    test('a file removed is forgotten, and a folder with all in it', () async {
-      await fill([
-        '$docs\\one.txt',
-        '$docs\\Work\\',
-        '$docs\\Work\\two.txt',
-        '$docs\\Work\\Old\\three.txt',
-        '$docs\\Workshop\\four.txt',
-      ]);
+    test(
+      'a file removed is forgotten, and a folder with all in it',
+      testOn: 'windows',
+      () async {
+        await fill([
+          '$docs\\one.txt',
+          '$docs\\Work\\',
+          '$docs\\Work\\two.txt',
+          '$docs\\Work\\Old\\three.txt',
+          '$docs\\Workshop\\four.txt',
+        ]);
 
-      await source.change(
-        const [
-          FolderEvent('$docs\\one.txt', created: false),
-          FolderEvent('C:\\Users\\Sam\\documents\\WORK', created: false),
-        ],
-        const [docs],
-      );
+        await source.change(
+          const [
+            FolderEvent('$docs\\one.txt', created: false),
+            FolderEvent('C:\\Users\\Sam\\documents\\WORK', created: false),
+          ],
+          const [docs],
+        );
 
-      expect(titles(), ['four.txt']);
-      expect(source.count, 1);
-      expect(catalog.looks, isEmpty);
-    });
+        expect(titles(), ['four.txt']);
+        expect(source.count, 1);
+        expect(catalog.looks, isEmpty);
+      },
+    );
 
-    test('a file given another name is found by the new one', () async {
-      await fill(['$docs\\draft.txt']);
-      catalog.files = ['$docs\\final.txt'];
+    test(
+      'a file given another name is found by the new one',
+      testOn: 'windows',
+      () async {
+        await fill(['$docs\\draft.txt']);
+        catalog.files = ['$docs\\final.txt'];
 
-      await source.change(
-        const [
-          FolderEvent('$docs\\draft.txt', created: false),
-          FolderEvent('$docs\\final.txt', created: true),
-        ],
-        const [docs],
-      );
+        await source.change(
+          const [
+            FolderEvent('$docs\\draft.txt', created: false),
+            FolderEvent('$docs\\final.txt', created: true),
+          ],
+          const [docs],
+        );
 
-      expect(titles(), ['final.txt']);
-    });
+        expect(titles(), ['final.txt']);
+      },
+    );
 
-    test('a file told of twice, or saved over, is listed once', () async {
-      await fill(['$docs\\one.txt']);
-      catalog.files = ['$docs\\one.txt', '$docs\\New\\', '$docs\\New\\a.txt'];
+    test(
+      'a file told of twice, or saved over, is listed once',
+      testOn: 'windows',
+      () async {
+        await fill(['$docs\\one.txt']);
+        catalog.files = ['$docs\\one.txt', '$docs\\New\\', '$docs\\New\\a.txt'];
 
-      await source.change(
-        const [
-          FolderEvent('$docs\\one.txt', created: false),
-          FolderEvent('$docs\\one.txt', created: true),
-          FolderEvent('$docs\\New', created: true),
-          FolderEvent('$docs\\New\\a.txt', created: true),
-        ],
-        const [docs],
-      );
+        await source.change(
+          const [
+            FolderEvent('$docs\\one.txt', created: false),
+            FolderEvent('$docs\\one.txt', created: true),
+            FolderEvent('$docs\\New', created: true),
+            FolderEvent('$docs\\New\\a.txt', created: true),
+          ],
+          const [docs],
+        );
 
-      expect(titles(), ['a.txt', 'one.txt']);
-      expect(source.count, 3);
-    });
+        expect(titles(), ['a.txt', 'one.txt']);
+        expect(source.count, 3);
+      },
+    );
 
     test('a scan begun meanwhile has the say', () async {
       await fill(['$docs\\one.txt']);
@@ -440,25 +464,29 @@ void main() {
       });
     });
 
-    test('a file saved is found without a look through the folders', () {
-      run((async) {
-        fakes.files.files = ['$docs\\notes.txt', '$docs\\budget.xlsx'];
-        fakes.watching.created(docs, '$docs\\budget.xlsx');
-        pass(async, const Duration(seconds: 2));
+    test(
+      'a file saved is found without a look through the folders',
+      testOn: 'windows',
+      () {
+        run((async) {
+          fakes.files.files = ['$docs\\notes.txt', '$docs\\budget.xlsx'];
+          fakes.watching.created(docs, '$docs\\budget.xlsx');
+          pass(async, const Duration(seconds: 2));
 
-        expect(state().fileCount, 2);
-        expect(fakes.files.scans, hasLength(1));
-        controller().setQuery('budget');
-        expect(titles(), ['budget.xlsx']);
+          expect(state().fileCount, 2);
+          expect(fakes.files.scans, hasLength(1));
+          controller().setQuery('budget');
+          expect(titles(), ['budget.xlsx']);
 
-        fakes.files.files = ['$docs\\notes.txt'];
-        fakes.watching.removed(docs, '$docs\\budget.xlsx');
-        pass(async, const Duration(seconds: 2));
+          fakes.files.files = ['$docs\\notes.txt'];
+          fakes.watching.removed(docs, '$docs\\budget.xlsx');
+          pass(async, const Duration(seconds: 2));
 
-        expect(state().fileCount, 1);
-        expect(fakes.files.scans, hasLength(1));
-      });
-    });
+          expect(state().fileCount, 1);
+          expect(fakes.files.scans, hasLength(1));
+        });
+      },
+    );
 
     test('what a walk would not reach is not looked at', () {
       run((async) {
@@ -530,29 +558,33 @@ void main() {
       }, settings: const Settings(files: false));
     });
 
-    test('too much at once is one look, and not one after another', () {
-      void flood() {
-        for (var i = 0; i < FolderWatch.most + 10; i++) {
-          fakes.watching.created(docs, '$docs\\$i.txt');
+    test(
+      'too much at once is one look, and not one after another',
+      testOn: 'windows',
+      () {
+        void flood() {
+          for (var i = 0; i < FolderWatch.most + 10; i++) {
+            fakes.watching.created(docs, '$docs\\$i.txt');
+          }
         }
-      }
 
-      run((async) {
-        // Soon after a look: left for when the bar is next opened.
-        flood();
-        pass(async, const Duration(seconds: 2));
-        expect(fakes.files.scans, hasLength(1));
-        expect(fakes.files.looks, isEmpty);
-        open(async);
-        expect(fakes.files.scans, hasLength(2));
+        run((async) {
+          // Soon after a look: left for when the bar is next opened.
+          flood();
+          pass(async, const Duration(seconds: 2));
+          expect(fakes.files.scans, hasLength(1));
+          expect(fakes.files.looks, isEmpty);
+          open(async);
+          expect(fakes.files.scans, hasLength(2));
 
-        // Long after one: looked through there and then.
-        pass(async, const Duration(minutes: 6));
-        flood();
-        pass(async, const Duration(seconds: 2));
-        expect(fakes.files.scans, hasLength(3));
-      });
-    });
+          // Long after one: looked through there and then.
+          pass(async, const Duration(minutes: 6));
+          flood();
+          pass(async, const Duration(seconds: 2));
+          expect(fakes.files.scans, hasLength(3));
+        });
+      },
+    );
 
     test('Reindex looks for apps and files again', () {
       run((async) {
