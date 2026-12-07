@@ -87,7 +87,7 @@ void main() {
   testWidgets('a new hotkey is typed into the recorder', (tester) async {
     final fakes = await pumpSettings(tester);
 
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
     expect(find.text('Press keys…'), findsOneWidget);
     expect(fakes.window.hotkeys.last, isNull, reason: 'old hotkey let go');
@@ -106,13 +106,13 @@ void main() {
     tester,
   ) async {
     final fakes = await pumpSettings(tester);
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text(Hotkey.altSpace.label), findsOneWidget);
     expect(find.text('Start at sign-in'), findsOneWidget);
     expect(fakes.window.hotkeys.last, Hotkey.altSpace);
   });
@@ -122,7 +122,7 @@ void main() {
   ) async {
     final fakes = await pumpSettings(tester);
     fakes.window.taken.add(const Hotkey(ctrl: true, key: 'K'));
-    await tester.tap(find.text('Alt+Space'));
+    await tester.tap(find.text(Hotkey.altSpace.label));
     await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -131,10 +131,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Ctrl+K is used by another app. Still using Alt+Space.'),
+      find.text(
+        'Ctrl+K is used by another app. Still using ${Hotkey.altSpace.label}.',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text(Hotkey.altSpace.label), findsOneWidget);
   });
 
   testWidgets('choosing Dark turns the window dark', (tester) async {
@@ -278,50 +280,52 @@ void main() {
     expect(fakes.settings.read().snippets, isEmpty);
   });
 
-  testWidgets('a folder is chosen, removed and the usual ones restored', (
-    tester,
-  ) async {
-    final fakes = await pumpSettings(tester);
-    await tester.tap(find.text('Files'));
-    await tester.pumpAndSettle();
-    expect(find.text('C:\\Users\\sam\\Documents'), findsOneWidget);
+  testWidgets(
+    'a folder is chosen, removed and the usual ones restored',
+    skip: !Platform.isWindows,
+    (tester) async {
+      final fakes = await pumpSettings(tester);
+      await tester.tap(find.text('Files'));
+      await tester.pumpAndSettle();
+      expect(find.text('C:\\Users\\sam\\Documents'), findsOneWidget);
 
-    fakes.folders.choice = 'D:\\Work';
-    await tester.ensureVisible(find.text('Choose…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose…'));
-    await tester.pumpAndSettle();
-    expect(fakes.settings.read().fileFolders, [
-      'C:\\Users\\sam\\Documents',
-      'C:\\Users\\sam\\Desktop',
-      'D:\\Work',
-    ]);
-    expect(fakes.files.scans.last, hasLength(3));
+      fakes.folders.choice = 'D:\\Work';
+      await tester.ensureVisible(find.text('Choose…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose…'));
+      await tester.pumpAndSettle();
+      expect(fakes.settings.read().fileFolders, [
+        'C:\\Users\\sam\\Documents',
+        'C:\\Users\\sam\\Desktop',
+        'D:\\Work',
+      ]);
+      expect(fakes.files.scans.last, hasLength(3));
 
-    // Closing the dialog, or choosing a folder already there, adds none.
-    await tester.tap(find.text('Choose…'));
-    fakes.folders.choice = null;
-    await tester.tap(find.text('Choose…'));
-    await tester.pumpAndSettle();
-    expect(fakes.settings.read().fileFolders, hasLength(3));
+      // Closing the dialog, or choosing a folder already there, adds none.
+      await tester.tap(find.text('Choose…'));
+      fakes.folders.choice = null;
+      await tester.tap(find.text('Choose…'));
+      await tester.pumpAndSettle();
+      expect(fakes.settings.read().fileFolders, hasLength(3));
 
-    final remove = find.bySemanticsLabel('Remove Documents');
-    await tester.ensureVisible(remove);
-    await tester.pumpAndSettle();
-    await tester.tap(remove);
-    await tester.pumpAndSettle();
-    expect(fakes.settings.read().fileFolders, [
-      'C:\\Users\\sam\\Desktop',
-      'D:\\Work',
-    ]);
+      final remove = find.bySemanticsLabel('Remove Documents');
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(fakes.settings.read().fileFolders, [
+        'C:\\Users\\sam\\Desktop',
+        'D:\\Work',
+      ]);
 
-    await tester.ensureVisible(find.text('Restore'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore'));
-    await tester.pumpAndSettle();
-    expect(fakes.settings.read().fileFolders, hasLength(2));
-    expect(find.text('Work'), findsNothing);
-  });
+      await tester.ensureVisible(find.text('Restore'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(fakes.settings.read().fileFolders, hasLength(2));
+      expect(find.text('Work'), findsNothing);
+    },
+  );
 
   testWidgets('turning files off hides the folders', (tester) async {
     final fakes = await pumpSettings(tester);

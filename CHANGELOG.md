@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-06
+
+### Fixed
+
+- **On a Mac, a window chosen from the bar keeps the keyboard (#134)** -
+  It was handed straight back to the app the bar was opened over. The
+  same happened on clicking another app while the bar was up.
+- **On a Mac, a window chosen as the list is asked for again is still
+  the one named (#134)** - Windows were told apart by their place in
+  the list, which could change under the choice.
+- **On Linux, reading icons no longer holds the bar still (#134)** -
+  They are read a few at a time, between keys and drawing.
+- **On Linux, a file with a comma in its path is shown in its folder
+  (#134)**
+- **Words for this desktop (#134)** - Macs are told of Cmd, Option and
+  Finder, and nobody but Windows of the Start Menu and File Explorer.
+  The README lists the keys for each.
+
+### Changed
+
+- **Less is read and kept (#134)** - A look for files reads only the
+  icons not yet seen, not every one again. What has not been opened
+  for a year is forgotten, and an update's installer is removed when
+  the next is fetched.
+- **All the tests run on macOS and Linux too (#134)**
+
 ## [2.4.2] - 2026-12-06
 
 ### Fixed

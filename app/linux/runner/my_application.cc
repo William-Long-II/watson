@@ -404,6 +404,38 @@ FlValue* icon_of(const char* path) {
   return found;
 }
 
+// The icons one call asked for, and how far through them it is.
+struct IconLoad {
+  FlMethodCall* call;
+  FlValue* answer;
+  size_t next;
+};
+
+// Reads icons for a few milliseconds, then lets keys and drawing have
+// their turn: read all at once, some hundreds hold the bar still.
+gboolean load_some_icons(gpointer data) {
+  auto* load = static_cast<IconLoad*>(data);
+  FlValue* paths = fl_method_call_get_args(load->call);
+  const size_t count = fl_value_get_length(paths);
+  const gint64 start = g_get_monotonic_time();
+  while (load->next < count && g_get_monotonic_time() - start < 8000) {
+    FlValue* path = fl_value_get_list_value(paths, load->next++);
+    fl_value_append_take(load->answer,
+                         fl_value_get_type(path) == FL_VALUE_TYPE_STRING
+                             ? icon_of(fl_value_get_string(path))
+                             : fl_value_new_null());
+  }
+  if (load->next < count) return G_SOURCE_CONTINUE;
+
+  g_autoptr(FlMethodResponse) response =
+      FL_METHOD_RESPONSE(fl_method_success_response_new(load->answer));
+  fl_method_call_respond(load->call, response, nullptr);
+  fl_value_unref(load->answer);
+  g_object_unref(load->call);
+  delete load;
+  return G_SOURCE_REMOVE;
+}
+
 // ---- Open windows
 
 // A property of an X window as raw items, to be freed with XFree; null
@@ -608,14 +640,14 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
   } else if (strcmp(method, "pickFile") == 0) {
     answer = pick(false);
   } else if (strcmp(method, "loadIcons") == 0) {
-    answer = fl_value_new_list();
-    for (size_t i = 0; is_list && i < fl_value_get_length(args); i++) {
-      FlValue* path = fl_value_get_list_value(args, i);
-      fl_value_append_take(
-          answer, fl_value_get_type(path) == FL_VALUE_TYPE_STRING
-                      ? icon_of(fl_value_get_string(path))
-                      : fl_value_new_null());
+    if (is_list) {
+      // Answered when the last of them is read.
+      g_idle_add(load_some_icons,
+                 new IconLoad{FL_METHOD_CALL(g_object_ref(call)),
+                              fl_value_new_list(), 0});
+      return;
     }
+    answer = fl_value_new_list();
   } else if (strcmp(method, "listWindows") == 0) {
     answer = list_windows();
   } else if (strcmp(method, "focusWindow") == 0) {

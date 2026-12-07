@@ -79,6 +79,22 @@ class HttpUpdateFeed implements UpdateFeed {
     return String.fromCharCodes(bytes.takeBytes());
   });
 
+  /// Removes the installers of updates gone by, which were run long
+  /// ago. One still held by another program is left for next time.
+  void _clearOut() {
+    try {
+      for (final old in folder.listSync()) {
+        try {
+          if (old is File) old.deleteSync();
+        } on FileSystemException {
+          continue;
+        }
+      }
+    } on FileSystemException {
+      // Nothing to clear, or not ours to list.
+    }
+  }
+
   @override
   Future<String> download(
     Release release, {
@@ -88,6 +104,7 @@ class HttpUpdateFeed implements UpdateFeed {
     final name = Uri.parse(release.url).pathSegments.last;
     folder.createSync(recursive: true);
     final file = File('${folder.path}${Platform.pathSeparator}$name');
+    _clearOut();
     final total = response.contentLength;
     var read = 0;
     final hash = AccumulatorSink<Digest>();

@@ -53,4 +53,14 @@ void main() {
     now = now.subtract(const Duration(days: 30));
     expect(usage.weight('app:a'), 1);
   });
+
+  test('what has not been opened for a year is forgotten', () {
+    open().record('app:old');
+    now = now.add(UsageStore.forgotten + const Duration(days: 1));
+
+    final later = open()..record('app:new');
+    expect(later.weight('app:old'), 0);
+    expect(file.readAsStringSync(), isNot(contains('app:old')));
+    expect(file.readAsStringSync(), contains('app:new'));
+  });
 }

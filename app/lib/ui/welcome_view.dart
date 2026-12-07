@@ -12,6 +12,7 @@ import 'settings/controls.dart';
 import 'settings/files_page.dart';
 import 'settings/hotkey_row.dart';
 import 'theme.dart';
+import 'words.dart';
 
 /// What a new installation shows first: the hotkey, what can be typed,
 /// and the folders files are found in, a step at a time.
@@ -145,10 +146,10 @@ class _HotkeyStep extends ConsumerWidget {
                   'Esc, ${hotkey.label} again or a click elsewhere '
                   'puts Watson away.',
             ),
-            const SettingsRow(
+            SettingsRow(
               title: 'Everything else is in Settings',
               detail:
-                  'Ctrl+comma in the bar, or the gear at its foot. This '
+                  '$mainKey+comma in the bar, or the gear at its foot. This '
                   'welcome can be shown again from About.',
             ),
           ],

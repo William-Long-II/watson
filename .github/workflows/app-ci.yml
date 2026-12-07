@@ -51,8 +51,7 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      # The rest of the tests are run on Windows; this one needs a Mac.
-      - run: flutter test test/platform/mac_update_test.dart
+      - run: flutter test
       - run: flutter build macos --release
       # ditto keeps what makes the folder an app; zip alone does not.
       - name: Zip the app
@@ -87,8 +86,7 @@ jobs:
             dpkg-dev desktop-file-utils
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      # The rest of the tests are run on Windows; this one needs Linux.
-      - run: flutter test test/platform/linux_test.dart
+      - run: flutter test
       - run: flutter build linux --release
       # The real app, on a display nobody sees.
       - name: Smoke test

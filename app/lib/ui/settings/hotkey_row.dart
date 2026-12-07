@@ -43,7 +43,9 @@ class _HotkeyRowState extends ConsumerState<HotkeyRow> {
     return SettingsRow(
       title: 'Open Watson',
       detail:
-          'Click, then press ${Platform.isMacOS ? 'Cmd, ' : ''}Ctrl, Alt or Shift with a letter, '
+          'Click, then press '
+          '${Platform.isMacOS ? 'Cmd, Ctrl, Option' : 'Ctrl, Alt'} or Shift '
+          'with a letter, '
           'a digit, Space or F1 to F12.',
       note: note,
       control: HotkeyRecorder(

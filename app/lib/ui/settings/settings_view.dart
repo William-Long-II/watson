@@ -13,6 +13,7 @@ import '../../version.dart';
 import '../schemes.dart';
 import '../../search/keywords.dart';
 import '../theme.dart';
+import '../words.dart';
 import '../../state/custom_scheme.dart';
 import 'colours_editor.dart';
 import 'controls.dart';
@@ -543,7 +544,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
               SettingsRow(
                 title: 'Include files',
                 detail:
-                    'Files and folders copied in File Explorer. Only '
+                    'Files and folders copied in $fileManager. Only '
                     'where they are is remembered, not what is in them.',
                 control: SettingsSwitch(
                   label: 'Include files',

@@ -29,7 +29,7 @@ void main() {
       return [program, ...arguments];
     }
 
-    test('by the program its extension suggests', () {
+    test('by the program its extension suggests', testOn: 'windows', () {
       expect(started(r'C:\s\a.py', ''), ['python', r'C:\s\a.py']);
       expect(invocationFor(r'C:\s\a.MJS', '').program, 'node');
       expect(invocationFor(r'C:\s\a.rb', '').program, 'ruby');
@@ -179,31 +179,35 @@ void main() {
         ..commands = const [_case];
     });
 
-    test('says a script is running, then shows what it printed', () async {
-      final waiting = source.search('case hello world').single;
-      expect(waiting.title, 'Running Case…');
-      expect(waiting.exclusive, isTrue);
-      expect(waiting.action, isA<NoAction>());
-      expect(source.waiting, isTrue);
+    test(
+      'says a script is running, then shows what it printed',
+      testOn: 'windows',
+      () async {
+        final waiting = source.search('case hello world').single;
+        expect(waiting.title, 'Running Case…');
+        expect(waiting.exclusive, isTrue);
+        expect(waiting.action, isA<NoAction>());
+        expect(source.waiting, isTrue);
 
-      expect(await source.answer(), isTrue);
+        expect(await source.answer(), isTrue);
 
-      expect(runner.runs.single, [
-        'python',
-        r'C:\scripts\case.py',
-        'hello world',
-      ]);
-      final rows = source.search('case hello world');
-      expect(source.waiting, isFalse);
-      expect(
-        [for (final row in rows) row.title],
-        ['HELLO WORLD', 'hello world!'],
-      );
-      expect(rows.first.subtitle, 'Case');
-      expect(rows.first.kind, ResultKind.script);
-      expect(rows.every((row) => row.exclusive && !row.remembered), isTrue);
-      expect(rows.first.score, greaterThan(rows.last.score));
-    });
+        expect(runner.runs.single, [
+          'python',
+          r'C:\scripts\case.py',
+          'hello world',
+        ]);
+        final rows = source.search('case hello world');
+        expect(source.waiting, isFalse);
+        expect(
+          [for (final row in rows) row.title],
+          ['HELLO WORLD', 'hello world!'],
+        );
+        expect(rows.first.subtitle, 'Case');
+        expect(rows.first.kind, ResultKind.script);
+        expect(rows.every((row) => row.exclusive && !row.remembered), isTrue);
+        expect(rows.first.score, greaterThan(rows.last.score));
+      },
+    );
 
     test('runs with no words after the keyword and a space', () async {
       source.search('case ');
@@ -459,29 +463,33 @@ void main() {
       expect(fakes.settings.read().scripts, isEmpty);
     });
 
-    testWidgets('it says what will be run, as it is typed', (tester) async {
-      await pumpPage(tester);
-      expect(find.byKey(const ValueKey('script-runs')), findsNothing);
+    testWidgets(
+      'it says what will be run, as it is typed',
+      skip: !Platform.isWindows,
+      (tester) async {
+        await pumpPage(tester);
+        expect(find.byKey(const ValueKey('script-runs')), findsNothing);
 
-      await tester.enterText(fields.at(2), r'C:\scripts\case.py');
-      await tester.pump();
-      expect(
-        runs(tester),
-        r'Runs python C:\scripts\case.py “what is typed after the keyword”',
-      );
+        await tester.enterText(fields.at(2), r'C:\scripts\case.py');
+        await tester.pump();
+        expect(
+          runs(tester),
+          r'Runs python C:\scripts\case.py “what is typed after the keyword”',
+        );
 
-      await tester.enterText(fields.at(0), 'case');
-      await tester.enterText(fields.at(3), 'py -3');
-      await tester.pump();
-      expect(
-        runs(tester),
-        r'Runs py -3 C:\scripts\case.py “what is typed after case”',
-      );
+        await tester.enterText(fields.at(0), 'case');
+        await tester.enterText(fields.at(3), 'py -3');
+        await tester.pump();
+        expect(
+          runs(tester),
+          r'Runs py -3 C:\scripts\case.py “what is typed after case”',
+        );
 
-      await tester.enterText(fields.at(2), r'C:\scripts\gone.py');
-      await tester.pump();
-      expect(runs(tester), r'There is no file at C:\scripts\gone.py');
-    });
+        await tester.enterText(fields.at(2), r'C:\scripts\gone.py');
+        await tester.pump();
+        expect(runs(tester), r'There is no file at C:\scripts\gone.py');
+      },
+    );
 
     testWidgets('a keyword in use elsewhere is not accepted', (tester) async {
       await pumpPage(tester);

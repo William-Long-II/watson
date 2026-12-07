@@ -16,8 +16,9 @@ flutter build windows --release
 build\windows\x64\runner\Release\watson.exe
 ```
 
-Alt+Space opens the bar. Esc, Alt+Space again, or clicking elsewhere
-closes it. Ctrl+Q quits. A second copy shows the bar of the first and
+Alt+Space opens the bar (Option+Space on a Mac). Esc, the same keys
+again, or clicking elsewhere closes it. "Quit Watson" in the bar, or in
+the menu of its icon, quits. A second copy shows the bar of the first and
 exits.
 
 `tool\drive.ps1` presses real keys against the release build and prints
@@ -159,7 +160,7 @@ that points at the running executable.
 
 ## Settings
 
-Ctrl+, in the bar, the gear in its footer, or "Settings" in the
+Ctrl+, in the bar (Cmd+, on a Mac), the gear in its footer, or "Settings" in the
 notification-area menu. Settings takes the bar's place in the same
 window, with sections down the left as in Shush; Esc goes back to
 search. While it is up the window stays open when another window takes
@@ -213,7 +214,8 @@ Done:
   in a page of the window that saves as it is left
 - Files and folders by name, from Desktop, Documents and Downloads or
   the folders chosen in Settings; listed under apps, or alone with
-  `f name`; Enter opens one and Ctrl+Enter shows it in its folder
+  `f name`; Enter opens one and Ctrl+Enter (Cmd+Enter on a Mac) shows it in its
+  folder
 - Apps and files kept current by watching their folders, so a new one
   is found a second or two after it appears; looked through in full
   every half hour besides, and the files kept between launches

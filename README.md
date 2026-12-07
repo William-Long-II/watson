@@ -12,6 +12,18 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 
+## Keys
+
+| | Windows and Linux | macOS |
+| --- | --- | --- |
+| Open or close the bar | Alt+Space | Option+Space |
+| Open what is chosen | Enter | Enter |
+| Show a file in its folder | Ctrl+Enter | Cmd+Enter |
+| Settings | Ctrl+, | Cmd+, |
+| Close the bar | Esc | Esc |
+
+The key that opens the bar can be changed in Settings.
+
 ## Install
 
 Download from the [newest release](https://github.com/William-Long-II/watson/releases/latest):

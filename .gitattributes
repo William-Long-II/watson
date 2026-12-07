@@ -1,0 +1,5 @@
+# Kept with LF in the repository on every platform.
+* text=auto
+
+# Run by a shell, which will not take CRLF.
+*.sh text eol=lf

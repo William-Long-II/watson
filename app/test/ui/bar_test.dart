@@ -165,12 +165,15 @@ void main() {
 
     expect(find.text('Move'), findsOneWidget);
     expect(find.text('Close'), findsOneWidget);
-    expect(find.text('Alt+Space'), findsOneWidget);
+    expect(find.text(Hotkey.altSpace.label), findsOneWidget);
   });
 
   testWidgets('warns when the hotkey belongs to another app', (tester) async {
     await pumpBar(tester, hotkeyFree: false);
 
-    expect(find.text('Alt+Space is used by another app'), findsOneWidget);
+    expect(
+      find.text('${Hotkey.altSpace.label} is used by another app'),
+      findsOneWidget,
+    );
   });
 }

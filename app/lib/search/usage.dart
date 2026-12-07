@@ -15,6 +15,10 @@ class UsageStore {
   /// A use this old counts half as much as one made now.
   static const halfLife = Duration(days: 14);
 
+  /// Something not opened for this long is forgotten: by then its
+  /// uses count for nothing, and the file would only grow.
+  static const forgotten = Duration(days: 365);
+
   /// Where counts are kept; null keeps them in memory only.
   final File? file;
   final DateTime Function() _now;
@@ -54,10 +58,10 @@ class UsageStore {
       final entries = json['entries'] as Map<String, dynamic>;
       for (final MapEntry(:key, :value) in entries.entries) {
         final fields = value as Map<String, dynamic>;
-        _entries[key] = _Entry(
-          fields['count'] as int,
-          DateTime.fromMillisecondsSinceEpoch(fields['last'] as int),
-        );
+        final last = DateTime.fromMillisecondsSinceEpoch(fields['last'] as int);
+        // Left out here, and gone from the file at the next save.
+        if (_now().difference(last) > forgotten) continue;
+        _entries[key] = _Entry(fields['count'] as int, last);
       }
     } on Object {
       _entries.clear();
