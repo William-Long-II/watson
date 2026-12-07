@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-06
+
 ### Fixed
 
 - **Looks for apps and files no longer overlap (#132)** - Asked for
