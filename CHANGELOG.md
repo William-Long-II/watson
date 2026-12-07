@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-07
+
 ### Fixed
 
 - **A script that leaves something running is not waited on (#136)** -
