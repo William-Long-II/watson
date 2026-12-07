@@ -12,7 +12,7 @@ void main() {
   group('Hotkey', () {
     test('is written modifiers first', () {
       expect(Hotkey.altSpace.labelOn(mac: true), 'Option+Space');
-      expect(Hotkey.altSpace.label, 'Alt+Space');
+      expect(Hotkey.altSpace.labelOn(mac: false), 'Alt+Space');
       expect(
         const Hotkey(ctrl: true, shift: true, key: 'K').label,
         'Ctrl+Shift+K',
