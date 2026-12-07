@@ -26,15 +26,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get --enforce-lockfile
+      - uses: ./.github/actions/prepare
       - run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
-      - run: flutter test
       - run: flutter build windows --release
 
   macos:
@@ -44,14 +37,7 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze
-      - run: flutter test
+      - uses: ./.github/actions/prepare
       - run: flutter build macos --release
       # ditto keeps what makes the folder an app; zip alone does not.
       - name: Zip the app
@@ -72,21 +58,7 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-      - name: Install what the build and the smoke test need
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev libxtst-dev liblzma-dev \
-            xvfb openbox xdotool x11-utils x11-xserver-utils \
-            dpkg-dev desktop-file-utils
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze
-      - run: flutter test
+      - uses: ./.github/actions/prepare
       - run: flutter build linux --release
       # The real app, on a display nobody sees.
       - name: Smoke test

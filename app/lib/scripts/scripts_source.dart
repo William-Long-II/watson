@@ -48,6 +48,13 @@ class ScriptsSource implements SearchSource {
   /// Whether the last [search] wanted a run that has not been made.
   bool get waiting => _wanted != null;
 
+  /// Ends a run nobody is waiting for any longer.
+  void stop() {
+    _running?.complete();
+    _running = null;
+    _asking = null;
+  }
+
   /// Forgets every answer, so a list is asked for afresh.
   void forget() => _answers.clear();
 
@@ -130,6 +137,10 @@ class ScriptsSource implements SearchSource {
       results = _rows(asked.command, parseScriptOutput(printed, home: home));
     } on ScriptFailure catch (failure) {
       results = [_failed(asked.command, failure.message)];
+    } on Exception catch (error) {
+      // Said, as any other failure is: left unsaid, the row would go
+      // on saying the script is running.
+      results = [_failed(asked.command, 'It could not be run: $error')];
     }
     if (stop.isCompleted) return false;
     _running = null;

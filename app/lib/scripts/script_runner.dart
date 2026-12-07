@@ -13,6 +13,10 @@ class ProcessScriptRunner implements ScriptRunner {
   /// More than this printed is a script gone wrong.
   static const _most = 1024 * 1024;
 
+  /// How long is waited, once it has ended, for the last of what it
+  /// printed.
+  static const _afterExit = Duration(seconds: 1);
+
   /// As much of what it wrote to stderr as an error row keeps.
   static const _mostError = 16 * 1024;
 
@@ -76,7 +80,16 @@ class ProcessScriptRunner implements ScriptRunner {
     final int code;
     try {
       code = await process.exitCode.timeout(timeout);
-      await read;
+      // Something the script started may hold its output open long
+      // after it has ended; what was printed by then is all of it.
+      await read.timeout(
+        _afterExit,
+        onTimeout: () {
+          unawaited(out.cancel());
+          unawaited(err.cancel());
+          return const [];
+        },
+      );
     } on TimeoutException {
       process.kill();
       unawaited(out.cancel());

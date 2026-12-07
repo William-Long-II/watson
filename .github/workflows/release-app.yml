@@ -46,17 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-
-      - name: Check
-        run: |
-          flutter pub get --enforce-lockfile
-          flutter analyze
-          flutter test test/platform/mac_update_test.dart
+      - uses: ./.github/actions/prepare
 
       - name: Build
         run: flutter build macos --release
@@ -100,24 +90,7 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-      - name: Install what the build and the smoke test need
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev libxtst-dev liblzma-dev \
-            xvfb openbox xdotool x11-utils x11-xserver-utils \
-            dpkg-dev desktop-file-utils
-
-      - name: Check
-        run: |
-          flutter pub get --enforce-lockfile
-          flutter analyze
-          flutter test test/platform/linux_test.dart
+      - uses: ./.github/actions/prepare
 
       - name: Build
         run: flutter build linux --release
@@ -160,12 +133,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-
       - name: Read the version
         id: version
         run: |
@@ -177,11 +144,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "v$version has already been released; raise the version." }
           $global:LASTEXITCODE = 0
 
-      - name: Check
-        run: |
-          flutter pub get --enforce-lockfile
-          flutter analyze
-          flutter test
+      - uses: ./.github/actions/prepare
 
       - name: Build
         run: flutter build windows --release

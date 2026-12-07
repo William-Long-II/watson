@@ -47,6 +47,7 @@ Source: "{#Build}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [InstallDelete]
 ; Files a newer build no longer has must not be left to be loaded.
 Type: filesandordirs; Name: "{app}\data"
+Type: files; Name: "{app}\*.dll"
 
 [Icons]
 Name: "{autoprograms}\Watson"; Filename: "{app}\watson.exe"
@@ -83,11 +84,16 @@ end;
 procedure StopThisCopy;
 var
   Code: Integer;
+  Copy: String;
 begin
+  Copy := ExpandConstant('{app}\watson.exe');
+  // Between PowerShell's single quotes an apostrophe is written twice,
+  // and a folder named for O'Brien has one.
+  StringChangeEx(Copy, '''', '''''', True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -Command "Get-Process watson -ErrorAction ' +
     'SilentlyContinue | Where-Object { $_.Path -eq ''' +
-    ExpandConstant('{app}\watson.exe') + ''' } | Stop-Process -Force"',
+    Copy + ''' } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
