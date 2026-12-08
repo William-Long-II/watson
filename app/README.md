@@ -216,6 +216,12 @@ Done:
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter (Cmd+Enter on a Mac) shows it in its
   folder
+- An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,
+  lists what else the chosen row can do; typing narrows it and Enter
+  runs one. A result offers these as `SearchResult.more`, the first of
+  which is also Ctrl+Enter. What acts outside the bar is an
+  `OutwardAction`, carried out by `lib/state/action_runner.dart` once
+  the bar has gone
 - Apps and files kept current by watching their folders, so a new one
   is found a second or two after it appears; looked through in full
   every half hour besides, and the files kept between launches

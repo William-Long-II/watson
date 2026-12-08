@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/words.dart';
 
 import '../support/fakes.dart';
 
@@ -13,6 +15,7 @@ void main() {
     WidgetTester tester, {
     List<String> apps = const ['Calc', 'Notepad', 'Paint'],
     bool hotkeyFree = true,
+    List<String> files = const [],
   }) async {
     // The real window is 720 x 468 logical pixels and never resizes.
     tester.view.physicalSize = const Size(720, 468);
@@ -20,6 +23,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final fakes = Fakes(apps: apps)..window.hotkeyFree = hotkeyFree;
+    fakes.files.files = files;
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -175,5 +179,149 @@ void main() {
       find.text('${Hotkey.altSpace.label} is used by another app'),
       findsOneWidget,
     );
+  });
+
+  group('the action list', () {
+    // The fake catalog splits paths at backslashes on every platform;
+    // only the path a file is opened by follows the platform.
+    const docs = r'C:\Users\sam\Documents';
+    const files = ['$docs\\report.pdf', '$docs\\report notes.txt'];
+    final reportPdf = endsWith('report.pdf');
+    Finder list() => find.byType(ActionList);
+    Finder field() => find.byType(TextField).first;
+    TextField search(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField).first);
+
+    Future<void> withCommand(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<Fakes> openOn(WidgetTester tester, String query) async {
+      final fakes = await pumpBar(tester, files: files);
+      await tester.enterText(field(), query);
+      await tester.pump();
+      await withCommand(tester, LogicalKeyboardKey.keyK);
+      expect(list(), findsOneWidget);
+      return fakes;
+    }
+
+    testWidgets('Ctrl+K lists what a file can do, and runs the one chosen', (
+      tester,
+    ) async {
+      final fakes = await openOn(tester, 'report pdf');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(fakes.opener.revealed, [reportPdf]);
+      expect(fakes.opener.opened, isEmpty);
+      expect(fakes.window.hides, 1);
+      expect(list(), findsNothing);
+    });
+
+    testWidgets(
+      'Esc goes back to the search field, which keeps what was typed',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fakes = await openOn(tester, 'report pdf');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        expect(list(), findsNothing);
+        expect(fakes.window.hides, 0);
+        expect(search(tester).controller!.text, 'report pdf');
+        expect(search(tester).focusNode!.hasFocus, isTrue);
+        expect(tester.takeAnnouncements().last.message, 'report.pdf, 1 of 1');
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('choosing another row closes it', (tester) async {
+      await openOn(tester, 'report');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ActionList)),
+      );
+
+      container.read(barControllerProvider.notifier).move(1);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsNothing);
+    });
+
+    testWidgets('the bar going away closes it', (tester) async {
+      final fakes = await openOn(tester, 'report pdf');
+      fakes.window.emit(const BarBlurred());
+      await tester.pumpAndSettle();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+
+      expect(fakes.window.hides, 1);
+      expect(list(), findsNothing);
+    });
+
+    testWidgets('→ at the end of the field opens it, and the footer says so', (
+      tester,
+    ) async {
+      await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      expect(find.text('$mainKey+K'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsOneWidget);
+    });
+
+    testWidgets('→ inside what is typed moves the cursor instead', (
+      tester,
+    ) async {
+      await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsNothing);
+      expect(search(tester).controller!.selection.baseOffset, 9);
+    });
+
+    testWidgets('Ctrl+Enter runs the first of the others', (tester) async {
+      final fakes = await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      await withCommand(tester, LogicalKeyboardKey.enter);
+
+      expect(fakes.opener.revealed, [reportPdf]);
+      expect(fakes.opener.opened, isEmpty);
+    });
+
+    testWidgets('a result with nothing more has no list', (tester) async {
+      final fakes = await pumpBar(tester);
+      await tester.enterText(field(), 'calc');
+      await tester.pump();
+
+      await withCommand(tester, LogicalKeyboardKey.keyK);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsNothing);
+      expect(find.text('$mainKey+K'), findsNothing);
+      // Ctrl+Enter on such a row is Enter.
+      await withCommand(tester, LogicalKeyboardKey.enter);
+      expect(fakes.opener.opened, hasLength(1));
+    });
   });
 }

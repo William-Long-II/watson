@@ -299,20 +299,19 @@ void main() {
         expect(fakes.opener.opened, ['$docs\\notes.txt']);
 
         controller().setQuery('notes');
-        await controller().openSelected(reveal: true);
+        await controller().openSelected(state().selectedResult!.more.first);
         expect(fakes.opener.revealed, ['$docs\\notes.txt']);
         expect(fakes.opener.opened, hasLength(1));
       },
     );
 
-    test('an app is opened whichever way Enter is pressed', () async {
+    test('a file offers to be shown in its folder; an app does not', () async {
       await start();
+      controller().setQuery('notes.txt');
+      expect(state().selectedResult!.more, [isA<ShowInFolder>()]);
+
       controller().setQuery('notep');
-
-      await controller().openSelected(reveal: true);
-
-      expect(fakes.opener.opened, ['C:\\apps\\Notepad.lnk']);
-      expect(fakes.opener.revealed, isEmpty);
+      expect(state().selectedResult!.more, isEmpty);
     });
 
     test('turned off, no folder is read and no file is listed', () async {

@@ -18,7 +18,8 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 | --- | --- | --- |
 | Open or close the bar | Alt+Space | Option+Space |
 | Open what is chosen | Enter | Enter |
-| Show a file in its folder | Ctrl+Enter | Cmd+Enter |
+| What else a result can do | Ctrl+K, or → at the end of what is typed | Cmd+K, or → |
+| The first of those (a file: show it in its folder) | Ctrl+Enter | Cmd+Enter |
 | Settings | Ctrl+, | Cmd+, |
 | Close the bar | Esc | Esc |
 

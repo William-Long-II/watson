@@ -329,6 +329,7 @@ class FilesSource implements SearchSource {
           highlights: match.positions,
           iconPath: _icons[_kind(file)],
           exclusive: sought.listing,
+          more: [ShowInFolder(file.path)],
         ),
     ];
   }

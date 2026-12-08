@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +10,7 @@ import '../search/result.dart';
 import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
+import 'action_list.dart';
 import 'note_view.dart';
 import 'settings/controls.dart';
 import 'settings/settings_view.dart';
@@ -20,7 +20,8 @@ import 'words.dart';
 
 /// The whole launcher: a search row, the results under their headings
 /// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
-/// runs the highlighted row, Esc closes.
+/// runs the highlighted row, Ctrl+K or → lists what else it can do, Esc
+/// closes.
 class Bar extends ConsumerStatefulWidget {
   const Bar({super.key});
 
@@ -38,6 +39,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     value: ref.read(barControllerProvider).visible ? 1 : 0,
   );
   int? _outlined;
+
+  /// The result whose action list is open, if one is.
+  SearchResult? _actionsOf;
 
   BarController get _controller => ref.read(barControllerProvider.notifier);
 
@@ -119,9 +123,47 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     }
   }
 
+  /// Opens the highlighted result's action list. False when it offers
+  /// nothing beyond Enter.
+  bool _openActions() {
+    final result = ref.read(barControllerProvider).selectedResult;
+    if (result == null || result.more.isEmpty) return false;
+    setState(() => _actionsOf = result);
+    return true;
+  }
+
+  /// Puts the action list away. The search field has the keys again
+  /// once the list's own field is gone.
+  void _closeActions({bool say = true}) {
+    if (_actionsOf == null) return;
+    setState(() => _actionsOf = null);
+    if (say) _sayChosen();
+  }
+
+  void _sayChosen() {
+    final state = ref.read(barControllerProvider);
+    if (!state.visible) return;
+    final title = state.selectedResult?.title;
+    announce(
+      context,
+      title == null
+          ? 'No results'
+          : '$title, ${state.selected + 1} of ${state.results.length}',
+    );
+  }
+
+  void _runAction(ResultAction action) {
+    final result = _actionsOf;
+    if (result == null) return;
+    _closeActions();
+    unawaited(_controller.run(result, action));
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final firstPress = event is KeyDownEvent;
+    final cursor = _query.selection;
+    final atEnd = cursor.isCollapsed && cursor.baseOffset == _query.text.length;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         _controller.move(1, wrap: true);
@@ -133,8 +175,17 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         _controller.move(-8);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (firstPress) {
-          unawaited(_controller.openSelected(reveal: _commandHeld));
+          final result = ref.read(barControllerProvider).selectedResult;
+          final second = _commandHeld ? result?.more.firstOrNull : null;
+          unawaited(_controller.openSelected(second));
         }
+      // Kept from the field even with no list to open: on a Mac, Ctrl+K
+      // there would delete to the end of the line.
+      case LogicalKeyboardKey.keyK when _commandHeld:
+        if (firstPress) _openActions();
+      case LogicalKeyboardKey.arrowRight when atEnd:
+        // At the end of the field → has nothing else to do.
+        if (!firstPress || !_openActions()) return KeyEventResult.ignored;
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma when _commandHeld:
@@ -161,24 +212,21 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
     });
+    // The list belongs to one row: another chosen, it goes.
+    ref.listen(barControllerProvider.select((s) => s.selectedResult?.id), (
+      _,
+      id,
+    ) {
+      // The listener below says which row it is.
+      if (id != _actionsOf?.id) _closeActions(say: false);
+    });
     // The keyboard stays in the field, so a screen reader is not told
     // which row is chosen unless it is said.
     ref.listen(
       barControllerProvider.select(
         (s) => (s.selectedResult?.title, s.selected, s.results.length),
       ),
-      (_, chosen) {
-        final (title, index, count) = chosen;
-        if (!SemanticsBinding.instance.semanticsEnabled) return;
-        if (!ref.read(barControllerProvider).visible) return;
-        unawaited(
-          SemanticsService.sendAnnouncement(
-            View.of(context),
-            title == null ? 'No results' : '$title, ${index + 1} of $count',
-            TextDirection.ltr,
-          ),
-        );
-      },
+      (_, _) => _sayChosen(),
     );
     ref.listen(barControllerProvider.select((s) => s.lastShown), (_, shown) {
       if (shown != null) _onShown(shown.nativeMs);
@@ -190,6 +238,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         unawaited(_appear.forward(from: 0));
       } else {
         _appear.value = 0;
+        // Clearing the query usually chooses another row, which closes
+        // it too, but not when that row is first under Recent.
+        _closeActions(say: false);
       }
     });
 
@@ -216,7 +267,31 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                   onChanged: _onChanged,
                 ),
                 Container(height: 1, color: palette.line),
-                Expanded(child: _Results(scroll: _scroll)),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      _Results(scroll: _scroll),
+                      if (_actionsOf case final result?) ...[
+                        // A click anywhere else puts the list away.
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeActions,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomRight,
+                          child: ActionList(
+                            key: ValueKey(result.id),
+                            result: result,
+                            onRun: _runAction,
+                            onClose: _closeActions,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
                 Container(height: 1, color: palette.line),
                 const _Footer(),
               ],
@@ -244,7 +319,6 @@ class _SearchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    const size = 15.5;
     return SizedBox(
       height: Metrics.searchHeight,
       child: Padding(
@@ -254,34 +328,14 @@ class _SearchRow extends StatelessWidget {
             Icon(Icons.search_rounded, size: 18, color: palette.dim),
             const SizedBox(width: 10),
             Expanded(
-              child: Focus(
-                onKeyEvent: onKey,
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  autofocus: true,
-                  onChanged: onChanged,
-                  cursorColor: palette.accent,
-                  cursorWidth: 1.5,
-                  style: TextStyle(
-                    fontSize: size,
-                    color: palette.text,
-                    height: 1.2,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
-                    hintText: 'Search apps, files and the web, or type a sum',
-                    hintStyle: TextStyle(
-                      fontSize: size,
-                      color: palette.faint,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
+              child: BareField(
+                controller: controller,
+                focusNode: focusNode,
+                onKey: onKey,
+                onChanged: onChanged,
+                hint: 'Search apps, files and the web, or type a sum',
+                size: 15.5,
+                autofocus: true,
               ),
             ),
             const SizedBox(width: 10),
@@ -382,140 +436,116 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final subtitle = result.subtitle;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      // onHover, not onEnter: rows sliding under a still pointer while
-      // the user arrows through the list must not steal the highlight.
-      onHover: (_) {
-        if (!selected) onHover();
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: result.title,
-          child: Container(
-            height: Metrics.rowHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
+    return ChoiceRow(
+      label: result.title,
+      selected: selected,
+      height: Metrics.rowHeight,
+      onHover: onHover,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 2.5,
+            height: 18,
             decoration: BoxDecoration(
-              color: selected ? palette.rowSelected : null,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 2.5,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: selected ? palette.accent : null,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox.square(
-                  dimension: Metrics.iconSize,
-                  child: icon == null
-                      ? switch (result.kind) {
-                          // Shown until the app's own icon is read.
-                          ResultKind.app => DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: palette.ink(0x0F),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                          ResultKind.window => Icon(
-                            Icons.web_asset_rounded,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.tab => Icon(
-                            Icons.tab_rounded,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.file => Icon(
-                            Icons.insert_drive_file_outlined,
-                            size: Metrics.iconSize - 3,
-                            color: palette.dim,
-                          ),
-                          ResultKind.note => Icon(
-                            Icons.sticky_note_2_outlined,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.calculator => Icon(
-                            Icons.calculate_outlined,
-                            size: Metrics.iconSize,
-                            color: palette.accent,
-                          ),
-                          ResultKind.clipboard => _clipboardIcon(
-                            result,
-                            palette,
-                          ),
-                          ResultKind.scene => Icon(
-                            Icons.layers_outlined,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.script => Icon(
-                            Icons.terminal_rounded,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.snippet => Icon(
-                            Icons.notes_rounded,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                          ResultKind.command => Icon(
-                            Icons.bolt_rounded,
-                            size: Metrics.iconSize - 1,
-                            color: palette.accent,
-                          ),
-                          ResultKind.web => Icon(
-                            Icons.public_rounded,
-                            size: Metrics.iconSize - 2,
-                            color: palette.dim,
-                          ),
-                        }
-                      : RawImage(
-                          image: icon,
-                          filterQuality: FilterQuality.medium,
-                        ),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
-                  flex: 0,
-                  child: _Title(result: result, selected: selected),
-                ),
-                if (subtitle != null && subtitle.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mono(size: 11.5, color: palette.faint),
-                    ),
-                  ),
-                ] else
-                  const Spacer(),
-                if (selected && result.action.label.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  const KeyCap('Enter'),
-                  const SizedBox(width: 6),
-                  Text(
-                    result.action.label,
-                    style: TextStyle(fontSize: 11.5, color: palette.text),
-                  ),
-                ],
-                const SizedBox(width: 10),
-              ],
+              color: selected ? palette.accent : null,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
-        ),
+          const SizedBox(width: 10),
+          SizedBox.square(
+            dimension: Metrics.iconSize,
+            child: icon == null
+                ? switch (result.kind) {
+                    // Shown until the app's own icon is read.
+                    ResultKind.app => DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.ink(0x0F),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    ResultKind.window => Icon(
+                      Icons.web_asset_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.tab => Icon(
+                      Icons.tab_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.file => Icon(
+                      Icons.insert_drive_file_outlined,
+                      size: Metrics.iconSize - 3,
+                      color: palette.dim,
+                    ),
+                    ResultKind.note => Icon(
+                      Icons.sticky_note_2_outlined,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.calculator => Icon(
+                      Icons.calculate_outlined,
+                      size: Metrics.iconSize,
+                      color: palette.accent,
+                    ),
+                    ResultKind.clipboard => _clipboardIcon(result, palette),
+                    ResultKind.scene => Icon(
+                      Icons.layers_outlined,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.script => Icon(
+                      Icons.terminal_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.snippet => Icon(
+                      Icons.notes_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.command => Icon(
+                      Icons.bolt_rounded,
+                      size: Metrics.iconSize - 1,
+                      color: palette.accent,
+                    ),
+                    ResultKind.web => Icon(
+                      Icons.public_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                  }
+                : RawImage(image: icon, filterQuality: FilterQuality.medium),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            flex: 0,
+            child: _Title(result: result, selected: selected),
+          ),
+          if (subtitle != null && subtitle.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mono(size: 11.5, color: palette.faint),
+              ),
+            ),
+          ] else
+            const Spacer(),
+          if (selected && result.action.label.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            const KeyCap('Enter'),
+            const SizedBox(width: 6),
+            Text(
+              result.action.label,
+              style: TextStyle(fontSize: 11.5, color: palette.text),
+            ),
+          ],
+          const SizedBox(width: 10),
+        ],
       ),
     );
   }
@@ -613,11 +643,10 @@ class _Footer extends ConsumerWidget {
     final action = ref.watch(
       barControllerProvider.select((s) => s.selectedResult?.action.label),
     );
-    final isFile = ref.watch(
-      barControllerProvider.select((s) {
-        final result = s.selectedResult;
-        return result?.kind == ResultKind.file && result?.action is OpenPath;
-      }),
+    final second = ref.watch(
+      barControllerProvider.select(
+        (s) => s.selectedResult?.more.firstOrNull?.label,
+      ),
     );
 
     Widget pair(String keys, String label) => Padding(
@@ -651,7 +680,10 @@ class _Footer extends ConsumerWidget {
                       pair('↑↓', 'Move'),
                       if (action != null && action.isNotEmpty)
                         pair('Enter', action),
-                      if (isFile) pair('$mainKey+Enter', 'Show in folder'),
+                      if (second != null) ...[
+                        pair('$mainKey+Enter', second),
+                        pair('$mainKey+K', 'Actions'),
+                      ],
                       pair('Esc', 'Close'),
                     ],
                   ),

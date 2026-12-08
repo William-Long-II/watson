@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -604,6 +606,122 @@ class RowButton extends StatelessWidget {
             border: focusRing(palette, focused),
           ),
           child: Icon(icon, size: 14, color: palette.dim),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tells a screen reader [text], when one is listening.
+void announce(BuildContext context, String text) {
+  if (!SemanticsBinding.instance.semanticsEnabled) return;
+  unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      text,
+      TextDirection.ltr,
+    ),
+  );
+}
+
+/// One row of a list chosen from by keys or pointer: the chosen one is
+/// shaded, the pointer moving over a row chooses it, a click runs it.
+class ChoiceRow extends StatelessWidget {
+  const ChoiceRow({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.height,
+    required this.onHover,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final bool selected;
+  final double height;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      // onHover, not onEnter: rows sliding under a still pointer while
+      // the user arrows through the list must not steal the highlight.
+      onHover: (_) {
+        if (!selected) onHover();
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: Container(
+            height: height,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? Palette.of(context).rowSelected : null,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A one-line field with no border or fill, whose keys go first to
+/// [onKey]: the bar's search field and the action list's.
+class BareField extends StatelessWidget {
+  const BareField({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.onKey,
+    required this.onChanged,
+    required this.hint,
+    required this.size,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final FocusOnKeyEventCallback onKey;
+  final ValueChanged<String> onChanged;
+  final String hint;
+  final double size;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Focus(
+      onKeyEvent: onKey,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        onChanged: onChanged,
+        cursorColor: palette.accent,
+        cursorWidth: 1.5,
+        style: TextStyle(fontSize: size, color: palette.text, height: 1.2),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          hintText: hint,
+          hintStyle: TextStyle(
+            fontSize: size,
+            color: palette.faint,
+            height: 1.2,
+          ),
         ),
       ),
     );
