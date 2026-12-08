@@ -91,9 +91,46 @@ void main() {
   test('usage never lifts a weaker kind of match over a prefix', () async {
     final (engine, usage) = await engineWith(['Code', 'Visual Studio Code']);
     for (var i = 0; i < 100; i++) {
-      usage.record('app:c:\\apps\\visual studio code.lnk');
+      usage.record('app:c:\\apps\\visual studio code.lnk', typed: 'code');
     }
     expect(titles(engine, 'code').first, 'Code');
+  });
+
+  test('what was opened after the same start comes first', () async {
+    final (engine, usage) = await engineWith(['Calendar', 'Chrome']);
+    const chrome = 'app:c:\\apps\\chrome.lnk';
+    const calendar = 'app:c:\\apps\\calendar.lnk';
+    // Chrome is used most, but from Recent, with nothing typed.
+    for (var i = 0; i < 10; i++) {
+      usage.record(chrome);
+    }
+    expect(titles(engine, 'c').first, 'Chrome');
+
+    for (var i = 0; i < 3; i++) {
+      usage.record(calendar, typed: 'Cal');
+    }
+
+    expect(titles(engine, 'c').first, 'Calendar');
+    expect(titles(engine, 'ca').first, 'Calendar');
+    // Nothing was learned after "ch": use alone decides.
+    expect(titles(engine, 'ch').first, 'Chrome');
+  });
+
+  test('with ranking by use off, nothing learned counts either', () async {
+    final usage = UsageStore(now: () => DateTime(2026, 12, 1));
+    final engine = SearchEngine(
+      [
+        AppsSource(FakeAppCatalog(['Calc', 'Chrome'])),
+      ],
+      usage,
+      rankByUse: false,
+    );
+    await engine.refresh();
+    for (var i = 0; i < 5; i++) {
+      usage.record('app:c:\\apps\\chrome.lnk', typed: 'c');
+    }
+
+    expect(titles(engine, 'c').first, 'Calc');
   });
 
   test('returns at most the limit', () async {

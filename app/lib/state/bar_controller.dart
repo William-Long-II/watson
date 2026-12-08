@@ -601,7 +601,7 @@ class BarController extends Notifier<BarState> {
   Future<void> run(SearchResult result, ResultAction action) async {
     if (action is NoAction) return;
     if (result.remembered && action is! Forget) {
-      ref.read(usageStoreProvider).record(result.id);
+      ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
     switch (action) {
       case NoAction():
