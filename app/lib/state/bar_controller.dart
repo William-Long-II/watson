@@ -7,6 +7,7 @@ import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
+import '../search/keywords.dart';
 import '../search/result.dart';
 import 'action_runner.dart';
 import 'icons.dart';
@@ -586,13 +587,15 @@ class BarController extends Notifier<BarState> {
   }
 
   /// Takes the last folder off a path in the bar, as [complete] on a
-  /// folder put it there.
+  /// folder put it there. Any other query is left as it is.
   void goUp() {
     final query = state.query;
+    final keyword = ref.read(settingsProvider).keywords[Keyword.files];
+    if (!query.toLowerCase().startsWith('$keyword ')) return;
     final separator = Platform.pathSeparator;
     final end = query.endsWith(separator) ? query.length - 1 : query.length;
-    final cut = end > 0 ? query.lastIndexOf(separator, end - 1) : -1;
-    if (cut >= 0) _search(query.substring(0, cut + 1));
+    final cut = query.lastIndexOf(separator, end - 1);
+    if (cut > keyword.length) _search(query.substring(0, cut + 1));
   }
 
   /// Moves the highlight by [delta] rows. With [wrap], stepping past

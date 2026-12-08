@@ -254,19 +254,12 @@ class FilesSource implements SearchSource {
     }
     _wanted = looked ? null : sought;
     if (sought.listing && results.isEmpty) {
-      // Say so, or the keyword looks as if it did nothing.
       results.add(
-        SearchResult(
-          id: 'file:none',
-          title: looked
+        _none(
+          looked
               ? 'No file is called “${sought.text}”'
               : 'Looking through $count files…',
-          subtitle: _files.isEmpty ? 'Choose folders in Settings' : null,
-          kind: ResultKind.file,
-          action: const NoAction(),
-          score: 0,
-          remembered: false,
-          exclusive: true,
+          _files.isEmpty ? 'Choose folders in Settings' : null,
         ),
       );
     }
@@ -293,22 +286,28 @@ class FilesSource implements SearchSource {
     final results = _rows(best.hits, sought);
     if (results.isEmpty) {
       results.add(
-        SearchResult(
-          id: 'file:none',
-          title: rest.isEmpty
+        _none(
+          rest.isEmpty
               ? 'No file known in this folder'
               : 'No file here is called “$rest”',
-          subtitle: 'Only the folders chosen in Settings are known',
-          kind: ResultKind.file,
-          action: const NoAction(),
-          score: 0,
-          remembered: false,
-          exclusive: true,
+          'Only the folders chosen in Settings are known',
         ),
       );
     }
     return results;
   }
+
+  /// Said in place of rows, or the keyword looks as if it did nothing.
+  static SearchResult _none(String title, String? subtitle) => SearchResult(
+    id: 'file:none',
+    title: title,
+    subtitle: subtitle,
+    kind: ResultKind.file,
+    action: const NoAction(),
+    score: 0,
+    remembered: false,
+    exclusive: true,
+  );
 
   Map<String, List<FileEntry>> _folders() {
     final byFolder = <String, List<FileEntry>>{};

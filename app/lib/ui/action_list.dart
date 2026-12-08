@@ -127,6 +127,9 @@ class _ActionListState extends State<ActionList> {
         if (firstPress && _shown.isNotEmpty) {
           _run(_shown[_selected].action);
         }
+      // Kept, so focus stays in the list.
+      case LogicalKeyboardKey.tab:
+        break;
       case LogicalKeyboardKey.escape:
         if (firstPress) widget.onClose();
       case LogicalKeyboardKey.keyK when command:
