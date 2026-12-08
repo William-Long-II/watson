@@ -216,7 +216,7 @@ Done:
   the folders chosen in Settings; listed under apps, or alone with
   `f name`; Enter opens one and Ctrl+Enter (Cmd+Enter on a Mac) shows it in its
   folder. Its action list also has Open with… (not on Linux), Copy
-  path, Copy file, Properties (Get Info on a Mac) and Move to Recycle
+  path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,
   lists what else the chosen row can do; typing narrows it and Enter

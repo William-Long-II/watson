@@ -160,10 +160,7 @@ class FakeOpener implements Opener {
   final trashed = <String>[];
 
   @override
-  Future<bool> trash(String path) async {
-    trashed.add(path);
-    return true;
-  }
+  Future<void> trash(String path) async => trashed.add(path);
 }
 
 /// Answers with [files] whatever folders it is asked about, and keeps

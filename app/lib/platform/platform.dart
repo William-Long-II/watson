@@ -211,9 +211,9 @@ abstract interface class Opener {
   /// Shows the file manager's Properties, or Get Info, for [path].
   void showProperties(String path);
 
-  /// Moves [path] to the Recycle Bin, or the Trash. False when it
-  /// could not be moved.
-  Future<bool> trash(String path);
+  /// Moves [path] to the Recycle Bin, or the Trash. The bar has gone
+  /// by then, so a failure is the system's to tell.
+  Future<void> trash(String path);
 }
 
 /// Runs a program of the user's and gives back what it printed.

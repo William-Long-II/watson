@@ -89,16 +89,14 @@ class MacOpener implements Opener {
 
   /// Through the Finder, so that Put Back can return it.
   @override
-  Future<bool> trash(String path) async =>
-      await _script(
-        [
-          'on run argv',
-          'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)',
-          'end run',
-        ],
-        [path],
-      ) !=
-      null;
+  Future<void> trash(String path) => _script(
+    [
+      'on run argv',
+      'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)',
+      'end run',
+    ],
+    [path],
+  );
 
   /// Runs AppleScript [lines], with [arguments] as `argv` so no path
   /// is ever read as script. What it printed, or null if it failed.

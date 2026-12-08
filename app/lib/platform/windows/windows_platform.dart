@@ -84,7 +84,7 @@ class WindowsOpener implements Opener {
   void showProperties(String path) => shellProperties(path);
 
   @override
-  Future<bool> trash(String path) => Isolate.run(() => recycle(path));
+  Future<void> trash(String path) => Isolate.run(() => recycle(path));
 }
 
 UserFolders windowsUserFolders() => UserFolders(

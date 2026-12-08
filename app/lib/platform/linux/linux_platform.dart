@@ -232,11 +232,11 @@ class LinuxOpener implements Opener {
   }
 
   @override
-  Future<bool> trash(String path) async {
+  Future<void> trash(String path) async {
     try {
-      return (await Process.run('gio', ['trash', '--', path])).exitCode == 0;
+      await Process.run('gio', ['trash', '--', path]);
     } on ProcessException {
-      return false;
+      // No gio here.
     }
   }
 

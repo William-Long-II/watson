@@ -327,16 +327,18 @@ void shellOpenWith(String path) {
   // OPENASINFO: the file, no class, then the flags.
   final info = calloc<Uint8>(24);
   info.cast<IntPtr>().value = file.address;
-  // Offer "always use this app", and open the file with the one chosen.
-  (info + 16).cast<Uint32>().value = 0x1 | 0x2 | 0x4;
+  // OAIF_ALLOW_REGISTRATION and OAIF_EXEC: offer "always use this
+  // app", unticked, and open the file with the one chosen.
+  (info + 16).cast<Uint32>().value = 0x1 | 0x4;
   _shOpenWithDialog(0, info);
   calloc.free(info);
   calloc.free(file);
 }
 
 /// Moves [path] to the Recycle Bin, warning first if it is too big
-/// for the bin and would be deleted for good. Takes as long as the
-/// move does, so run it away from the window's thread.
+/// for the bin and would be deleted for good, and saying so if it
+/// cannot be moved. Takes as long as the move does, so run it away
+/// from the window's thread.
 bool recycle(String path) {
   // Two nulls end the list of paths; toNativeUtf16 adds the second.
   final from = (path + String.fromCharCode(0)).toNativeUtf16();
@@ -344,9 +346,9 @@ bool recycle(String path) {
   final op = calloc<Uint8>(56);
   (op + 8).cast<Uint32>().value = 3; // FO_DELETE
   (op + 16).cast<IntPtr>().value = from.address;
-  // FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI and
+  // FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO and
   // FOF_WANTNUKEWARNING: the action list has already asked.
-  (op + 32).cast<Uint16>().value = 0x4 | 0x10 | 0x40 | 0x400 | 0x4000;
+  (op + 32).cast<Uint16>().value = 0x4 | 0x10 | 0x40 | 0x4000;
   final failed = _shFileOperation(op);
   final aborted = (op + 36).cast<Int32>().value;
   calloc.free(op);
