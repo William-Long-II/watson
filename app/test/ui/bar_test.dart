@@ -380,6 +380,35 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('a note is deleted only on a second Enter, and said so', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final fakes = await pumpBar(tester);
+      fakes.notes.save(null, 'Secret plan');
+      await tester.enterText(field(), 'n ');
+      await tester.pump();
+      // Below "New note".
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await withCommand(tester, LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(fakes.notes.notes, hasLength(1));
+      tester.takeAnnouncements();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(fakes.notes.notes, isEmpty);
+      final said = [for (final a in tester.takeAnnouncements()) a.message];
+      expect(said.first, 'Deleted');
+      expect(said.where((words) => words.startsWith('Secret')), isEmpty);
+      semantics.dispose();
+    });
+
     testWidgets('a result with nothing more has no list', (tester) async {
       final fakes = await pumpBar(tester);
       await tester.enterText(field(), '2+3');

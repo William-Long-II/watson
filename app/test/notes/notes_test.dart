@@ -82,6 +82,21 @@ void main() {
       expect((row.more[1] as ShowInFolder).path, store.pathOf(note));
     });
 
+    test(
+      'a note whose file will not go stays listed',
+      // Windows will not delete a file another program holds open.
+      skip: !Platform.isWindows,
+      () {
+        final note = store.save(null, 'Shopping')!;
+        final held = File(store.pathOf(note)!).openSync();
+        addTearDown(held.closeSync);
+
+        store.delete(note);
+
+        expect(store.notes.single.file, note.file);
+      },
+    );
+
     test('copying a note takes its file as it is now', () async {
       final note = store.save(null, 'Shopping\nmilk')!;
       // Changed in another editor since it was listed.
