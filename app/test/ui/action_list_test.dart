@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -179,7 +180,8 @@ void main() {
 
       await chooseTrash(tester);
       expect(calls.ran, isEmpty);
-      expect(find.text(trash.confirm), findsOneWidget);
+      final question = tester.widget<Text>(find.text(trash.confirm));
+      expect(question.style!.color, Palette.dark.warnText);
       expect(find.text(trash.label), findsNothing);
       expect(
         [for (final said in tester.takeAnnouncements()) said.message],
@@ -202,6 +204,33 @@ void main() {
 
       expect(calls.ran, isEmpty);
       expect(find.text(trash.confirm), findsOneWidget);
+    });
+
+    testWidgets('typing puts the question away', (tester) async {
+      final calls = await pumpList(tester, of: risky);
+
+      await chooseTrash(tester);
+      await tester.enterText(find.byType(TextField), 'm');
+      await tester.pump();
+      expect(find.text(trash.label), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(calls.ran, isEmpty);
+    });
+
+    testWidgets('pointing at another row puts the question away', (
+      tester,
+    ) async {
+      await pumpList(tester, of: risky);
+      await chooseTrash(tester);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(find.text('Open')));
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pump();
+
+      expect(find.text(trash.label), findsOneWidget);
     });
 
     testWidgets('a click asks too, and a second click runs it', (tester) async {

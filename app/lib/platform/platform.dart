@@ -212,7 +212,8 @@ abstract interface class Opener {
   void showProperties(String path);
 
   /// Moves [path] to the Recycle Bin, or the Trash. The bar has gone
-  /// by then, so a failure is the system's to tell.
+  /// by then: Windows says itself when it cannot; elsewhere a failure
+  /// goes unsaid.
   Future<void> trash(String path);
 }
 
