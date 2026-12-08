@@ -75,7 +75,15 @@ class WebSource implements SearchSource {
     }
 
     if (results.isEmpty && offerForAnything && searches.isNotEmpty) {
-      results.add(_searchResult(searches.first, text, offerScore));
+      final search = searches.first;
+      results.add(
+        _searchResult(
+          search,
+          text,
+          offerScore,
+          completion: '${search.keyword} $text',
+        ),
+      );
     }
     return results;
   }
@@ -100,7 +108,12 @@ class WebSource implements SearchSource {
     );
   }
 
-  SearchResult _searchResult(WebSearch search, String terms, int score) {
+  SearchResult _searchResult(
+    WebSearch search,
+    String terms,
+    int score, {
+    String? completion,
+  }) {
     return SearchResult(
       id: 'web:${search.keyword}',
       title: 'Search ${search.name} for “$terms”',
@@ -108,6 +121,7 @@ class WebSource implements SearchSource {
       action: OpenUrl(search.urlFor(terms), label: 'Search'),
       score: score,
       remembered: false,
+      completion: completion,
     );
   }
 

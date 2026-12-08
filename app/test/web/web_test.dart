@@ -78,6 +78,9 @@ void main() {
       final result = source().search('how tall is everest').single;
       expect(result.title, 'Search Google for “how tall is everest”');
       expect(result.score, WebSource.offerScore);
+      // Tab makes the search the one asked for by keyword.
+      expect(result.completion, 'g how tall is everest');
+      expect(source().search('g everest').single.completion, isNull);
     });
 
     test('a keyword with nothing after it is just words', () {

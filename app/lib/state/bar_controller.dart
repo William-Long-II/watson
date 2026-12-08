@@ -7,6 +7,7 @@ import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
+import '../search/keywords.dart';
 import '../search/result.dart';
 import 'action_runner.dart';
 import 'icons.dart';
@@ -571,6 +572,32 @@ class BarController extends Notifier<BarState> {
   }
 
   void setQuery(String query) => _search(query);
+
+  /// Puts what the selected row completes to in the bar: a keyword, or
+  /// a folder to look inside.
+  void complete() {
+    final result = state.selectedResult;
+    final text =
+        result?.completion ??
+        switch (result?.action) {
+          ShowQuery(:final query) => query,
+          _ => null,
+        };
+    if (text != null && text != state.query) _search(text);
+  }
+
+  /// Goes up from a path in the bar: takes off what was typed after its
+  /// last folder, or that folder when nothing was. Any other query is
+  /// left as it is.
+  void goUp() {
+    final query = state.query;
+    final keyword = ref.read(settingsProvider).keywords[Keyword.files];
+    if (!query.toLowerCase().startsWith('$keyword ')) return;
+    final separator = Platform.pathSeparator;
+    final end = query.endsWith(separator) ? query.length - 1 : query.length;
+    final cut = query.lastIndexOf(separator, end - 1);
+    if (cut > keyword.length) _search(query.substring(0, cut + 1));
+  }
 
   /// Moves the highlight by [delta] rows. With [wrap], stepping past
   /// either end comes round to the other; otherwise it stops there.

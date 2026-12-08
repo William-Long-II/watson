@@ -189,6 +189,14 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       case LogicalKeyboardKey.arrowRight when atEnd:
         // At the end of the field → has nothing else to do.
         if (!firstPress || !_openActions()) return KeyEventResult.ignored;
+      // Always kept: Tab must never leave the search field.
+      case LogicalKeyboardKey.tab:
+        if (!firstPress) break;
+        if (HardwareKeyboard.instance.isShiftPressed) {
+          _controller.goUp();
+        } else {
+          _controller.complete();
+        }
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma when _commandHeld:

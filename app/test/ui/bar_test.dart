@@ -380,6 +380,58 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('Tab fills in a keyword and stays in the field', (
+      tester,
+    ) async {
+      await pumpBar(tester);
+      await tester.enterText(field(), 'new no');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      final text = search(tester).controller!.value;
+      expect(text.text, 'n ');
+      expect(text.selection.baseOffset, 2);
+      expect(search(tester).focusNode!.hasFocus, isTrue);
+
+      // Only a path is gone up from.
+      await tester.enterText(field(), 'g 1${Platform.pathSeparator}2');
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(search(tester).controller!.text, 'g 1${Platform.pathSeparator}2');
+      expect(search(tester).focusNode!.hasFocus, isTrue);
+
+      // A path of files goes up a folder.
+      final s = Platform.pathSeparator;
+      await tester.enterText(field(), 'f ${s}a$s');
+      await tester.pump();
+      await tester.enterText(field(), 'f ${s}a${s}b$s');
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(search(tester).controller!.text, 'f ${s}a$s');
+    });
+
+    testWidgets('Tab in the action list keeps it there', (tester) async {
+      await openOn(tester, 'report');
+      final filter = find.descendant(
+        of: list(),
+        matching: find.byType(TextField),
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      expect(list(), findsOneWidget);
+      expect(tester.widget<TextField>(filter).focusNode!.hasFocus, isTrue);
+    });
+
     testWidgets('a note is deleted only on a second Enter, and said so', (
       tester,
     ) async {
