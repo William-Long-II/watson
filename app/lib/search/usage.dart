@@ -22,8 +22,9 @@ class UsageStore {
   static const forgotten = Duration(days: 365);
 
   /// The longest start of what was typed that is learned from: past
-  /// this the words have usually said enough.
-  static const learnedLength = 8;
+  /// this the letters have usually said enough. Only the first word
+  /// counts, so what is searched for after a keyword is not kept.
+  static const learnedLength = 4;
 
   /// The most pairs of what was typed and what was opened that are
   /// kept; the longest unused go first.
@@ -53,14 +54,16 @@ class UsageStore {
   static _Entry _bump(_Entry? entry, DateTime now) =>
       _Entry((entry?.count ?? 0) + 1, now);
 
-  /// What is learned from: lower case, no space before, at most
+  /// What is learned from: the first word, lower case, at most
   /// [learnedLength] long.
   static String _start(String typed) {
     final text = typed.trimLeft().toLowerCase();
-    return text.length > learnedLength
-        ? text.substring(0, learnedLength)
-        : text;
+    final space = text.indexOf(_space);
+    final word = space < 0 ? text.length : space;
+    return text.substring(0, math.min(word, learnedLength));
   }
+
+  static final _space = RegExp(r'\s');
 
   /// Forgets everything, and saves.
   void clear() {
@@ -75,11 +78,12 @@ class UsageStore {
   /// something never opened.
   double weight(String id) => _weigh(_entries[id]);
 
-  /// Weighs, as [weight] does, each id's uses after something that
-  /// started as [typed] does. Zero for an id nothing was learned for.
-  double Function(String id) weightsAfter(String typed) {
+  /// For a query starting as [typed] does: how much each id was used
+  /// after that same start, discounted as [weight] is. Null when
+  /// nothing has been learned for it.
+  double Function(String id)? weightsAfter(String typed) {
     final ids = _after[_start(typed)];
-    if (ids == null) return (_) => 0;
+    if (ids == null) return null;
     return (id) => _weigh(ids[id]);
   }
 

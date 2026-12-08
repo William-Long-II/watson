@@ -66,8 +66,8 @@ void main() {
 
     await controller().openSelected();
 
-    expect(fakes.usage.weightsAfter('no')(id), 1);
-    expect(fakes.usage.weightsAfter('x')(id), 0);
+    expect(fakes.usage.weightsAfter('no')?.call(id), 1);
+    expect(fakes.usage.weightsAfter('x'), isNull);
   });
 
   test('the list is made once for each app', () async {

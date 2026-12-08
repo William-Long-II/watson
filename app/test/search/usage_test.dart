@@ -18,6 +18,9 @@ void main() {
 
   UsageStore open() => UsageStore(file: file, now: () => now);
 
+  double learned(UsageStore usage, String typed, String id) =>
+      usage.weightsAfter(typed)?.call(id) ?? 0;
+
   test('something never opened weighs nothing', () {
     expect(open().weight('app:a'), 0);
   });
@@ -32,17 +35,18 @@ void main() {
     expect(usage.weight('app:a'), closeTo(1, 0.001));
   });
 
-  test('what was typed first is learned, each start of it', () {
+  test('the start of the first word is learned, each start of it', () {
     final usage = open()..record('app:cal', typed: '  CalENDAR app');
-    double after(String typed) => usage.weightsAfter(typed)('app:cal');
+    double after(String typed) => learned(usage, typed, 'app:cal');
 
     expect(after('c'), 1);
     expect(after('cal'), 1);
-    // Only the first eight letters count.
+    expect(after('cale'), 1);
+    // Only the first four letters of the first word count.
     expect(after('calendar'), 1);
-    expect(after('calendar app'), 1);
-    expect(after('x'), 0);
-    expect(usage.weightsAfter('c')('app:other'), 0);
+    expect(after('cal app'), 1);
+    expect(usage.weightsAfter('x'), isNull);
+    expect(learned(usage, 'c', 'app:other'), 0);
 
     now = now.add(UsageStore.halfLife);
     expect(after('c'), closeTo(0.5, 0.001));
@@ -50,10 +54,10 @@ void main() {
 
   test('what is learned survives a restart, and Clear forgets it', () {
     open().record('app:cal', typed: 'cal');
-    expect(open().weightsAfter('ca')('app:cal'), 1);
+    expect(learned(open(), 'ca', 'app:cal'), 1);
 
     open().clear();
-    expect(open().weightsAfter('ca')('app:cal'), 0);
+    expect(learned(open(), 'ca', 'app:cal'), 0);
   });
 
   test('a file from before anything was learned still reads', () {
@@ -64,7 +68,7 @@ void main() {
     final usage = open();
 
     expect(usage.weight('app:a'), 3);
-    expect(usage.weightsAfter('a')('app:a'), 0);
+    expect(learned(usage, 'a', 'app:a'), 0);
   });
 
   test('only so much is learned; the longest unused goes first', () {
@@ -75,10 +79,10 @@ void main() {
       usage.record('app:$i', typed: 'q');
     }
 
-    expect(usage.weightsAfter('q')('app:0'), 0);
-    expect(usage.weightsAfter('q')('app:1'), greaterThan(0));
+    expect(learned(usage, 'q', 'app:0'), 0);
+    expect(learned(usage, 'q', 'app:1'), greaterThan(0));
     expect(
-      usage.weightsAfter('q')('app:${UsageStore.learnedLimit}'),
+      learned(usage, 'q', 'app:${UsageStore.learnedLimit}'),
       greaterThan(0),
     );
   });

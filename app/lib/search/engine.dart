@@ -12,10 +12,9 @@ class SearchEngine {
   /// The most rows under "Recent" before the user types.
   static const recentLimit = 5;
 
-  /// The most that usage can add to a match score, and as much again
-  /// for use after the same start of a query. Together less than the
-  /// gap between match bands, so a well-used substring match never
-  /// passes a prefix match.
+  /// The most that usage can add to a match score. Less than the gap
+  /// between match bands, so a well-used substring match never passes a
+  /// prefix match.
   static const maxUsageBonus = 500;
 
   final List<SearchSource> _sources;
@@ -39,12 +38,13 @@ class SearchEngine {
     final learnedFor = _usage.weightsAfter(normalized);
     for (final source in _sources) {
       for (final result in source.search(normalized)) {
-        final weight = rankByUse ? _usage.weight(result.id) : 0.0;
-        final learned = rankByUse ? learnedFor(result.id) : 0.0;
-        final bonus =
-            (weight * 100).clamp(0, maxUsageBonus).round() +
-            (learned * 100).clamp(0, maxUsageBonus).round();
-        ranked.add(_Ranked(result, result.score + bonus, learned + weight));
+        // What was opened after this same start, when anything was;
+        // otherwise what is opened most.
+        final weight = !rankByUse
+            ? 0.0
+            : learnedFor?.call(result.id) ?? _usage.weight(result.id);
+        final bonus = (weight * 100).clamp(0, maxUsageBonus).round();
+        ranked.add(_Ranked(result, result.score + bonus, weight));
       }
     }
     if (ranked.any((r) => r.result.exclusive)) {
