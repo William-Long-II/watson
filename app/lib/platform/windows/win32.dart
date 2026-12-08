@@ -13,6 +13,7 @@ final _shell32 = DynamicLibrary.open('shell32.dll');
 final _user32 = DynamicLibrary.open('user32.dll');
 final _gdi32 = DynamicLibrary.open('gdi32.dll');
 final _ole32 = DynamicLibrary.open('ole32.dll');
+final _powrprof = DynamicLibrary.open('powrprof.dll');
 
 final _coInitializeEx = _ole32
     .lookupFunction<
@@ -621,4 +622,31 @@ class ShellIconReader {
       bgra[i + 2] = bgra[i + 2] * a ~/ 255;
     }
   }
+}
+
+final _lockWorkStation = _user32
+    .lookupFunction<Int32 Function(), int Function()>('LockWorkStation');
+final _setSuspendState = _powrprof
+    .lookupFunction<
+      Uint8 Function(Uint8, Uint8, Uint8),
+      int Function(int, int, int)
+    >('SetSuspendState');
+final _shEmptyRecycleBin = _shell32
+    .lookupFunction<
+      Int32 Function(IntPtr, Pointer<Utf16>, Uint32),
+      int Function(int, Pointer<Utf16>, int)
+    >('SHEmptyRecycleBinW');
+
+/// Locks the screen, as Windows+L does.
+void lockScreen() => _lockWorkStation();
+
+/// Sleeps, and returns on waking. Where hibernation is turned on,
+/// Windows hibernates instead.
+void suspend() => _setSuspendState(0, 0, 0);
+
+/// Empties the Recycle Bin of every drive, asking nothing: the bar
+/// has asked already.
+void emptyRecycleBin() {
+  const noConfirmation = 0x1;
+  _shEmptyRecycleBin(0, nullptr, noConfirmation);
 }

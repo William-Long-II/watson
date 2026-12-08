@@ -201,3 +201,33 @@ class MacAppCatalog implements AppCatalog {
 Directory macDataDirectory() => Directory(
   '${Platform.environment['HOME']}/Library/Application Support/Watson',
 );
+
+class MacSystemControl implements SystemControl {
+  @override
+  Future<void> run(SystemCommand command) async {
+    final events = 'tell application "System Events" to';
+    switch (command) {
+      case SystemCommand.lock:
+        // As Control+Command+Q does.
+        await MacOpener._script([
+          '$events keystroke "q" using {control down, command down}',
+        ], const []);
+      case SystemCommand.sleep:
+        try {
+          await Process.run('/usr/bin/pmset', ['sleepnow']);
+        } on ProcessException {
+          // Nothing is left on screen to say so.
+        }
+      case SystemCommand.restart:
+        await MacOpener._script(['$events restart'], const []);
+      case SystemCommand.shutDown:
+        await MacOpener._script(['$events shut down'], const []);
+      case SystemCommand.signOut:
+        await MacOpener._script(['$events log out'], const []);
+      case SystemCommand.emptyTrash:
+        await MacOpener._script([
+          'tell application "Finder" to empty trash',
+        ], const []);
+    }
+  }
+}

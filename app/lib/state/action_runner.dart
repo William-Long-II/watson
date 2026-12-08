@@ -22,6 +22,8 @@ class ActionRunner {
         opener.open(path);
       case ShowInFolder(:final path):
         opener.reveal(path);
+      case RunSystemCommand(:final command):
+        await _ref.read(systemControlProvider).run(command);
       case ChangeWindow(:final id, :final change):
         await _ref.read(windowSwitcherProvider).change(id, change);
       case RunAsAdmin(:final path):

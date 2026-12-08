@@ -360,3 +360,30 @@ class LinuxSignInLaunch implements SignInLaunch {
     }
   }
 }
+
+/// By systemd's own commands, which a desktop session is let run.
+class LinuxSystemControl implements SystemControl {
+  @override
+  Future<void> run(SystemCommand command) async {
+    final session = Platform.environment['XDG_SESSION_ID'];
+    final (program, arguments) = switch (command) {
+      SystemCommand.lock => ('loginctl', ['lock-session']),
+      SystemCommand.sleep => ('systemctl', ['suspend']),
+      SystemCommand.restart => ('systemctl', ['reboot']),
+      SystemCommand.shutDown => ('systemctl', ['poweroff']),
+      SystemCommand.signOut =>
+        session != null
+            ? ('loginctl', ['terminate-session', session])
+            : (
+                'loginctl',
+                ['terminate-user', Platform.environment['USER'] ?? ''],
+              ),
+      SystemCommand.emptyTrash => ('gio', ['trash', '--empty']),
+    };
+    try {
+      await Process.run(program, arguments);
+    } on ProcessException {
+      // Nothing is left on screen to say so.
+    }
+  }
+}

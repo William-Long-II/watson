@@ -133,6 +133,13 @@ class FakeClipboard implements TextClipboard {
   }
 }
 
+class FakeSystemControl implements SystemControl {
+  final ran = <SystemCommand>[];
+
+  @override
+  Future<void> run(SystemCommand command) async => ran.add(command);
+}
+
 class FakeOpener implements Opener {
   final opened = <String>[];
 
@@ -467,6 +474,7 @@ class Fakes {
 
   final window = FakeBarWindow();
   final opener = FakeOpener();
+  final system = FakeSystemControl();
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -496,6 +504,7 @@ class Fakes {
   List<Override> get overrides => [
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
+    systemControlProvider.overrideWithValue(system),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),

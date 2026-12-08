@@ -154,6 +154,65 @@ void main() {
     expect(highlighted('Paint'), findsOneWidget);
   });
 
+  testWidgets('Restart is done only on a second Enter, and said so', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final fakes = await pumpBar(tester);
+    await tester.enterText(find.byType(TextField), 'restart');
+    await tester.pump();
+    tester.takeAnnouncements();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(fakes.system.ran, isEmpty);
+    expect(fakes.window.hides, 0);
+    expect(find.text('Enter again to restart'), findsOneWidget);
+    expect([
+      for (final a in tester.takeAnnouncements()) a.message,
+    ], contains('Enter again to restart'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(fakes.window.hides, 1);
+    expect(fakes.system.ran, [SystemCommand.restart]);
+    semantics.dispose();
+  });
+
+  testWidgets('asked, a click asks too, and typing takes the question back', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    await tester.enterText(find.byType(TextField), 'shut');
+    await tester.pump();
+
+    await tester.tap(title('Shut Down'));
+    await tester.pump();
+    expect(find.text('Enter again to shut down'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'shut d');
+    await tester.pump();
+    expect(find.text('Enter again to shut down'), findsNothing);
+
+    // Asked anew, so not done.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(fakes.system.ran, isEmpty);
+    await tester.tap(title('Shut Down'));
+    await tester.pumpAndSettle();
+    expect(fakes.system.ran, [SystemCommand.shutDown]);
+  });
+
+  testWidgets('Lock is done at once', (tester) async {
+    final fakes = await pumpBar(tester);
+    await tester.enterText(find.byType(TextField), 'lock');
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(fakes.system.ran, [SystemCommand.lock]);
+  });
+
   testWidgets('Esc hides the bar and empties the field', (tester) async {
     final fakes = await pumpBar(tester);
     await tester.enterText(find.byType(TextField), 'note');
