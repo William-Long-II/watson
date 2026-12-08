@@ -305,32 +305,26 @@ void main() {
       },
     );
 
-    test(
-      'a file offers what the file manager would; an app does not',
-      () async {
-        await start();
-        controller().setQuery('notes.txt');
-        expect(
-          [for (final action in state().selectedResult!.more) action.label],
-          [
-            'Show in folder',
-            if (!Platform.isLinux) 'Open with…',
-            'Copy path',
-            'Copy file',
-            Platform.isMacOS ? 'Get Info' : 'Properties',
-            Platform.isWindows ? 'Move to Recycle Bin' : 'Move to Trash',
-          ],
-        );
+    test('a file offers what the file manager would', () async {
+      await start();
+      controller().setQuery('notes.txt');
+      expect(
+        [for (final action in state().selectedResult!.more) action.label],
+        [
+          'Show in folder',
+          if (!Platform.isLinux) 'Open with…',
+          'Copy path',
+          'Copy file',
+          Platform.isMacOS ? 'Get Info' : 'Properties',
+          Platform.isWindows ? 'Move to Recycle Bin' : 'Move to Trash',
+        ],
+      );
 
-        controller().setQuery('notebooks');
-        expect([
-          for (final action in state().selectedResult!.more) action.label,
-        ], contains('Copy folder'));
-
-        controller().setQuery('notep');
-        expect(state().selectedResult!.more, isEmpty);
-      },
-    );
+      controller().setQuery('notebooks');
+      expect([
+        for (final action in state().selectedResult!.more) action.label,
+      ], contains('Copy folder'));
+    });
 
     test('each of those reaches the file it is on', () async {
       await start();

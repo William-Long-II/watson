@@ -205,6 +205,14 @@ abstract interface class Opener {
   /// Shows [path] selected in its folder, in the file manager.
   void reveal(String path);
 
+  /// Starts the app at [path] as administrator, which Windows asks
+  /// the user about first. Windows alone offers it.
+  void openAsAdmin(String path);
+
+  /// Shows, selected, the program the app shortcut at [path] starts,
+  /// or the shortcut itself when it names none. Windows alone offers it.
+  void showInstallFolder(String path);
+
   /// Asks the user which app to open [path] with.
   void openWith(String path);
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
@@ -18,6 +20,26 @@ class AppEntry {
 
   /// [name] in lower case, for matching.
   final String key;
+
+  /// What its action list offers, made once rather than per keystroke.
+  late final List<OutwardAction> more = _actions(path);
+
+  /// On a Mac the app is its own folder, so showing it is showing where
+  /// it is installed; Linux has nothing in common to offer.
+  static List<OutwardAction> _actions(String path) {
+    if (Platform.isMacOS) return [ShowInFolder(path)];
+    // A packaged app's shortcut is not a file and its folder is locked,
+    // and Ctrl+Enter, the first action, must not be the way to Settings.
+    if (!Platform.isWindows || !path.toLowerCase().endsWith('.lnk')) {
+      return const [];
+    }
+    return [ShowInstallFolder(path), RunAsAdmin(path), _uninstall];
+  }
+
+  static const _uninstall = OpenUrl(
+    'ms-settings:appsfeatures',
+    label: 'Uninstall in Settings',
+  );
 }
 
 /// Finds the apps installed on this computer.
@@ -82,6 +104,7 @@ class AppsSource implements SearchSource {
           score: match.score,
           highlights: match.positions,
           iconPath: app.path,
+          more: app.more,
         ),
       );
     }
