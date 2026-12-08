@@ -380,6 +380,30 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('Tab fills in a keyword and stays in the field', (
+      tester,
+    ) async {
+      await pumpBar(tester);
+      await tester.enterText(field(), 'new no');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      final text = search(tester).controller!.value;
+      expect(text.text, 'n ');
+      expect(text.selection.baseOffset, 2);
+      expect(search(tester).focusNode!.hasFocus, isTrue);
+
+      // Nothing to go up from.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(search(tester).controller!.text, 'n ');
+      expect(search(tester).focusNode!.hasFocus, isTrue);
+    });
+
     testWidgets('a note is deleted only on a second Enter, and said so', (
       tester,
     ) async {

@@ -220,6 +220,13 @@ Done:
   folder. Its action list also has Open with… (not on Linux), Copy
   path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
+- Tab completes: on a row that opens a list (Clipboard History, Find
+  Files, a script command) it puts that keyword in the bar, and on the
+  web offer it makes the search its keyword's. On a folder it puts
+  `f`, the folder's path and a separator in the bar, which lists what
+  is in the folder (as far as the chosen folders are known), so the
+  bar walks folders; Shift+Tab, or Backspace over the separator, goes
+  up.
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,
   lists what else the chosen row can do; typing narrows it and Enter
   runs one. A result offers these as `SearchResult.more`, the first of

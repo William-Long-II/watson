@@ -327,6 +327,7 @@ class SearchResult {
     this.remembered = true,
     this.exclusive = false,
     this.more = const [],
+    this.completion,
   });
 
   /// Stable across runs; usage counts are kept under it.
@@ -361,6 +362,10 @@ class SearchResult {
   /// What else can be done with it, offered in its action list after
   /// [action]. The first is also Ctrl+Enter.
   final List<ResultAction> more;
+
+  /// What Tab puts in the bar instead of what was typed. A row that
+  /// shows a query has that query without this.
+  final String? completion;
 }
 
 /// Results under one heading.

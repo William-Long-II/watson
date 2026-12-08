@@ -74,6 +74,10 @@ class FilesSource implements SearchSource {
 
   List<FileEntry> _files = const [];
   Map<String, String> _icons = const {};
+
+  /// What is in each folder, by [_folderKey]; made when a folder is
+  /// first walked into, and again after the files change.
+  Map<String, List<FileEntry>>? _byFolder;
   Object? _latest;
 
   /// How many files and folders are known.
@@ -119,6 +123,7 @@ class FilesSource implements SearchSource {
     _files = found;
     _icons = icons;
     _answered = null;
+    _byFolder = null;
   }
 
   /// Takes in what [events] say came and went under [folders], without
@@ -163,6 +168,7 @@ class FilesSource implements SearchSource {
     _files = kept;
     _icons = icons;
     _answered = null;
+    _byFolder = null;
   }
 
   /// Whether [folder], or a folder it is in, is one of [paths].
@@ -214,6 +220,8 @@ class FilesSource implements SearchSource {
     final _Sought sought;
     if (typed.startsWith('$keyword ')) {
       final wanted = typed.substring(keyword.length).trim();
+      final cut = wanted.lastIndexOf(Platform.pathSeparator);
+      if (cut >= 0) return _walk(wanted, cut);
       sought = _Sought(wanted, wanted.split(_spaces), listed, listing: true);
     } else {
       // One letter is in nearly every name.
@@ -263,6 +271,69 @@ class FilesSource implements SearchSource {
       );
     }
     return results;
+  }
+
+  /// What is in the folder [wanted] names up to [cut], that the words
+  /// after it fit; all of it when there are none.
+  List<SearchResult> _walk(String wanted, int cut) {
+    _wanted = null;
+    final rest = wanted.substring(cut + 1).trim();
+    final sought = _Sought(rest, rest.split(_spaces), listed, listing: true);
+    final inside =
+        (_byFolder ??= _folders())[_folderKey(wanted.substring(0, cut + 1))] ??
+        const [];
+    final best = _Best(listed);
+    if (rest.isEmpty) {
+      for (final file in inside) {
+        best.add(file, const FuzzyMatch(0, []));
+      }
+    } else {
+      _look(best, inside, 0, inside.length, sought);
+    }
+    final results = _rows(best.hits, sought);
+    if (results.isEmpty) {
+      results.add(
+        SearchResult(
+          id: 'file:none',
+          title: rest.isEmpty
+              ? 'No file known in this folder'
+              : 'No file here is called “$rest”',
+          subtitle: 'Only the folders chosen in Settings are known',
+          kind: ResultKind.file,
+          action: const NoAction(),
+          score: 0,
+          remembered: false,
+          exclusive: true,
+        ),
+      );
+    }
+    return results;
+  }
+
+  Map<String, List<FileEntry>> _folders() {
+    final byFolder = <String, List<FileEntry>>{};
+    // Entries beside each other share one folder string.
+    String? folder;
+    var inside = <FileEntry>[];
+    for (final file in _files) {
+      if (!identical(file.folder, folder)) {
+        folder = file.folder;
+        inside = byFolder.putIfAbsent(_folderKey(folder), () => []);
+      }
+      inside.add(file);
+    }
+    return byFolder;
+  }
+
+  /// [path] in lower case, without a separator at its end unless it is
+  /// all there is.
+  static String _folderKey(String path) {
+    final separator = Platform.pathSeparator;
+    var key = path.toLowerCase();
+    while (key.length > 1 && key.endsWith(separator)) {
+      key = key.substring(0, key.length - 1);
+    }
+    return key;
   }
 
   /// Looks through the whole of a long list for what [search] was last
@@ -330,8 +401,17 @@ class FilesSource implements SearchSource {
           iconPath: _icons[_kind(file)],
           exclusive: sought.listing,
           more: _more(file),
+          completion: file.isFolder ? _into(file.path) : null,
         ),
     ];
+  }
+
+  /// The query that lists what is in [folder].
+  String _into(String folder) {
+    final separator = Platform.pathSeparator;
+    return folder.endsWith(separator)
+        ? '$keyword $folder'
+        : '$keyword $folder$separator';
   }
 
   /// Linux has no one way to ask which app should open a file.

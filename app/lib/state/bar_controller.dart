@@ -572,6 +572,29 @@ class BarController extends Notifier<BarState> {
 
   void setQuery(String query) => _search(query);
 
+  /// Puts what the selected row completes to in the bar: a keyword, or
+  /// a folder to look inside.
+  void complete() {
+    final result = state.selectedResult;
+    final text =
+        result?.completion ??
+        switch (result?.action) {
+          ShowQuery(:final query) => query,
+          _ => null,
+        };
+    if (text != null && text != state.query) _search(text);
+  }
+
+  /// Takes the last folder off a path in the bar, as [complete] on a
+  /// folder put it there.
+  void goUp() {
+    final query = state.query;
+    final separator = Platform.pathSeparator;
+    final end = query.endsWith(separator) ? query.length - 1 : query.length;
+    final cut = end > 0 ? query.lastIndexOf(separator, end - 1) : -1;
+    if (cut >= 0) _search(query.substring(0, cut + 1));
+  }
+
   /// Moves the highlight by [delta] rows. With [wrap], stepping past
   /// either end comes round to the other; otherwise it stops there.
   void move(int delta, {bool wrap = false}) {
