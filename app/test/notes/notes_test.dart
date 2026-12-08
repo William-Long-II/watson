@@ -9,6 +9,7 @@ import 'package:watson/notes/note_store.dart';
 import 'package:watson/notes/notes_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/result.dart';
+import 'package:watson/state/action_runner.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
@@ -63,6 +64,41 @@ void main() {
       expect(note.file, 'Shopping.md');
       expect(onDisk('Shopping.md'), 'Shopping\nmilk');
       expect(store.notes.single.title, 'Shopping');
+    });
+
+    test('a note on disk can be shown in its folder', () {
+      final note = store.save(null, 'Shopping\nmilk')!;
+      final row = NotesSource(store).search('n ').last;
+
+      expect(
+        store.pathOf(note),
+        endsWith('${Platform.pathSeparator}Shopping.md'),
+      );
+      expect(File(store.pathOf(note)!).existsSync(), isTrue);
+      expect(
+        [for (final action in row.more) action.label],
+        ['Copy note', 'Show in folder', 'Delete note'],
+      );
+      expect((row.more[1] as ShowInFolder).path, store.pathOf(note));
+    });
+
+    test('copying a note takes its file as it is now', () async {
+      final note = store.save(null, 'Shopping\nmilk')!;
+      // Changed in another editor since it was listed.
+      File(store.pathOf(note)!).writeAsStringSync('Shopping\nmilk\nbread');
+      final clipboard = FakeClipboard();
+      final container = ProviderContainer(
+        overrides: [
+          noteStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(clipboard),
+          openerProvider.overrideWithValue(FakeOpener()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(actionRunnerProvider).run(CopyNote(note));
+
+      expect(clipboard.copied, ['Shopping\nmilk\nbread']);
     });
 
     test('a changed note keeps its file, whatever its title now', () {
@@ -246,6 +282,42 @@ void main() {
       controller().setQuery(query);
       await controller().openSelected();
     }
+
+    test('a note can be copied whole, after the bar has gone', () async {
+      await start();
+      fakes.notes.save(null, 'Shopping\nmilk\neggs');
+      controller().setQuery('n ');
+      controller().select(1);
+      final note = state().selectedResult!;
+      // Kept in memory here, so it has no file to show.
+      expect(
+        [for (final action in note.more) action.label],
+        ['Copy note', 'Delete note'],
+      );
+
+      await controller().openSelected(note.more.first);
+
+      expect(fakes.clipboard.copied, ['Shopping\nmilk\neggs']);
+      expect(fakes.window.hides, 1);
+      expect(fakes.window.pastes, 0);
+    });
+
+    test('deleting a note keeps the bar up, on the note after it', () async {
+      await start();
+      fakes.notes.save(null, 'Older');
+      now = now.add(const Duration(minutes: 1));
+      fakes.notes.save(null, 'Newer');
+      controller().setQuery('n ');
+      // Below "New note": Newer, then Older.
+      controller().select(1);
+
+      await controller().openSelected(state().selectedResult!.more.last);
+
+      expect([for (final note in fakes.notes.notes) note.title], ['Older']);
+      expect(fakes.window.hides, 0);
+      expect(state().query, 'n ');
+      expect(state().selectedResult!.title, 'Older');
+    });
 
     test('Enter on "New note" opens it with what was typed', () async {
       await start();

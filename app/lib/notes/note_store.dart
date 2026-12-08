@@ -107,6 +107,12 @@ class NoteStore {
     _notes = _sorted(found);
   }
 
+  /// Where [note]'s file is; null while notes are kept in memory.
+  String? pathOf(Note note) {
+    final folder = _folder;
+    return _onDisk && folder != null ? _path(folder, note.file) : null;
+  }
+
   /// The text of [note] as it is now, which another app may have
   /// changed since it was listed.
   String read(Note note) {

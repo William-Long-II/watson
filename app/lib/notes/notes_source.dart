@@ -110,6 +110,11 @@ class NotesSource implements SearchSource {
       score: score,
       highlights: highlights,
       exclusive: exclusive,
+      more: [
+        CopyNote(note),
+        if (_store.pathOf(note) case final path?) ShowInFolder(path),
+        ForgetNote(note),
+      ],
     );
   }
 }

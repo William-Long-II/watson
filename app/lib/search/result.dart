@@ -231,17 +231,40 @@ final class EditNote extends ResultAction {
   String get label => note == null ? 'Write' : 'Edit';
 }
 
+/// Deletes the row's own item. The bar stays open on the rest.
+sealed class Forget extends ResultAction {
+  const Forget();
+
+  @override
+  String get confirm => 'Enter again to delete it';
+}
+
 /// Takes one entry out of the clipboard history, and its picture with
-/// it. The bar stays open on the rest.
-final class ForgetCopy extends ResultAction {
+/// it.
+final class ForgetCopy extends Forget {
   const ForgetCopy(this.entry);
   final ClipboardEntry entry;
 
   @override
   String get label => 'Delete from history';
+}
+
+/// Deletes a note and its file.
+final class ForgetNote extends Forget {
+  const ForgetNote(this.note);
+  final Note note;
 
   @override
-  String get confirm => 'Enter again to delete it';
+  String get label => 'Delete note';
+}
+
+/// Copies the whole of a note, as its file has it when copied.
+final class CopyNote extends OutwardAction {
+  const CopyNote(this.note);
+  final Note note;
+
+  @override
+  String get label => 'Copy note';
 }
 
 /// Replaces what is typed in the bar, which stays open.

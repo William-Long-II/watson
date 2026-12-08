@@ -38,6 +38,8 @@ class ActionRunner {
         opener.open(url);
       case CopyText(:final text):
         await clipboard.copy(text);
+      case CopyNote(:final note):
+        await clipboard.copy(_ref.read(noteStoreProvider).read(note));
       case CopyImage(:final path):
         await clipboard.copyImage(path);
       case CopyFiles(:final paths):
