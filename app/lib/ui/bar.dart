@@ -155,7 +155,10 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   void _runAction(ResultAction action) {
     final result = _actionsOf;
     if (result == null) return;
-    _closeActions();
+    // The row is about to go: naming it would only mislead.
+    final gone = action is ForgetCopy;
+    _closeActions(say: !gone);
+    if (gone) announce(context, 'Deleted');
     unawaited(_controller.run(result, action));
   }
 

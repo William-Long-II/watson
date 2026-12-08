@@ -167,6 +167,13 @@ class ClipboardHistory {
     _add(entry);
   }
 
+  /// Takes [entry] out, and its picture if it has one.
+  void remove(ClipboardEntry entry) {
+    if (!_entries.remove(entry)) return;
+    _save();
+    if (entry.kind == ClipboardKind.image) _deleteUnusedImages();
+  }
+
   void clear() {
     _entries.clear();
     _save();
@@ -308,6 +315,7 @@ class ClipboardSource implements SearchSource {
       final String searched;
       final String? detail;
       final ResultAction action;
+      final List<ResultAction> more;
       String? picture;
       switch (entry.kind) {
         case ClipboardKind.text:
@@ -317,6 +325,7 @@ class ClipboardSource implements SearchSource {
           final lines = '\n'.allMatches(text.trim()).length + 1;
           detail = lines > 1 ? '$lines lines' : null;
           action = PasteText(text);
+          more = [CopyText(text), ForgetCopy(entry)];
         case ClipboardKind.files:
           if (!files) continue;
           final names = [for (final path in entry.paths) _name(path)];
@@ -326,6 +335,11 @@ class ClipboardSource implements SearchSource {
           searched = entry.paths.join('\n');
           detail = _folder(entry.paths.first);
           action = PasteFiles(entry.paths);
+          more = [
+            PasteText(entry.paths.join('\n'), label: 'Paste as plain text'),
+            CopyFiles(entry.paths, label: 'Copy'),
+            ForgetCopy(entry),
+          ];
         case ClipboardKind.image:
           if (!images) continue;
           title = 'Image';
@@ -333,6 +347,7 @@ class ClipboardSource implements SearchSource {
           detail = '${entry.width} × ${entry.height}';
           picture = _history.imagePath(entry);
           action = PasteImage(picture);
+          more = [CopyImage(picture), ForgetCopy(entry)];
       }
 
       var highlights = const <int>[];
@@ -356,6 +371,7 @@ class ClipboardSource implements SearchSource {
           picturePath: picture,
           remembered: false,
           exclusive: true,
+          more: more,
         ),
       );
     }

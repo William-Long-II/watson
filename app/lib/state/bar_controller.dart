@@ -606,6 +606,12 @@ class BarController extends Notifier<BarState> {
         return;
       case ShowQuery(:final query):
         return _search(query);
+      case ForgetCopy(:final entry):
+        ref.read(clipboardHistoryProvider).remove(entry);
+        final at = state.selected;
+        _search(state.query);
+        // The row after takes its place, ready to delete in turn.
+        return select(at.clamp(0, state.results.length - 1));
       case EditNote():
         _search('');
         return openNote(action);

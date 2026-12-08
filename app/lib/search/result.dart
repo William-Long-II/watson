@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../clipboard/clipboard_history.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../scenes/scene.dart';
@@ -108,6 +109,15 @@ final class CopyText extends OutwardAction {
   final String label;
 }
 
+/// Puts the picture in the PNG file at [path] on the clipboard.
+final class CopyImage extends OutwardAction {
+  const CopyImage(this.path);
+  final String path;
+
+  @override
+  String get label => 'Copy';
+}
+
 /// Puts files on the clipboard, as copying them in the file manager
 /// would.
 final class CopyFiles extends OutwardAction {
@@ -129,11 +139,11 @@ final class NoAction extends ResultAction {
 /// Puts text on the clipboard and pastes it into the app the user
 /// came from.
 final class PasteText extends OutwardAction {
-  const PasteText(this.text);
+  const PasteText(this.text, {this.label = 'Paste'});
   final String text;
 
   @override
-  String get label => 'Paste';
+  final String label;
 }
 
 /// Puts files on the clipboard, as copying them in the file manager
@@ -219,6 +229,19 @@ final class EditNote extends ResultAction {
 
   @override
   String get label => note == null ? 'Write' : 'Edit';
+}
+
+/// Takes one entry out of the clipboard history, and its picture with
+/// it. The bar stays open on the rest.
+final class ForgetCopy extends ResultAction {
+  const ForgetCopy(this.entry);
+  final ClipboardEntry entry;
+
+  @override
+  String get label => 'Delete from history';
+
+  @override
+  String get confirm => 'Enter again to delete it';
 }
 
 /// Replaces what is typed in the bar, which stays open.
