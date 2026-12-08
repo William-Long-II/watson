@@ -174,12 +174,15 @@ class NoteStore {
   void delete(Note note) {
     final folder = _folder;
     if (_onDisk && folder != null) {
+      final file = File(_path(folder, note.file));
       try {
-        File(_path(folder, note.file)).deleteSync();
+        file.deleteSync();
       } on FileSystemException {
-        // Already gone.
+        // Gone already is as good; one that would not go stays listed.
+        if (file.existsSync()) return;
       }
     }
+    _unwritten.remove(note.file);
     _notes = [
       for (final other in _notes)
         if (other.file != note.file) other,

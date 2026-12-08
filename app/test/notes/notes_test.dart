@@ -317,6 +317,8 @@ void main() {
       expect(fakes.window.hides, 0);
       expect(state().query, 'n ');
       expect(state().selectedResult!.title, 'Older');
+      // Deleting is not using: nothing is left to rank.
+      expect(fakes.usage.isEmpty, isTrue);
     });
 
     test('Enter on "New note" opens it with what was typed', () async {

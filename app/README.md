@@ -230,8 +230,8 @@ Done:
   which opens Installed apps; Watson removes nothing itself. On a Mac,
   Show in folder
 - A note's action list: Copy note (the whole of its file as it is
-  then; also Ctrl+Enter), Show in folder, and Delete note, which asks
-  for a second Enter and leaves the bar on the note after
+  then; also Ctrl+Enter), Show in folder, and Delete note, which
+  deletes the file for good once a second Enter confirms it
 - A clipboard entry's action list: Copy (without pasting; Ctrl+Enter
   for text and pictures), Delete from
   history (a second Enter; a picture's PNG goes with it), and for
