@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,16 +29,20 @@ class ActionList extends StatefulWidget {
   State<ActionList> createState() => _ActionListState();
 }
 
+/// An action, and the keys that run it without the list, if any.
+typedef _Entry = ({ResultAction action, String? keys});
+
 class _ActionListState extends State<ActionList> {
   final _filter = TextEditingController();
   final _focus = FocusNode(debugLabel: 'actions');
   var _selected = 0;
-  late List<ResultAction> _shown = _all;
-
-  List<ResultAction> get _all => [
-    if (widget.result.action is! NoAction) widget.result.action,
-    ...widget.result.more,
+  late final List<_Entry> _all = [
+    if (widget.result.action is! NoAction)
+      (action: widget.result.action, keys: 'Enter'),
+    for (final (i, action) in widget.result.more.indexed)
+      (action: action, keys: i == 0 ? '$mainKey+Enter' : null),
   ];
+  late List<_Entry> _shown = _all;
 
   @override
   void initState() {
@@ -50,7 +51,7 @@ class _ActionListState extends State<ActionList> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _focus.requestFocus();
-      _announce();
+      _sayChosen();
     });
   }
 
@@ -65,67 +66,56 @@ class _ActionListState extends State<ActionList> {
     final query = text.trim().toLowerCase();
     setState(() {
       _shown = [
-        for (final action in _all)
-          if (fuzzyMatch(query, action.label.toLowerCase()) != null) action,
+        for (final entry in _all)
+          if (fuzzyMatch(query, entry.action.label.toLowerCase()) != null)
+            entry,
       ];
       _selected = 0;
     });
-    _announce();
+    _sayChosen();
   }
 
   void _move(int delta) {
     if (_shown.isEmpty) return;
     setState(() => _selected = (_selected + delta) % _shown.length);
-    _announce();
+    _sayChosen();
   }
 
-  /// The keyboard stays in the field, so a screen reader is told which
-  /// action is chosen.
-  void _announce() {
-    if (!SemanticsBinding.instance.semanticsEnabled) return;
-    final text = _shown.isEmpty
+  void _sayChosen() => announce(
+    context,
+    _shown.isEmpty
         ? 'No actions'
-        : '${_shown[_selected].label}, ${_selected + 1} of ${_shown.length}';
-    unawaited(
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        text,
-        TextDirection.ltr,
-      ),
-    );
-  }
+        : '${_shown[_selected].action.label}, '
+              '${_selected + 1} of ${_shown.length}',
+  );
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final firstPress = event is KeyDownEvent;
     final keys = HardwareKeyboard.instance;
     final command = keys.isControlPressed || keys.isMetaPressed;
-    final atStart =
-        _filter.selection == const TextSelection.collapsed(offset: 0);
+    final cursor = _filter.selection;
+    // An empty field may have no cursor yet, which counts as the start.
+    final atStart = cursor.isCollapsed && cursor.baseOffset <= 0;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         _move(1);
       case LogicalKeyboardKey.arrowUp:
         _move(-1);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (firstPress && _shown.isNotEmpty) widget.onRun(_shown[_selected]);
+        if (firstPress && _shown.isNotEmpty) {
+          widget.onRun(_shown[_selected].action);
+        }
       case LogicalKeyboardKey.escape:
         if (firstPress) widget.onClose();
       case LogicalKeyboardKey.keyK when command:
         if (firstPress) widget.onClose();
-      case LogicalKeyboardKey.arrowLeft when atStart || _filter.text.isEmpty:
+      case LogicalKeyboardKey.arrowLeft when atStart:
         if (firstPress) widget.onClose();
       default:
         return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
-  }
-
-  /// The keys that run [action] without opening this list.
-  String? _keysFor(ResultAction action) {
-    if (identical(action, widget.result.action)) return 'Enter';
-    final second = widget.result.more.firstOrNull;
-    return identical(action, second) ? '$mainKey+Enter' : null;
   }
 
   @override
@@ -134,6 +124,7 @@ class _ActionListState extends State<ActionList> {
     return Container(
       width: 270,
       margin: const EdgeInsets.all(8),
+      padding: const EdgeInsets.only(top: 4),
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border.all(color: palette.line),
@@ -154,7 +145,7 @@ class _ActionListState extends State<ActionList> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
               child: Text(
                 widget.result.title,
                 maxLines: 1,
@@ -162,13 +153,29 @@ class _ActionListState extends State<ActionList> {
                 style: TextStyle(fontSize: 11, color: palette.faint),
               ),
             ),
-            for (final (i, action) in _shown.indexed)
-              _ActionRow(
-                label: action.label,
-                keys: _keysFor(action),
+            for (final (i, entry) in _shown.indexed)
+              ChoiceRow(
+                label: entry.action.label,
                 selected: i == _selected,
+                height: ActionList.rowHeight,
                 onHover: () => setState(() => _selected = i),
-                onTap: () => widget.onRun(action),
+                onTap: () => widget.onRun(entry.action),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.action.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, color: palette.text),
+                        ),
+                      ),
+                      if (entry.keys case final keys?) KeyCap(keys),
+                    ],
+                  ),
+                ),
               ),
             if (_shown.isEmpty)
               SizedBox(
@@ -183,88 +190,17 @@ class _ActionListState extends State<ActionList> {
             const SizedBox(height: 4),
             Container(height: 1, color: palette.line),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Focus(
-                onKeyEvent: _onKey,
-                child: TextField(
-                  controller: _filter,
-                  focusNode: _focus,
-                  onChanged: _narrow,
-                  cursorColor: palette.accent,
-                  cursorWidth: 1.5,
-                  style: TextStyle(fontSize: 12.5, color: palette.text),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
-                    hintText: 'Search actions',
-                    hintStyle: TextStyle(fontSize: 12.5, color: palette.faint),
-                  ),
-                ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: BareField(
+                controller: _filter,
+                focusNode: _focus,
+                onKey: _onKey,
+                onChanged: _narrow,
+                hint: 'Search actions',
+                size: 12.5,
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.label,
-    required this.keys,
-    required this.selected,
-    required this.onHover,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? keys;
-  final bool selected;
-  final VoidCallback onHover;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final keys = this.keys;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onHover: (_) {
-        if (!selected) onHover();
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: label,
-          child: Container(
-            height: ActionList.rowHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: selected ? palette.rowSelected : null,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: palette.text),
-                  ),
-                ),
-                if (keys != null) KeyCap(keys),
-              ],
-            ),
-          ),
         ),
       ),
     );

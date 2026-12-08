@@ -154,4 +154,36 @@ void main() {
     expect(find.text('Enter'), findsNothing);
     expect(find.text('Copy'), findsOneWidget);
   });
+
+  testWidgets('tells a screen reader which action is chosen', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpList(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+
+    expect(
+      [for (final said in tester.takeAnnouncements()) said.message],
+      ['Open, 1 of 3', 'Show in folder, 2 of 3'],
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('one action used for Enter and Ctrl+Enter shows both keys', (
+    tester,
+  ) async {
+    const copy = CopyText('x');
+    await pumpList(
+      tester,
+      of: const SearchResult(
+        id: 'x',
+        title: 'x',
+        kind: ResultKind.script,
+        action: copy,
+        score: 0,
+        more: [copy],
+      ),
+    );
+
+    expect(find.text('Enter'), findsOneWidget);
+    expect(find.text('$mainKey+Enter'), findsOneWidget);
+  });
 }

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,106 +182,145 @@ void main() {
   });
 
   group('the action list', () {
-    const report = r'C:\Users\sam\Documents\report.pdf';
+    // The fake catalog splits paths at backslashes on every platform;
+    // only the path a file is opened by follows the platform.
+    const docs = r'C:\Users\sam\Documents';
+    const files = ['$docs\\report.pdf', '$docs\\report notes.txt'];
+    final reportPdf = endsWith('report.pdf');
     Finder list() => find.byType(ActionList);
+    Finder field() => find.byType(TextField).first;
+    TextField search(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField).first);
 
-    Future<void> commandK(WidgetTester tester) async {
+    Future<void> withCommand(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyEvent(key);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
     }
 
-    testWidgets(
-      'Ctrl+K lists what a file can do, and runs the one chosen',
-      skip: !Platform.isWindows,
-      (tester) async {
-        final fakes = await pumpBar(tester, files: [report]);
-        await tester.enterText(find.byType(TextField).first, 'report');
-        await tester.pump();
+    Future<Fakes> openOn(WidgetTester tester, String query) async {
+      final fakes = await pumpBar(tester, files: files);
+      await tester.enterText(field(), query);
+      await tester.pump();
+      await withCommand(tester, LogicalKeyboardKey.keyK);
+      expect(list(), findsOneWidget);
+      return fakes;
+    }
 
-        await commandK(tester);
-        expect(list(), findsOneWidget);
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.pumpAndSettle();
+    testWidgets('Ctrl+K lists what a file can do, and runs the one chosen', (
+      tester,
+    ) async {
+      final fakes = await openOn(tester, 'report pdf');
 
-        expect(fakes.opener.revealed, [report]);
-        expect(fakes.opener.opened, isEmpty);
-        expect(fakes.window.hides, 1);
-        expect(list(), findsNothing);
-      },
-    );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(fakes.opener.revealed, [reportPdf]);
+      expect(fakes.opener.opened, isEmpty);
+      expect(fakes.window.hides, 1);
+      expect(list(), findsNothing);
+    });
 
     testWidgets(
       'Esc goes back to the search field, which keeps what was typed',
-      skip: !Platform.isWindows,
       (tester) async {
-        final fakes = await pumpBar(tester, files: [report]);
-        await tester.enterText(find.byType(TextField).first, 'report');
-        await tester.pump();
-        await commandK(tester);
+        final semantics = tester.ensureSemantics();
+        final fakes = await openOn(tester, 'report pdf');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
         expect(list(), findsNothing);
         expect(fakes.window.hides, 0);
-        final search = tester.widget<TextField>(find.byType(TextField));
-        expect(search.controller!.text, 'report');
-        expect(search.focusNode!.hasFocus, isTrue);
+        expect(search(tester).controller!.text, 'report pdf');
+        expect(search(tester).focusNode!.hasFocus, isTrue);
+        expect(tester.takeAnnouncements().last.message, 'report.pdf, 1 of 1');
+        semantics.dispose();
       },
     );
 
-    testWidgets(
-      '→ at the end of the field opens it, and the footer says so',
-      skip: !Platform.isWindows,
-      (tester) async {
-        await pumpBar(tester, files: [report]);
-        await tester.enterText(find.byType(TextField).first, 'report');
-        await tester.pump();
+    testWidgets('choosing another row closes it', (tester) async {
+      await openOn(tester, 'report');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ActionList)),
+      );
 
-        expect(find.text('$mainKey+K'), findsOneWidget);
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await tester.pumpAndSettle();
+      container.read(barControllerProvider.notifier).move(1);
+      await tester.pumpAndSettle();
 
-        expect(list(), findsOneWidget);
-      },
-    );
+      expect(list(), findsNothing);
+    });
 
-    testWidgets(
-      'Ctrl+Enter runs the first of the others',
-      skip: !Platform.isWindows,
-      (tester) async {
-        final fakes = await pumpBar(tester, files: [report]);
-        await tester.enterText(find.byType(TextField).first, 'report');
-        await tester.pump();
+    testWidgets('the bar going away closes it', (tester) async {
+      final fakes = await openOn(tester, 'report pdf');
+      fakes.window.emit(const BarBlurred());
+      await tester.pumpAndSettle();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-        await tester.pumpAndSettle();
+      expect(fakes.window.hides, 1);
+      expect(list(), findsNothing);
+    });
 
-        expect(fakes.opener.revealed, [report]);
-      },
-    );
+    testWidgets('→ at the end of the field opens it, and the footer says so', (
+      tester,
+    ) async {
+      await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      expect(find.text('$mainKey+K'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsOneWidget);
+    });
+
+    testWidgets('→ inside what is typed moves the cursor instead', (
+      tester,
+    ) async {
+      await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsNothing);
+      expect(search(tester).controller!.selection.baseOffset, 9);
+    });
+
+    testWidgets('Ctrl+Enter runs the first of the others', (tester) async {
+      final fakes = await pumpBar(tester, files: files);
+      await tester.enterText(field(), 'report pdf');
+      await tester.pump();
+
+      await withCommand(tester, LogicalKeyboardKey.enter);
+
+      expect(fakes.opener.revealed, [reportPdf]);
+      expect(fakes.opener.opened, isEmpty);
+    });
 
     testWidgets('a result with nothing more has no list', (tester) async {
       final fakes = await pumpBar(tester);
-      await tester.enterText(find.byType(TextField), 'calc');
+      await tester.enterText(field(), 'calc');
       await tester.pump();
 
-      await commandK(tester);
+      await withCommand(tester, LogicalKeyboardKey.keyK);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
 
       expect(list(), findsNothing);
       expect(find.text('$mainKey+K'), findsNothing);
       // Ctrl+Enter on such a row is Enter.
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await withCommand(tester, LogicalKeyboardKey.enter);
       expect(fakes.opener.opened, hasLength(1));
     });
   });
