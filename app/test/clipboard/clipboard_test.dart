@@ -232,6 +232,54 @@ void main() {
       expect(fakes.window.pastes, 0);
     });
 
+    List<String> labels() => [
+      for (final action in state().selectedResult!.more) action.label,
+    ];
+
+    test('text can be copied without pasting, or deleted', () async {
+      await start();
+      fakes.history.addText('copy me');
+      controller().setQuery('cb');
+      expect(labels(), ['Copy', 'Delete from history']);
+
+      await controller().openSelected(state().selectedResult!.more.first);
+
+      expect(fakes.clipboard.copied, ['copy me']);
+      expect(fakes.window.hides, 1);
+      expect(fakes.window.pastes, 0);
+    });
+
+    test('deleting one keeps the bar up, on the entry after it', () async {
+      await start();
+      fakes.history
+        ..addText('oldest')
+        ..addText('middle')
+        ..addText('newest');
+      controller().setQuery('cb');
+      controller().select(1);
+      final middle = state().selectedResult!;
+
+      await controller().openSelected(middle.more.last);
+
+      expect(
+        [for (final e in fakes.history.entries) e.text],
+        ['newest', 'oldest'],
+      );
+      expect(fakes.window.hides, 0);
+      expect(state().query, 'cb');
+      expect(state().selectedResult!.title, 'oldest');
+    });
+
+    test('deleting the last leaves the bar saying so', () async {
+      await start();
+      fakes.history.addText('only');
+      controller().setQuery('cb');
+
+      await controller().openSelected(state().selectedResult!.more.last);
+
+      expect(state().selectedResult!.title, 'Nothing copied yet');
+    });
+
     test('the keyword shows clipboard entries and nothing else', () async {
       await start();
       fakes.history.addText('calc notes');
@@ -431,6 +479,8 @@ void main() {
 
       BarController controller() =>
           container.read(barControllerProvider.notifier);
+      SearchResult chosen() =>
+          container.read(barControllerProvider).selectedResult!;
 
       Future<void> start([Settings settings = const Settings()]) async {
         fakes = Fakes(now: now, clipboardImages: images)
@@ -491,6 +541,46 @@ void main() {
         ]);
         expect(fakes.clipboard.copied, isEmpty);
         expect(fakes.window.pastes, 1);
+      });
+
+      test('files can be pasted as their paths, or copied', () async {
+        await start();
+        fakes.history.addFiles(['/docs/a.txt', '/docs/b.txt']);
+        controller().setQuery('cb');
+        expect(
+          [for (final action in chosen().more) action.label],
+          ['Paste as plain text', 'Copy', 'Delete from history'],
+        );
+
+        await controller().openSelected(chosen().more[0]);
+        expect(fakes.clipboard.copied, ['/docs/a.txt\n/docs/b.txt']);
+        expect(fakes.window.pastes, 1);
+
+        controller().setQuery('cb');
+        await controller().openSelected(chosen().more[1]);
+        expect(fakes.clipboard.copiedFiles, [
+          ['/docs/a.txt', '/docs/b.txt'],
+        ]);
+        expect(fakes.window.pastes, 1);
+      });
+
+      test('a picture can be copied, or deleted with its file', () async {
+        await start();
+        fakes.history.addImage(png(1), 10, 10);
+        final file = File(
+          fakes.history.imagePath(fakes.history.entries.single),
+        );
+        expect(file.existsSync(), isTrue);
+        controller().setQuery('cb');
+
+        await controller().openSelected(chosen().more.first);
+        expect(fakes.clipboard.copiedImages, [file.path]);
+        expect(fakes.window.pastes, 0);
+
+        controller().setQuery('cb');
+        await controller().openSelected(chosen().more.last);
+        expect(fakes.history.entries, isEmpty);
+        expect(file.existsSync(), isFalse);
       });
 
       test('Enter on a picture copies the picture and pastes', () async {

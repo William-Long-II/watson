@@ -229,6 +229,9 @@ Done:
   shortcut points), Run as administrator, and Uninstall in Settings,
   which opens Installed apps; Watson removes nothing itself. On a Mac,
   Show in folder
+- A clipboard entry's action list: Copy (without pasting), Delete from
+  history (a second Enter; a picture's PNG goes with it), and for
+  copied files, Paste as plain text, which pastes their paths
 - An open window's action list: Minimise (also Ctrl+Enter), Move to
   next screen (with more than one), and Close window, which presses
   the window's own close button so unsaved work is still asked about
