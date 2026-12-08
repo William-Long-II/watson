@@ -337,6 +337,19 @@ void main() {
 
     tearDown(() => temp.deleteSync(recursive: true));
 
+    test('what is deleted is gone after a restart, with any picture file', () {
+      final history = open()
+        ..addText('kept')
+        ..addText('secret')
+        ..addImage(png(1), 10, 10);
+      history
+        ..remove(history.entries[0])
+        ..remove(history.entries[0]);
+
+      expect([for (final e in open().entries) e.text], ['kept']);
+      expect(saved(), isEmpty);
+    });
+
     test('files are one entry, and copying them again moves it up', () {
       final history = open()
         ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt'])
