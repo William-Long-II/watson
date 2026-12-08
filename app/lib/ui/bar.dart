@@ -11,6 +11,7 @@ import '../search/result.dart';
 import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
+import 'action_list.dart';
 import 'note_view.dart';
 import 'settings/controls.dart';
 import 'settings/settings_view.dart';
@@ -20,7 +21,8 @@ import 'words.dart';
 
 /// The whole launcher: a search row, the results under their headings
 /// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
-/// runs the highlighted row, Esc closes.
+/// runs the highlighted row, Ctrl+K or → lists what else it can do, Esc
+/// closes.
 class Bar extends ConsumerStatefulWidget {
   const Bar({super.key});
 
@@ -38,6 +40,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     value: ref.read(barControllerProvider).visible ? 1 : 0,
   );
   int? _outlined;
+
+  /// The result whose action list is open, if one is.
+  SearchResult? _actionsOf;
 
   BarController get _controller => ref.read(barControllerProvider.notifier);
 
@@ -119,9 +124,33 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     }
   }
 
+  /// Opens the highlighted result's action list. False when it offers
+  /// nothing beyond Enter.
+  bool _openActions() {
+    final result = ref.read(barControllerProvider).selectedResult;
+    if (result == null || result.more.isEmpty) return false;
+    setState(() => _actionsOf = result);
+    return true;
+  }
+
+  void _closeActions({bool refocus = true}) {
+    if (_actionsOf == null) return;
+    setState(() => _actionsOf = null);
+    if (refocus) _focus.requestFocus();
+  }
+
+  void _runAction(ResultAction action) {
+    final result = _actionsOf;
+    if (result == null) return;
+    _closeActions();
+    unawaited(_controller.run(result, action));
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final firstPress = event is KeyDownEvent;
+    final atEnd =
+        _query.selection == TextSelection.collapsed(offset: _query.text.length);
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
         _controller.move(1, wrap: true);
@@ -133,8 +162,15 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         _controller.move(-8);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (firstPress) {
-          unawaited(_controller.openSelected(reveal: _commandHeld));
+          final result = ref.read(barControllerProvider).selectedResult;
+          final second = _commandHeld ? result?.more.firstOrNull : null;
+          unawaited(_controller.openSelected(second));
         }
+      case LogicalKeyboardKey.keyK when _commandHeld:
+        if (firstPress) _openActions();
+      case LogicalKeyboardKey.arrowRight when atEnd:
+        // At the end of the field → has nothing else to do.
+        if (!firstPress || !_openActions()) return KeyEventResult.ignored;
       case LogicalKeyboardKey.escape:
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma when _commandHeld:
@@ -160,6 +196,13 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     });
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
+    });
+    // The list belongs to one row: another chosen, it goes.
+    ref.listen(barControllerProvider.select((s) => s.selectedResult?.id), (
+      _,
+      id,
+    ) {
+      if (id != _actionsOf?.id) _closeActions();
     });
     // The keyboard stays in the field, so a screen reader is not told
     // which row is chosen unless it is said.
@@ -190,6 +233,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         unawaited(_appear.forward(from: 0));
       } else {
         _appear.value = 0;
+        _closeActions(refocus: false);
       }
     });
 
@@ -216,7 +260,31 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                   onChanged: _onChanged,
                 ),
                 Container(height: 1, color: palette.line),
-                Expanded(child: _Results(scroll: _scroll)),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      _Results(scroll: _scroll),
+                      if (_actionsOf case final result?) ...[
+                        // A click anywhere else puts the list away.
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeActions,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomRight,
+                          child: ActionList(
+                            key: ValueKey(result.id),
+                            result: result,
+                            onRun: _runAction,
+                            onClose: _closeActions,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
                 Container(height: 1, color: palette.line),
                 const _Footer(),
               ],
@@ -613,11 +681,10 @@ class _Footer extends ConsumerWidget {
     final action = ref.watch(
       barControllerProvider.select((s) => s.selectedResult?.action.label),
     );
-    final isFile = ref.watch(
-      barControllerProvider.select((s) {
-        final result = s.selectedResult;
-        return result?.kind == ResultKind.file && result?.action is OpenPath;
-      }),
+    final second = ref.watch(
+      barControllerProvider.select(
+        (s) => s.selectedResult?.more.firstOrNull?.label,
+      ),
     );
 
     Widget pair(String keys, String label) => Padding(
@@ -651,7 +718,10 @@ class _Footer extends ConsumerWidget {
                       pair('↑↓', 'Move'),
                       if (action != null && action.isNotEmpty)
                         pair('Enter', action),
-                      if (isFile) pair('$mainKey+Enter', 'Show in folder'),
+                      if (second != null) ...[
+                        pair('$mainKey+Enter', second),
+                        pair('$mainKey+K', 'Actions'),
+                      ],
                       pair('Esc', 'Close'),
                     ],
                   ),

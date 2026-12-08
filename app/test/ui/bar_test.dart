@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/words.dart';
 
 import '../support/fakes.dart';
 
@@ -13,6 +17,7 @@ void main() {
     WidgetTester tester, {
     List<String> apps = const ['Calc', 'Notepad', 'Paint'],
     bool hotkeyFree = true,
+    List<String> files = const [],
   }) async {
     // The real window is 720 x 468 logical pixels and never resizes.
     tester.view.physicalSize = const Size(720, 468);
@@ -20,6 +25,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final fakes = Fakes(apps: apps)..window.hotkeyFree = hotkeyFree;
+    fakes.files.files = files;
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -175,5 +181,110 @@ void main() {
       find.text('${Hotkey.altSpace.label} is used by another app'),
       findsOneWidget,
     );
+  });
+
+  group('the action list', () {
+    const report = r'C:\Users\sam\Documents\report.pdf';
+    Finder list() => find.byType(ActionList);
+
+    Future<void> commandK(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'Ctrl+K lists what a file can do, and runs the one chosen',
+      skip: !Platform.isWindows,
+      (tester) async {
+        final fakes = await pumpBar(tester, files: [report]);
+        await tester.enterText(find.byType(TextField).first, 'report');
+        await tester.pump();
+
+        await commandK(tester);
+        expect(list(), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        expect(fakes.opener.revealed, [report]);
+        expect(fakes.opener.opened, isEmpty);
+        expect(fakes.window.hides, 1);
+        expect(list(), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Esc goes back to the search field, which keeps what was typed',
+      skip: !Platform.isWindows,
+      (tester) async {
+        final fakes = await pumpBar(tester, files: [report]);
+        await tester.enterText(find.byType(TextField).first, 'report');
+        await tester.pump();
+        await commandK(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        expect(list(), findsNothing);
+        expect(fakes.window.hides, 0);
+        final search = tester.widget<TextField>(find.byType(TextField));
+        expect(search.controller!.text, 'report');
+        expect(search.focusNode!.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets(
+      '→ at the end of the field opens it, and the footer says so',
+      skip: !Platform.isWindows,
+      (tester) async {
+        await pumpBar(tester, files: [report]);
+        await tester.enterText(find.byType(TextField).first, 'report');
+        await tester.pump();
+
+        expect(find.text('$mainKey+K'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        expect(list(), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Ctrl+Enter runs the first of the others',
+      skip: !Platform.isWindows,
+      (tester) async {
+        final fakes = await pumpBar(tester, files: [report]);
+        await tester.enterText(find.byType(TextField).first, 'report');
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+
+        expect(fakes.opener.revealed, [report]);
+      },
+    );
+
+    testWidgets('a result with nothing more has no list', (tester) async {
+      final fakes = await pumpBar(tester);
+      await tester.enterText(find.byType(TextField), 'calc');
+      await tester.pump();
+
+      await commandK(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(list(), findsNothing);
+      expect(find.text('$mainKey+K'), findsNothing);
+      // Ctrl+Enter on such a row is Enter.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(fakes.opener.opened, hasLength(1));
+    });
   });
 }

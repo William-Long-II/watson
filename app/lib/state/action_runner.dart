@@ -1,0 +1,77 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../scenes/scene.dart';
+import '../search/result.dart';
+import '../snippets/snippet.dart';
+import 'providers.dart';
+
+final actionRunnerProvider = Provider<ActionRunner>(ActionRunner.new);
+
+/// Carries out an [OutwardAction], once the bar has gone and the app
+/// the user came from has the keyboard again.
+class ActionRunner {
+  ActionRunner(this._ref);
+
+  final Ref _ref;
+
+  Future<void> run(OutwardAction action) async {
+    final clipboard = _ref.read(clipboardProvider);
+    switch (action) {
+      case OpenPath(:final path):
+        _ref.read(openerProvider).open(path);
+      case ShowInFolder(:final path):
+        _ref.read(openerProvider).reveal(path);
+      case OpenUrl(:final url):
+        _ref.read(openerProvider).open(url);
+      case CopyText(:final text):
+        await clipboard.copy(text);
+      case PasteText(:final text):
+        await _paste(clipboard.copy(text));
+      case PasteSnippet(:final template):
+        final text = expandSnippet(
+          template,
+          now: _ref.read(nowProvider)(),
+          clipboard: snippetUsesClipboard(template)
+              ? await clipboard.read()
+              : null,
+        );
+        await _paste(clipboard.copy(text));
+      case PasteFiles(:final paths):
+        await _paste(clipboard.copyFiles(paths));
+      case PasteImage(:final path):
+        await _paste(clipboard.copyImage(path));
+      case RunScene(:final scene):
+        await _start(scene);
+    }
+  }
+
+  /// Pastes once [copied] is done, and not at all when the copy could
+  /// not be made: a paste then would be of whatever was there before.
+  Future<void> _paste(Future<void> copied) async {
+    try {
+      await copied;
+    } on Exception {
+      return;
+    }
+    await _ref.read(barWindowProvider).paste();
+  }
+
+  /// Opens each thing in [scene] in turn. One that cannot be found is
+  /// passed over, so the rest still open.
+  Future<void> _start(Scene scene) async {
+    final opener = _ref.read(openerProvider);
+    final gap = _ref.read(sceneGapProvider);
+    var first = true;
+    for (final step in scene.steps) {
+      final target = switch (SceneStep.parse(step)) {
+        OpenLink(:final address) => address,
+        OpenFile(:final path) => path,
+        OpenApp(:final name) => _ref.read(appsSourceProvider).find(name)?.path,
+      };
+      if (target == null) continue;
+      if (!first && gap > Duration.zero) await Future<void>.delayed(gap);
+      first = false;
+      opener.open(target);
+    }
+  }
+}

@@ -8,8 +8,7 @@ import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/result.dart';
-import '../scenes/scene.dart';
-import '../snippets/snippet.dart';
+import 'action_runner.dart';
 import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
@@ -589,108 +588,50 @@ class BarController extends Notifier<BarState> {
     state = state.copyWith(selected: index);
   }
 
-  /// Runs the highlighted result's action and closes the bar. With
-  /// [reveal], a file is shown in its folder instead of opened.
-  Future<void> openSelected({bool reveal = false}) async {
+  /// Runs the highlighted result's own action, or [action] from its
+  /// action list.
+  Future<void> openSelected([ResultAction? action]) async {
     final result = state.selectedResult;
     if (result == null) return;
-    final action = result.action;
+    return run(result, action ?? result.action);
+  }
+
+  /// Runs [action], one of [result]'s, and closes the bar unless the
+  /// action is one that keeps it open.
+  Future<void> run(SearchResult result, ResultAction action) async {
     if (action is NoAction) return;
     if (result.remembered) ref.read(usageStoreProvider).record(result.id);
-    // These three keep the window open.
-    if (action is ShowQuery) return _search(action.query);
-    if (action is EditNote) {
-      _search('');
-      return openNote(action);
-    }
-    if (action is RunCommand && action.command == BarCommand.settings) {
-      _search('');
-      return openSettings();
-    }
-    // Before the bar goes: only the app with the keyboard may hand it
-    // to a window of its choosing.
-    if (action is FocusWindow) {
-      await ref.read(windowSwitcherProvider).focus(action.id);
-      return dismiss();
-    }
-    if (action is FocusTab) {
-      await ref.read(windowSwitcherProvider).focusTab(action.tab);
-      return dismiss();
-    }
-    await dismiss();
     switch (action) {
-      case OpenPath(:final path):
-        if (reveal && result.kind == ResultKind.file) {
-          ref.read(openerProvider).reveal(path);
-        } else {
-          ref.read(openerProvider).open(path);
-        }
-      case OpenUrl(:final url):
-        ref.read(openerProvider).open(url);
-      case CopyText(:final text):
-        await ref.read(clipboardProvider).copy(text);
-      case PasteText(:final text):
-        // The bar is hidden by now and the user's window has the keys.
-        await _paste(ref.read(clipboardProvider).copy(text));
-      case PasteSnippet(:final template):
-        final clipboard = ref.read(clipboardProvider);
-        final text = expandSnippet(
-          template,
-          now: ref.read(nowProvider)(),
-          clipboard: snippetUsesClipboard(template)
-              ? await clipboard.read()
-              : null,
-        );
-        await _paste(clipboard.copy(text));
-      case PasteFiles(:final paths):
-        await _paste(ref.read(clipboardProvider).copyFiles(paths));
-      case PasteImage(:final path):
-        await _paste(ref.read(clipboardProvider).copyImage(path));
-      case RunScene(:final scene):
-        await _start(scene);
+      case NoAction():
+        return;
+      case ShowQuery(:final query):
+        return _search(query);
+      case EditNote():
+        _search('');
+        return openNote(action);
+      case RunCommand(command: BarCommand.settings):
+        _search('');
+        return openSettings();
+      // Before the bar goes: only the app with the keyboard may hand it
+      // to a window of its choosing.
+      case FocusWindow(:final id):
+        await ref.read(windowSwitcherProvider).focus(id);
+        return dismiss();
+      case FocusTab(:final tab):
+        await ref.read(windowSwitcherProvider).focusTab(tab);
+        return dismiss();
       case RunCommand(command: BarCommand.quit):
-        await quit();
+        await dismiss();
+        return quit();
       case RunCommand(command: BarCommand.update):
-        await installUpdate();
+        await dismiss();
+        return installUpdate();
       case RunCommand(command: BarCommand.reindex):
-        await reindex();
-      case ShowQuery() ||
-          RunCommand() ||
-          NoAction() ||
-          FocusWindow() ||
-          FocusTab() ||
-          EditNote():
-        break;
-    }
-  }
-
-  /// Pastes once [copied] is done, and not at all when the copy could
-  /// not be made: a paste then would be of whatever was there before.
-  Future<void> _paste(Future<void> copied) async {
-    try {
-      await copied;
-    } on Exception {
-      return;
-    }
-    await ref.read(barWindowProvider).paste();
-  }
-
-  /// Opens each thing in [scene] in turn. One that cannot be found is
-  /// passed over, so the rest still open.
-  Future<void> _start(Scene scene) async {
-    final opener = ref.read(openerProvider);
-    final gap = ref.read(sceneGapProvider);
-    var first = true;
-    for (final step in scene.steps) {
-      final target = switch (SceneStep.parse(step)) {
-        OpenLink(:final address) => address,
-        OpenFile(:final path) => path,
-        OpenApp(:final name) => ref.read(appsSourceProvider).find(name)?.path,
-      };
-      if (target == null) continue;
-      if (!first && gap > Duration.zero) await Future<void>.delayed(gap);
-      first = false;
-      opener.open(target);
+        await dismiss();
+        return reindex();
+      case OutwardAction():
+        await dismiss();
+        return ref.read(actionRunnerProvider).run(action);
     }
   }
 

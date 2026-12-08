@@ -10,8 +10,14 @@ sealed class ResultAction {
   String get label;
 }
 
+/// An action carried out once the bar has gone, on other apps or on
+/// files, never on the bar itself.
+sealed class OutwardAction extends ResultAction {
+  const OutwardAction();
+}
+
 /// Opens a file, shortcut or folder the way File Explorer would.
-final class OpenPath extends ResultAction {
+final class OpenPath extends OutwardAction {
   const OpenPath(this.path);
   final String path;
 
@@ -19,8 +25,17 @@ final class OpenPath extends ResultAction {
   String get label => 'Open';
 }
 
+/// Shows a file or folder selected in the folder that holds it.
+final class ShowInFolder extends OutwardAction {
+  const ShowInFolder(this.path);
+  final String path;
+
+  @override
+  String get label => 'Show in folder';
+}
+
 /// Opens a web address in the default browser.
-final class OpenUrl extends ResultAction {
+final class OpenUrl extends OutwardAction {
   const OpenUrl(this.url, {required this.label});
   final String url;
 
@@ -29,7 +44,7 @@ final class OpenUrl extends ResultAction {
 }
 
 /// Puts text on the clipboard.
-final class CopyText extends ResultAction {
+final class CopyText extends OutwardAction {
   const CopyText(this.text);
   final String text;
 
@@ -47,7 +62,7 @@ final class NoAction extends ResultAction {
 
 /// Puts text on the clipboard and pastes it into the app the user
 /// came from.
-final class PasteText extends ResultAction {
+final class PasteText extends OutwardAction {
   const PasteText(this.text);
   final String text;
 
@@ -57,7 +72,7 @@ final class PasteText extends ResultAction {
 
 /// Puts files on the clipboard, as copying them in the file manager
 /// would, and pastes them into the app the user came from.
-final class PasteFiles extends ResultAction {
+final class PasteFiles extends OutwardAction {
   const PasteFiles(this.paths);
   final List<String> paths;
 
@@ -67,7 +82,7 @@ final class PasteFiles extends ResultAction {
 
 /// Puts the picture in the PNG file at [path] on the clipboard and
 /// pastes it into the app the user came from.
-final class PasteImage extends ResultAction {
+final class PasteImage extends OutwardAction {
   const PasteImage(this.path);
   final String path;
 
@@ -76,7 +91,7 @@ final class PasteImage extends ResultAction {
 }
 
 /// Fills in a snippet's variables, then pastes it as [PasteText] would.
-final class PasteSnippet extends ResultAction {
+final class PasteSnippet extends OutwardAction {
   const PasteSnippet(this.template);
   final String template;
 
@@ -85,7 +100,7 @@ final class PasteSnippet extends ResultAction {
 }
 
 /// Opens everything in a scene, one thing after another.
-final class RunScene extends ResultAction {
+final class RunScene extends OutwardAction {
   const RunScene(this.scene);
   final Scene scene;
 
@@ -183,6 +198,7 @@ class SearchResult {
     this.picturePath,
     this.remembered = true,
     this.exclusive = false,
+    this.more = const [],
   });
 
   /// Stable across runs; usage counts are kept under it.
@@ -213,6 +229,10 @@ class SearchResult {
   /// Whether this answers a keyword the user typed on purpose. When any
   /// result is exclusive, only the exclusive ones are shown.
   final bool exclusive;
+
+  /// What else can be done with it, offered in its action list after
+  /// [action]. The first is also Ctrl+Enter.
+  final List<ResultAction> more;
 }
 
 /// Results under one heading.
