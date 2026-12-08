@@ -44,6 +44,7 @@ void main() {
     expect(after('cale'), 1);
     // Only the first four letters of the first word count.
     expect(after('calendar'), 1);
+    expect(after('calends'), 1);
     expect(after('cal app'), 1);
     expect(usage.weightsAfter('x'), isNull);
     expect(learned(usage, 'c', 'app:other'), 0);
@@ -85,6 +86,19 @@ void main() {
       learned(usage, 'q', 'app:${UsageStore.learnedLimit}'),
       greaterThan(0),
     );
+  });
+
+  test('a file whose learning will not read is set aside whole', () {
+    file.writeAsStringSync(
+      '{"version":2,"entries":{"app:a":{"count":3,'
+      '"last":${now.millisecondsSinceEpoch}}},"after":{"a":{"app:a":'
+      '{"count":1,"last":${now.millisecondsSinceEpoch}}},"b":5}}',
+    );
+    final usage = open();
+
+    expect(File('${file.path}.corrupt').existsSync(), isTrue);
+    expect(usage.weight('app:a'), 0);
+    expect(usage.weightsAfter('a'), isNull);
   });
 
   test('counts survive a restart', () {
