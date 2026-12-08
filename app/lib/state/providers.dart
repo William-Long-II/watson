@@ -38,6 +38,10 @@ final openerProvider = Provider<Opener>(
   (ref) => throw UnimplementedError('openerProvider has no override'),
 );
 
+final systemControlProvider = Provider<SystemControl>(
+  (ref) => throw UnimplementedError('systemControlProvider has no override'),
+);
+
 final clipboardProvider = Provider<TextClipboard>(
   (ref) => throw UnimplementedError('clipboardProvider has no override'),
 );

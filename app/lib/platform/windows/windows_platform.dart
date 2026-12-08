@@ -188,3 +188,33 @@ List<AppEntry> _scanApps() {
 Directory watsonDataDirectory() {
   return Directory('${Platform.environment['APPDATA']}\\Watson\\next');
 }
+
+class WindowsSystemControl implements SystemControl {
+  @override
+  Future<void> run(SystemCommand command) async {
+    switch (command) {
+      case SystemCommand.lock:
+        lockScreen();
+      case SystemCommand.sleep:
+        // It returns only on waking.
+        await Isolate.run(suspend);
+      case SystemCommand.restart:
+        await _shutdown(['/r', '/t', '0']);
+      case SystemCommand.shutDown:
+        await _shutdown(['/s', '/t', '0']);
+      case SystemCommand.signOut:
+        await _shutdown(['/l']);
+      case SystemCommand.emptyTrash:
+        await Isolate.run(emptyRecycleBin);
+    }
+  }
+
+  /// With no wait given, apps with unsaved work may still say no.
+  static Future<void> _shutdown(List<String> arguments) async {
+    try {
+      await Process.run('shutdown.exe', arguments);
+    } on ProcessException {
+      // Nothing is left on screen to say so.
+    }
+  }
+}

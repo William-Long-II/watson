@@ -322,6 +322,46 @@ class BrowserTab {
 /// What can be done to another app's window besides bringing it forward.
 enum WindowChange { minimise, nextScreen, close }
 
+/// What can be done to the computer itself, found by name in the bar.
+enum SystemCommand {
+  lock,
+  sleep,
+  restart,
+  shutDown,
+  signOut,
+  emptyTrash;
+
+  String get title => switch (this) {
+    lock => 'Lock Screen',
+    sleep => 'Sleep',
+    restart => 'Restart',
+    shutDown => 'Shut Down',
+    signOut => Platform.isMacOS ? 'Log Out' : 'Sign Out',
+    emptyTrash => Platform.isWindows ? 'Empty Recycle Bin' : 'Empty Trash',
+  };
+
+  /// What Enter does, as said beside the row.
+  String get verb => switch (this) {
+    lock => 'Lock',
+    shutDown => 'Shut down',
+    signOut => Platform.isMacOS ? 'Log out' : 'Sign out',
+    emptyTrash => 'Empty',
+    sleep || restart => title,
+  };
+
+  /// Whether it cannot be taken back, and so is asked about first.
+  bool get asksFirst => switch (this) {
+    lock || sleep => false,
+    restart || shutDown || signOut || emptyTrash => true,
+  };
+}
+
+/// Does what a [SystemCommand] names, by the OS's own means. The bar
+/// has gone by then, so a failure goes unsaid.
+abstract interface class SystemControl {
+  Future<void> run(SystemCommand command);
+}
+
 /// What is open on the desktop, and bringing it to the front.
 abstract interface class WindowSwitcher {
   /// Other apps' windows, the most recently used first.

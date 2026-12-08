@@ -1,3 +1,4 @@
+import '../platform/platform.dart';
 import '../search/fuzzy.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
@@ -85,6 +86,13 @@ class CommandsSource implements SearchSource {
           subtitle: 'Version $version is ready to install',
           action: const RunCommand(BarCommand.update),
         ),
+      for (final command in SystemCommand.values)
+        (
+          id: command.name,
+          title: command.title,
+          subtitle: command.asksFirst ? 'Asks first' : null,
+          action: RunSystemCommand(command),
+        ),
       (
         id: 'reindex',
         title: 'Reindex Apps and Files',
@@ -106,7 +114,13 @@ class CommandsSource implements SearchSource {
     ];
     final results = <SearchResult>[];
     for (final command in commands) {
-      final match = fuzzyMatch(typed, command.title.toLowerCase());
+      final title = command.title.toLowerCase();
+      // What the computer itself does is found only by letters typed
+      // together: "cb" is not "Empty Recycle Bin".
+      if (command.action is RunSystemCommand && !title.contains(typed)) {
+        continue;
+      }
+      final match = fuzzyMatch(typed, title);
       if (match == null) continue;
       results.add(
         SearchResult(
@@ -117,6 +131,12 @@ class CommandsSource implements SearchSource {
           action: command.action,
           score: match.score,
           highlights: match.positions,
+          // Never under Recent, nor first for a few letters, where a
+          // second Enter from habit would restart the computer.
+          remembered: switch (command.action) {
+            RunSystemCommand(:final command) => !command.asksFirst,
+            _ => true,
+          },
         ),
       );
     }

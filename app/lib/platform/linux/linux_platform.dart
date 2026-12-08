@@ -360,3 +360,42 @@ class LinuxSignInLaunch implements SignInLaunch {
     }
   }
 }
+
+/// By systemd's own commands, which a desktop session is let run.
+class LinuxSystemControl implements SystemControl {
+  @override
+  Future<void> run(SystemCommand command) async {
+    final session = Platform.environment['XDG_SESSION_ID'];
+    final ways = switch (command) {
+      SystemCommand.lock => [
+        ('loginctl', ['lock-session']),
+      ],
+      SystemCommand.sleep => [
+        ('systemctl', ['suspend']),
+      ],
+      SystemCommand.restart => [
+        ('systemctl', ['reboot']),
+      ],
+      SystemCommand.shutDown => [
+        ('systemctl', ['poweroff']),
+      ],
+      // The desktop's own, which lets apps save; ending the session
+      // outright only where there is none of those.
+      SystemCommand.signOut => [
+        ('gnome-session-quit', ['--logout', '--no-prompt']),
+        ('xfce4-session-logout', ['--logout']),
+        if (session != null) ('loginctl', ['terminate-session', session]),
+      ],
+      SystemCommand.emptyTrash => [
+        ('gio', ['trash', '--empty']),
+      ],
+    };
+    for (final (program, arguments) in ways) {
+      try {
+        if ((await Process.run(program, arguments)).exitCode == 0) return;
+      } on ProcessException {
+        // Not there; the next way may be.
+      }
+    }
+  }
+}

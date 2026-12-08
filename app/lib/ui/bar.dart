@@ -46,6 +46,10 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   /// Whether Ctrl (Cmd) is down, so rows show the number that opens them.
   bool _numbered = false;
 
+  /// What the chosen row asks before doing what cannot be taken back,
+  /// and of which of its actions; a second Enter or click does it.
+  ({String key, String question})? _asking;
+
   BarController get _controller => ref.read(barControllerProvider.notifier);
 
   @override
@@ -180,6 +184,26 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     unawaited(_controller.run(result, action));
   }
 
+  /// Opens the chosen row with [other], or its own action; one that
+  /// asks first is done only when asked again.
+  void _openChosen([ResultAction? other]) {
+    final result = ref.read(barControllerProvider).selectedResult;
+    final action = other ?? result?.action;
+    final question = action?.confirm;
+    final key = '${result?.id} ${action?.label}';
+    if (question != null && _asking?.key != key) {
+      setState(() => _asking = (key: key, question: question));
+      announce(context, question);
+      return;
+    }
+    _stopAsking();
+    unawaited(_controller.openSelected(other));
+  }
+
+  void _stopAsking() {
+    if (_asking != null) setState(() => _asking = null);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final firstPress = event is KeyDownEvent;
@@ -202,7 +226,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         if (firstPress) {
           final result = ref.read(barControllerProvider).selectedResult;
           final second = _commandHeld ? result?.more.firstOrNull : null;
-          unawaited(_controller.openSelected(second));
+          _openChosen(second);
         }
       // Kept from the field even with no list to open: on a Mac, Ctrl+K
       // there would delete to the end of the line.
@@ -230,7 +254,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         final n = _digits.indexOf(key) % 9;
         if (n < rows.length) {
           _controller.select(rows[n]);
-          unawaited(_controller.openSelected());
+          _openChosen();
         }
       default:
         return KeyEventResult.ignored;
@@ -254,6 +278,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
     });
+    // Another row, or this one found again by other words: asked anew.
+    ref.listen(
+      barControllerProvider.select((s) => (s.query, s.selectedResult?.id)),
+      (_, _) => _stopAsking(),
+    );
     // The list belongs to one row: another chosen, it goes.
     ref.listen(barControllerProvider.select((s) => s.selectedResult?.id), (
       _,
@@ -282,6 +311,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         _appear.value = 0;
         // Ctrl may be let go in another window, unseen.
         setState(() => _numbered = false);
+        _stopAsking();
         // Clearing the query usually chooses another row, which closes
         // it too, but not when that row is first under Recent.
         _closeActions(say: false);
@@ -317,6 +347,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                       _Results(
                         scroll: _scroll,
                         numbered: _numbered && _actionsOf == null,
+                        asking: _asking?.question,
+                        onOpen: (i) {
+                          _controller.select(i);
+                          _openChosen();
+                        },
                       ),
                       if (_actionsOf case final result?) ...[
                         // A click anywhere else puts the list away.
@@ -395,12 +430,21 @@ class _SearchRow extends StatelessWidget {
 }
 
 class _Results extends ConsumerWidget {
-  const _Results({required this.scroll, required this.numbered});
+  const _Results({
+    required this.scroll,
+    required this.numbered,
+    required this.asking,
+    required this.onOpen,
+  });
 
   final ScrollController scroll;
 
   /// Whether rows in view show the number that opens them.
   final bool numbered;
+
+  /// What the chosen row asks before it is opened, if it is asking.
+  final String? asking;
+  final void Function(int index) onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -425,11 +469,9 @@ class _Results extends ConsumerWidget {
               icon: icons[result.iconPath],
               selected: i == selected,
               number: number > 0 ? number : null,
+              asking: i == selected ? asking : null,
               onHover: () => controller.select(i),
-              onTap: () {
-                controller.select(i);
-                unawaited(controller.openSelected());
-              },
+              onTap: () => onOpen(i),
             ),
           );
         }
@@ -528,6 +570,7 @@ class _Row extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.number,
+    required this.asking,
     required this.onHover,
     required this.onTap,
   });
@@ -538,6 +581,9 @@ class _Row extends StatelessWidget {
 
   /// Shown, while Ctrl (Cmd) is down, in place of what Enter does.
   final int? number;
+
+  /// Said in place of what Enter does, until Enter is pressed again.
+  final String? asking;
   final VoidCallback onHover;
   final VoidCallback onTap;
 
@@ -644,7 +690,14 @@ class _Row extends StatelessWidget {
             ),
           ] else
             const Spacer(),
-          if (number != null) ...[
+          // A question outranks the number: it says what the key will do.
+          if (asking case final asking?) ...[
+            const SizedBox(width: 10),
+            Text(
+              asking,
+              style: TextStyle(fontSize: 11.5, color: palette.warnText),
+            ),
+          ] else if (number != null) ...[
             const SizedBox(width: 10),
             KeyCap('$number'),
           ] else if (selected && result.action.label.isNotEmpty) ...[

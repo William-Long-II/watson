@@ -231,6 +231,16 @@ Done:
   opened, and each press after goes further back: twenty at most, kept
   only while Watson runs. So once something has been opened, Up on an
   empty bar no longer comes round to the last row; Down still moves.
+- System commands, found by name from letters typed together: Lock
+  Screen, Sleep, Restart, Shut Down, Sign Out (Log Out on a Mac) and
+  Empty Recycle Bin (Empty Trash). Those that cannot be taken back say
+  so on the row at the first Enter or click, and are done at the
+  second. Windows uses its own calls and `shutdown.exe`, which lets an
+  app with unsaved work say no; a Mac, AppleScript and `pmset`; Linux,
+  `loginctl`, `systemctl` and `gio`. On Windows, Sleep hibernates where
+  hibernation is turned on. Those that ask are not counted as used, so
+  never come under Recent. On Linux, Sign Out asks GNOME or Xfce to
+  log out, and elsewhere ends the session without asking apps to save.
 - Ctrl+1 to Ctrl+9 (Cmd on a Mac) open the first to ninth row in view;
   while Ctrl (Cmd) is down, those rows show their number.
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,

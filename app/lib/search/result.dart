@@ -195,6 +195,22 @@ final class FocusWindow extends ResultAction {
   String get label => 'Switch';
 }
 
+/// Locks, sleeps, restarts or shuts down the computer, signs out, or
+/// empties the bin.
+final class RunSystemCommand extends OutwardAction {
+  const RunSystemCommand(this.command);
+
+  final SystemCommand command;
+
+  @override
+  String get label => command.verb;
+
+  @override
+  String? get confirm => command.asksFirst
+      ? 'Enter again to ${command.title.toLowerCase()}'
+      : null;
+}
+
 /// Minimises, moves or closes an open window.
 final class ChangeWindow extends OutwardAction {
   const ChangeWindow(this.id, this.change);
