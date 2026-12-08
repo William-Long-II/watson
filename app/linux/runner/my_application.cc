@@ -641,18 +641,22 @@ void move_to_next_monitor(Window target) {
   const int top = std::max(
       to.y, std::min(y - from.y + to.y, to.y + to.height - static_cast<int>(height)));
 
-  const bool maximised =
-      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_HORZ") ||
-      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT");
-  const long horizontal = static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ"));
-  const long vertical = static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"));
+  const long horizontal =
+      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_HORZ")
+          ? static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ"))
+          : 0;
+  const long vertical =
+      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT")
+          ? static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))
+          : 0;
+  const bool maximised = horizontal != 0 || vertical != 0;
   // 0 and 1 take a state away and add it; 2 says a pager asks.
   if (maximised) {
     ask_window_manager(target, "_NET_WM_STATE", 0, horizontal, vertical, 2);
   }
-  // The window's own gravity, x and y given, a pager asking:
-  // 1<<8 | 1<<9 | 2<<12.
-  ask_window_manager(target, "_NET_MOVERESIZE_WINDOW", 0x2300, left, top);
+  // Static gravity (10), so x and y place the window and not its frame;
+  // x and y given (1<<8 | 1<<9); a pager asking (2<<12).
+  ask_window_manager(target, "_NET_MOVERESIZE_WINDOW", 0x230A, left, top);
   if (maximised) {
     ask_window_manager(target, "_NET_WM_STATE", 1, horizontal, vertical, 2);
   }

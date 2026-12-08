@@ -360,12 +360,20 @@ void MoveToNextMonitor(HWND target) {
   const HMONITOR to = monitors[(at + 1) % monitors.size()];
   MONITORINFO was{sizeof(was)};
   MONITORINFO now{sizeof(now)};
+  MONITORINFO primary{sizeof(primary)};
   WINDOWPLACEMENT place{sizeof(place)};
   if (!GetMonitorInfo(from, &was) || !GetMonitorInfo(to, &now) ||
+      !GetMonitorInfo(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY),
+                      &primary) ||
       !GetWindowPlacement(target, &place)) {
     return;
   }
+  // The placement counts from the main screen's work area, not the
+  // screen's corner: they differ by a taskbar along the top or left.
+  const LONG shift_x = primary.rcWork.left - primary.rcMonitor.left;
+  const LONG shift_y = primary.rcWork.top - primary.rcMonitor.top;
   RECT& rect = place.rcNormalPosition;
+  OffsetRect(&rect, shift_x, shift_y);
   const RECT& area = now.rcWork;
   const LONG width = (std::min)(rect.right - rect.left, area.right - area.left);
   const LONG height = (std::min)(rect.bottom - rect.top, area.bottom - area.top);
@@ -374,9 +382,11 @@ void MoveToNextMonitor(HWND target) {
   LONG top = rect.top - was.rcWork.top + area.top;
   left = (std::max)(area.left, (std::min)(left, area.right - width));
   top = (std::max)(area.top, (std::min)(top, area.bottom - height));
-  rect = {left, top, left + width, top + height};
+  rect = {left - shift_x, top - shift_y, left - shift_x + width,
+          top - shift_y + height};
+  // Placing a window shows it as showCmd says; one minimised stays so.
   if (place.showCmd == SW_SHOWMINIMIZED) {
-    place.showCmd = SW_SHOWNOACTIVATE;
+    place.showCmd = SW_SHOWMINNOACTIVE;
   }
   SetWindowPlacement(target, &place);
 }

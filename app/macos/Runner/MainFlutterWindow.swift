@@ -537,8 +537,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     return false
   }
 
-  /// Every app's windows by title, the app in front first. Without
-  /// leave to read them, each app stands for its windows.
   /// Closes [window] with its own close button, so an app with unsaved
   /// work still asks; minimises it; or moves it to the next screen.
   private static func change(_ window: AXUIElement, to change: String) {
@@ -602,6 +600,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     return AXValueGetValue(value as! AXValue, type, &out) ? out : nil
   }
 
+  /// Every app's windows by title, the app in front first. Without
+  /// leave to read them, each app stands for its windows.
   private static func openWindows(trusted: Bool) -> [Listed] {
     let me = ProcessInfo.processInfo.processIdentifier
     var order: [pid_t] = []

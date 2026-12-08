@@ -319,10 +319,10 @@ class BrowserTab {
   final String title;
 }
 
-/// What is open on the desktop, and bringing it to the front.
 /// What can be done to another app's window besides bringing it forward.
 enum WindowChange { minimise, nextScreen, close }
 
+/// What is open on the desktop, and bringing it to the front.
 abstract interface class WindowSwitcher {
   /// Other apps' windows, the most recently used first.
   Future<List<OpenWindow>> windows();
