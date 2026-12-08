@@ -647,6 +647,7 @@ void suspend() => _setSuspendState(0, 0, 0);
 /// Empties the Recycle Bin of every drive, asking nothing: the bar
 /// has asked already.
 void emptyRecycleBin() {
-  const noConfirmation = 0x1;
-  _shEmptyRecycleBin(0, nullptr, noConfirmation);
+  // No question, no progress window and no sound: the bar has gone.
+  const quietly = 0x1 | 0x2 | 0x4;
+  _shEmptyRecycleBin(0, nullptr, quietly);
 }

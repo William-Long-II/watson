@@ -49,5 +49,8 @@ void main() {
       expect(RunSystemCommand(command).confirm, isNotNull);
     }
     expect(RunSystemCommand(SystemCommand.emptyTrash).label, 'Empty');
+    // Not learned, so never first from habit.
+    expect(restart.remembered, isFalse);
+    expect(row('lock').remembered, isTrue);
   });
 }

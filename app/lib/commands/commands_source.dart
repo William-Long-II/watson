@@ -131,6 +131,12 @@ class CommandsSource implements SearchSource {
           action: command.action,
           score: match.score,
           highlights: match.positions,
+          // Never under Recent, nor first for a few letters, where a
+          // second Enter from habit would restart the computer.
+          remembered: switch (command.action) {
+            RunSystemCommand(:final command) => !command.asksFirst,
+            _ => true,
+          },
         ),
       );
     }

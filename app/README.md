@@ -238,7 +238,9 @@ Done:
   second. Windows uses its own calls and `shutdown.exe`, which lets an
   app with unsaved work say no; a Mac, AppleScript and `pmset`; Linux,
   `loginctl`, `systemctl` and `gio`. On Windows, Sleep hibernates where
-  hibernation is turned on.
+  hibernation is turned on. Those that ask are not counted as used, so
+  never come under Recent. On Linux, Sign Out asks GNOME or Xfce to
+  log out, and elsewhere ends the session without asking apps to save.
 - Ctrl+1 to Ctrl+9 (Cmd on a Mac) open the first to ninth row in view;
   while Ctrl (Cmd) is down, those rows show their number.
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,
