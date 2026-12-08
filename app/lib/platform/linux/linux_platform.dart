@@ -219,21 +219,44 @@ class LinuxOpener implements Opener {
   /// Asks the file manager to show [path] selected; one that does not
   /// answer to that is asked for the folder instead.
   Future<void> _reveal(String path) async {
+    if (!await _askFileManager('ShowItems', path)) open(File(path).parent.path);
+  }
+
+  /// Never offered: there is no one way to ask for an app here.
+  @override
+  void openWith(String path) {}
+
+  @override
+  void showProperties(String path) {
+    unawaited(_askFileManager('ShowItemProperties', path));
+  }
+
+  @override
+  Future<bool> trash(String path) async {
+    try {
+      return (await Process.run('gio', ['trash', '--', path])).exitCode == 0;
+    } on ProcessException {
+      return false;
+    }
+  }
+
+  /// Calls [method] of the file manager's D-Bus interface on [path].
+  /// False when there is no `dbus-send`, or no file manager answered.
+  Future<bool> _askFileManager(String method, String path) async {
     try {
       final asked = await Process.run('dbus-send', [
         '--session',
         '--print-reply',
         '--dest=org.freedesktop.FileManager1',
         '/org/freedesktop/FileManager1',
-        'org.freedesktop.FileManager1.ShowItems',
+        'org.freedesktop.FileManager1.$method',
         'array:string:${revealAddress(path)}',
         'string:',
       ]);
-      if (asked.exitCode == 0) return;
+      return asked.exitCode == 0;
     } on ProcessException {
-      // No dbus-send here; the folder will do.
+      return false;
     }
-    open(File(path).parent.path);
   }
 }
 

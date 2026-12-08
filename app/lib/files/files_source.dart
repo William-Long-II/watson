@@ -329,10 +329,20 @@ class FilesSource implements SearchSource {
           highlights: match.positions,
           iconPath: _icons[_kind(file)],
           exclusive: sought.listing,
-          more: [ShowInFolder(file.path)],
+          more: _more(file),
         ),
     ];
   }
+
+  /// Linux has no one way to ask which app should open a file.
+  static List<OutwardAction> _more(FileEntry file) => [
+    ShowInFolder(file.path),
+    if (!Platform.isLinux) OpenWith(file.path),
+    CopyText(file.path, label: 'Copy path'),
+    CopyFiles([file.path], label: file.isFolder ? 'Copy folder' : 'Copy file'),
+    ShowProperties(file.path),
+    TrashPath(file.path),
+  ];
 
   /// Every word must be in [key]. One word alone may also match as
   /// [scattered] letters.

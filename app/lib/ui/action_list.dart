@@ -8,8 +8,9 @@ import 'theme.dart';
 import 'words.dart';
 
 /// What can be done with [result], over the bottom right of the list.
-/// Typing narrows it, ↑↓ move, Enter runs the one chosen, and Esc or ←
-/// at the start of the field goes back to the search field.
+/// Typing narrows it, ↑↓ move, Enter runs the one chosen (twice, for
+/// one that asks first), and Esc or ← at the start of the field goes
+/// back to the search field.
 class ActionList extends StatefulWidget {
   const ActionList({
     super.key,
@@ -36,6 +37,10 @@ class _ActionListState extends State<ActionList> {
   final _filter = TextEditingController();
   final _focus = FocusNode(debugLabel: 'actions');
   var _selected = 0;
+
+  /// The action whose [ResultAction.confirm] is showing, which the
+  /// next Enter runs. Choosing another row puts it away.
+  ResultAction? _asking;
   late final List<_Entry> _all = [
     if (widget.result.action is! NoAction)
       (action: widget.result.action, keys: 'Enter'),
@@ -70,14 +75,30 @@ class _ActionListState extends State<ActionList> {
           if (fuzzyMatch(query, entry.action.label.toLowerCase()) != null)
             entry,
       ];
-      _selected = 0;
+      _choose(0);
     });
     _sayChosen();
   }
 
+  /// Call within setState.
+  void _choose(int index) {
+    _selected = index;
+    _asking = null;
+  }
+
+  void _run(ResultAction action) {
+    final question = action.confirm;
+    if (question == null || identical(action, _asking)) {
+      widget.onRun(action);
+      return;
+    }
+    setState(() => _asking = action);
+    announce(context, question);
+  }
+
   void _move(int delta) {
     if (_shown.isEmpty) return;
-    setState(() => _selected = (_selected + delta) % _shown.length);
+    setState(() => _choose((_selected + delta) % _shown.length));
     _sayChosen();
   }
 
@@ -104,7 +125,7 @@ class _ActionListState extends State<ActionList> {
         _move(-1);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (firstPress && _shown.isNotEmpty) {
-          widget.onRun(_shown[_selected].action);
+          _run(_shown[_selected].action);
         }
       case LogicalKeyboardKey.escape:
         if (firstPress) widget.onClose();
@@ -116,6 +137,37 @@ class _ActionListState extends State<ActionList> {
         return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  Widget _row(Palette palette, int i, _Entry entry) {
+    final asking = identical(entry.action, _asking);
+    final label = asking ? entry.action.confirm! : entry.action.label;
+    return ChoiceRow(
+      label: label,
+      selected: i == _selected,
+      height: ActionList.rowHeight,
+      onHover: () => setState(() => _choose(i)),
+      onTap: () => _run(entry.action),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: asking ? palette.warnText : palette.text,
+                ),
+              ),
+            ),
+            if (entry.keys case final keys? when !asking) KeyCap(keys),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -153,30 +205,7 @@ class _ActionListState extends State<ActionList> {
                 style: TextStyle(fontSize: 11, color: palette.faint),
               ),
             ),
-            for (final (i, entry) in _shown.indexed)
-              ChoiceRow(
-                label: entry.action.label,
-                selected: i == _selected,
-                height: ActionList.rowHeight,
-                onHover: () => setState(() => _selected = i),
-                onTap: () => widget.onRun(entry.action),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          entry.action.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: palette.text),
-                        ),
-                      ),
-                      if (entry.keys case final keys?) KeyCap(keys),
-                    ],
-                  ),
-                ),
-              ),
+            for (final (i, entry) in _shown.indexed) _row(palette, i, entry),
             if (_shown.isEmpty)
               SizedBox(
                 height: ActionList.rowHeight,

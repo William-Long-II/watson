@@ -50,6 +50,72 @@ class MacOpener implements Opener {
       ]).then<void>((_) {}, onError: (Object _) {}),
     );
   }
+
+  @override
+  void openWith(String path) {
+    unawaited(_openWith(path));
+  }
+
+  Future<void> _openWith(String path) async {
+    final chosen = await _script([
+      'activate',
+      'POSIX path of (choose application with prompt "Open with:" as alias)',
+    ], const []);
+    if (chosen == null) return;
+    await Process.start('/usr/bin/open', [
+      '-a',
+      chosen.trim(),
+      '--',
+      path,
+    ]).then<void>((_) {}, onError: (Object _) {});
+  }
+
+  @override
+  void showProperties(String path) {
+    unawaited(
+      _script(
+        [
+          'on run argv',
+          'tell application "Finder"',
+          'activate',
+          'open information window of (POSIX file (item 1 of argv) as alias)',
+          'end tell',
+          'end run',
+        ],
+        [path],
+      ),
+    );
+  }
+
+  /// Through the Finder, so that Put Back can return it.
+  @override
+  Future<bool> trash(String path) async =>
+      await _script(
+        [
+          'on run argv',
+          'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)',
+          'end run',
+        ],
+        [path],
+      ) !=
+      null;
+
+  /// Runs AppleScript [lines], with [arguments] as `argv` so no path
+  /// is ever read as script. What it printed, or null if it failed.
+  static Future<String?> _script(
+    List<String> lines,
+    List<String> arguments,
+  ) async {
+    try {
+      final run = await Process.run('/usr/bin/osascript', [
+        for (final line in lines) ...['-e', line],
+        ...arguments,
+      ]);
+      return run.exitCode == 0 ? run.stdout as String : null;
+    } on ProcessException {
+      return null;
+    }
+  }
 }
 
 UserFolders macUserFolders() {

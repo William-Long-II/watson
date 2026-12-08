@@ -16,15 +16,24 @@ class ActionRunner {
 
   Future<void> run(OutwardAction action) async {
     final clipboard = _ref.read(clipboardProvider);
+    final opener = _ref.read(openerProvider);
     switch (action) {
       case OpenPath(:final path):
-        _ref.read(openerProvider).open(path);
+        opener.open(path);
       case ShowInFolder(:final path):
-        _ref.read(openerProvider).reveal(path);
+        opener.reveal(path);
+      case OpenWith(:final path):
+        opener.openWith(path);
+      case ShowProperties(:final path):
+        opener.showProperties(path);
+      case TrashPath(:final path):
+        await opener.trash(path);
       case OpenUrl(:final url):
-        _ref.read(openerProvider).open(url);
+        opener.open(url);
       case CopyText(:final text):
         await clipboard.copy(text);
+      case CopyFiles(:final paths):
+        await clipboard.copyFiles(paths);
       case PasteText(:final text):
         await _paste(clipboard.copy(text));
       case PasteSnippet(:final template):
