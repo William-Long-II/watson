@@ -227,6 +227,10 @@ Done:
   is in the folder (as far as the chosen folders are known), so the
   bar walks folders; Shift+Tab, or Backspace over the separator, goes
   up.
+- Up with nothing typed puts back what was typed before the last thing
+  opened, and each press after goes further back: twenty at most, kept
+  only while Watson runs. So once something has been opened, Up on an
+  empty bar no longer comes round to the last row; Down still moves.
 - Ctrl+1 to Ctrl+9 (Cmd on a Mac) open the first to ninth row in view;
   while Ctrl (Cmd) is down, those rows show their number.
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,

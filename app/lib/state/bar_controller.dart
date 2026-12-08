@@ -160,6 +160,11 @@ final barControllerProvider = NotifierProvider<BarController, BarState>(
 
 class BarController extends Notifier<BarState> {
   bool _dismissing = false;
+
+  /// What was typed before something was opened, oldest first. Kept
+  /// while Watson runs, never written down.
+  final _queries = <String>[];
+  static const _queriesKept = 20;
   late final _appScan = _OneAtATime(_scanApps);
   late final _fileScan = _OneAtATime(_scanFiles);
 
@@ -573,6 +578,28 @@ class BarController extends Notifier<BarState> {
 
   void setQuery(String query) => _search(query);
 
+  void _keepQuery(String query) {
+    if (query.trim().isEmpty) return;
+    _queries
+      ..remove(query)
+      ..add(query);
+    if (_queries.length > _queriesKept) _queries.removeAt(0);
+  }
+
+  /// Puts back the query typed before the last thing opened, when
+  /// nothing is typed; or, showing one put back, the one before it.
+  /// False when Up has nothing to put back, and moves the highlight.
+  bool recallEarlier() {
+    final from = state.query.isEmpty
+        ? _queries.length
+        : _queries.lastIndexOf(state.query);
+    if (from < 0) return false;
+    // The oldest stays where it is.
+    if (from == 0) return _queries.isNotEmpty;
+    _search(_queries[from - 1]);
+    return true;
+  }
+
   /// Puts what the selected row completes to in the bar: a keyword, or
   /// a folder to look inside.
   void complete() {
@@ -630,6 +657,7 @@ class BarController extends Notifier<BarState> {
     if (result.remembered && action is! Forget) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
+    if (action is! ShowQuery && action is! Forget) _keepQuery(state.query);
     switch (action) {
       case NoAction():
         return;
