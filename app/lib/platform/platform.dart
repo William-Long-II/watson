@@ -342,8 +342,11 @@ enum SystemCommand {
 
   /// What Enter does, as said beside the row.
   String get verb => switch (this) {
+    lock => 'Lock',
+    shutDown => 'Shut down',
+    signOut => Platform.isMacOS ? 'Log out' : 'Sign out',
     emptyTrash => 'Empty',
-    _ => title.split(' ').first,
+    sleep || restart => title,
   };
 
   /// Whether it cannot be taken back, and so is asked about first.

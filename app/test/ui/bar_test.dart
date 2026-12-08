@@ -202,6 +202,24 @@ void main() {
     expect(fakes.system.ran, [SystemCommand.shutDown]);
   });
 
+  testWidgets('Ctrl and a number asks first too', (tester) async {
+    final fakes = await pumpBar(tester);
+    await tester.enterText(find.byType(TextField), 'restart');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(fakes.system.ran, isEmpty);
+    // Said in place of the number, Ctrl still down.
+    expect(find.text('Enter again to restart'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(fakes.system.ran, [SystemCommand.restart]);
+  });
+
   testWidgets('Lock is done at once', (tester) async {
     final fakes = await pumpBar(tester);
     await tester.enterText(find.byType(TextField), 'lock');

@@ -49,6 +49,12 @@ void main() {
       expect(RunSystemCommand(command).confirm, isNotNull);
     }
     expect(RunSystemCommand(SystemCommand.emptyTrash).label, 'Empty');
+    expect(RunSystemCommand(SystemCommand.shutDown).label, 'Shut down');
+    expect(RunSystemCommand(SystemCommand.lock).label, 'Lock');
+    expect(
+      RunSystemCommand(SystemCommand.signOut).label,
+      Platform.isMacOS ? 'Log out' : 'Sign out',
+    );
     // Not learned, so never first from habit.
     expect(restart.remembered, isFalse);
     expect(row('lock').remembered, isTrue);

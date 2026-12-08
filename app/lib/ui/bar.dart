@@ -254,7 +254,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         final n = _digits.indexOf(key) % 9;
         if (n < rows.length) {
           _controller.select(rows[n]);
-          unawaited(_controller.openSelected());
+          _openChosen();
         }
       default:
         return KeyEventResult.ignored;
@@ -690,15 +690,16 @@ class _Row extends StatelessWidget {
             ),
           ] else
             const Spacer(),
-          if (number != null) ...[
-            const SizedBox(width: 10),
-            KeyCap('$number'),
-          ] else if (asking case final asking?) ...[
+          // A question outranks the number: it says what the key will do.
+          if (asking case final asking?) ...[
             const SizedBox(width: 10),
             Text(
               asking,
               style: TextStyle(fontSize: 11.5, color: palette.warnText),
             ),
+          ] else if (number != null) ...[
+            const SizedBox(width: 10),
+            KeyCap('$number'),
           ] else if (selected && result.action.label.isNotEmpty) ...[
             const SizedBox(width: 10),
             const KeyCap('Enter'),
