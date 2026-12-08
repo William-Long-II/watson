@@ -94,6 +94,60 @@ void main() {
     expect(fakes.window.hides, 1);
   });
 
+  testWidgets('Up on an empty bar puts back what was typed before', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    String typed() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    Future<void> open(String query) async {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> up() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+    }
+
+    Future<void> escape() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    }
+
+    await open('note');
+    await open('pai');
+    await open('note');
+    // Nothing found opens nothing, and a keyword only shows a list:
+    // neither is kept.
+    await open('zzz');
+    await open('new no');
+    expect(fakes.opener.opened, hasLength(3));
+    await escape();
+    expect(typed(), '');
+
+    await up();
+    expect(typed(), 'note');
+    // Typed over, Up moves the highlight again.
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.pump();
+    await up();
+    expect(typed(), 'a');
+
+    await escape();
+    await up();
+    expect(typed(), 'note');
+    await up();
+    expect(typed(), 'pai');
+    expect(highlighted('Paint'), findsOneWidget);
+    // Once each, and the oldest stays, highlight and all.
+    await up();
+    expect(typed(), 'pai');
+    expect(highlighted('Paint'), findsOneWidget);
+  });
+
   testWidgets('Esc hides the bar and empties the field', (tester) async {
     final fakes = await pumpBar(tester);
     await tester.enterText(find.byType(TextField), 'note');
