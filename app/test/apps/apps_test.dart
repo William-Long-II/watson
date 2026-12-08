@@ -40,17 +40,24 @@ void main() {
     ]);
   });
 
-  test('a packaged app offers only to be uninstalled', () {
+  test('a packaged app offers nothing on Windows', () {
     final calculator = AppEntry(
       name: 'Calculator',
       path: r'shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App',
     );
 
-    expect(labels(calculator.more), [
-      if (Platform.isWindows) 'Uninstall in Settings',
-      if (Platform.isMacOS) 'Show in folder',
-    ]);
+    expect(labels(calculator.more), [if (Platform.isMacOS) 'Show in folder']);
   });
+
+  test(
+    'a shortcut is one whatever case its name ends in',
+    skip: !Platform.isWindows,
+    () {
+      final shouty = AppEntry(name: 'Tool', path: 'C:/apps/TOOL.LNK');
+
+      expect(labels(shouty.more), contains('Run as administrator'));
+    },
+  );
 
   test('the list is made once for each app', () async {
     await start();

@@ -81,9 +81,11 @@ class WindowsOpener implements Opener {
   @override
   void showInstallFolder(String path) {
     unawaited(
-      Isolate.run(() => shortcutTarget(path)).then((target) {
-        reveal(target ?? path);
-      }),
+      Isolate.run(() {
+        final target = shortcutTarget(path);
+        // A stale shortcut's target would leave Explorer in some other folder.
+        return target != null && File(target).existsSync() ? target : path;
+      }).then(reveal, onError: (Object _) => reveal(path)),
     );
   }
 

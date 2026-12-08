@@ -336,6 +336,21 @@ void main() {
       expect(fakes.opener.opened, isEmpty);
     });
 
+    testWidgets(
+      'Ctrl+Enter on an app shows its install folder',
+      skip: !Platform.isWindows,
+      (tester) async {
+        final fakes = await pumpBar(tester);
+        await tester.enterText(field(), 'notep');
+        await tester.pump();
+
+        await withCommand(tester, LogicalKeyboardKey.enter);
+
+        expect(fakes.opener.installShown, [endsWith('Notepad.lnk')]);
+        expect(fakes.opener.opened, isEmpty);
+      },
+    );
+
     testWidgets('a result with nothing more has no list', (tester) async {
       final fakes = await pumpBar(tester);
       await tester.enterText(field(), '2+3');

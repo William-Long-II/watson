@@ -28,15 +28,12 @@ class AppEntry {
   /// it is installed; Linux has nothing in common to offer.
   static List<OutwardAction> _actions(String path) {
     if (Platform.isMacOS) return [ShowInFolder(path)];
-    if (!Platform.isWindows) return const [];
-    return [
-      // A packaged app's shortcut is not a file, and its folder is locked.
-      if (path.toLowerCase().endsWith('.lnk')) ...[
-        ShowInstallFolder(path),
-        RunAsAdmin(path),
-      ],
-      _uninstall,
-    ];
+    // A packaged app's shortcut is not a file and its folder is locked,
+    // and Ctrl+Enter, the first action, must not be the way to Settings.
+    if (!Platform.isWindows || !path.toLowerCase().endsWith('.lnk')) {
+      return const [];
+    }
+    return [ShowInstallFolder(path), RunAsAdmin(path), _uninstall];
   }
 
   static const _uninstall = OpenUrl(

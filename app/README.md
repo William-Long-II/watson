@@ -224,7 +224,8 @@ Done:
   which is also Ctrl+Enter. What acts outside the bar is an
   `OutwardAction`, carried out by `lib/state/action_runner.dart` once
   the bar has gone
-- An app's action list: on Windows, Show install folder (where its
+- An app's action list: on Windows, for an app with a Start Menu
+  shortcut (not one from the Store), Show install folder (where its
   shortcut points), Run as administrator, and Uninstall in Settings,
   which opens Installed apps; Watson removes nothing itself. On a Mac,
   Show in folder
