@@ -222,6 +222,12 @@ class LinuxOpener implements Opener {
     if (!await _askFileManager('ShowItems', path)) open(File(path).parent.path);
   }
 
+  @override
+  void openAsAdmin(String path) {}
+
+  @override
+  void showInstallFolder(String path) {}
+
   /// Never offered: there is no one way to ask for an app here.
   @override
   void openWith(String path) {}

@@ -22,6 +22,10 @@ class ActionRunner {
         opener.open(path);
       case ShowInFolder(:final path):
         opener.reveal(path);
+      case RunAsAdmin(:final path):
+        opener.openAsAdmin(path);
+      case ShowInstallFolder(:final path):
+        opener.showInstallFolder(path);
       case OpenWith(:final path):
         opener.openWith(path);
       case ShowProperties(:final path):

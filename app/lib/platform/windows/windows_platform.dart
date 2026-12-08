@@ -76,6 +76,18 @@ class WindowsOpener implements Opener {
   }
 
   @override
+  void openAsAdmin(String path) => shellOpen(path, verb: 'runas');
+
+  @override
+  void showInstallFolder(String path) {
+    unawaited(
+      Isolate.run(() => shortcutTarget(path)).then((target) {
+        reveal(target ?? path);
+      }),
+    );
+  }
+
+  @override
   void openWith(String path) {
     unawaited(Isolate.run(() => shellOpenWith(path)));
   }

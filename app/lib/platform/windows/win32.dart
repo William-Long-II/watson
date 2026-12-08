@@ -92,6 +92,23 @@ final _getDIBits = _gdi32
 final _deleteObject = _gdi32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('DeleteObject');
 
+final _coCreateInstance = _ole32
+    .lookupFunction<
+      Int32 Function(
+        Pointer<Uint8>,
+        Pointer<Void>,
+        Uint32,
+        Pointer<Uint8>,
+        Pointer<Pointer<IntPtr>>,
+      ),
+      int Function(
+        Pointer<Uint8>,
+        Pointer<Void>,
+        int,
+        Pointer<Uint8>,
+        Pointer<Pointer<IntPtr>>,
+      )
+    >('CoCreateInstance');
 final _coTaskMemFree = _ole32
     .lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
       'CoTaskMemFree',
@@ -153,6 +170,9 @@ const _iidShellItem = '43826D1E-E718-42EE-BC55-A1E261C37BFE';
 const _iidEnumShellItems = '70629033-E363-4A28-A567-0DB78006E6D7';
 const _bhidEnumItems = '94F60519-2850-4924-AA5A-D15E84868039';
 const _iidShellItemImageFactory = 'BCC18B79-BA16-442F-80C4-8A59C30C463B';
+const _iidShellLink = '000214F9-0000-0000-C000-000000000046';
+const _clsidShellLink = '00021401-0000-0000-C000-000000000046';
+const _iidPersistFile = '0000010B-0000-0000-C000-000000000046';
 
 /// The address of method [slot] in a COM object's vtable.
 int _slot(Pointer<IntPtr> object, int slot) =>
@@ -299,14 +319,99 @@ typedef _GetIconNative = Int32 Function(
 );
 typedef _GetIconDart = int Function(Pointer<IntPtr>, int, int, Pointer<IntPtr>);
 
-/// Opens [path] the way double-clicking it in File Explorer would.
-bool shellOpen(String path) {
-  final verb = 'open'.toNativeUtf16();
+/// Opens [path] the way double-clicking it in File Explorer would, or
+/// with another of its shell verbs, such as `runas`.
+bool shellOpen(String path, {String verb = 'open'}) {
+  final verbText = verb.toNativeUtf16();
   final file = path.toNativeUtf16();
-  final result = _shellExecute(0, verb, file, nullptr, nullptr, 1);
-  calloc.free(verb);
+  final result = _shellExecute(0, verbText, file, nullptr, nullptr, 1);
+  calloc.free(verbText);
   calloc.free(file);
   return result > 32;
+}
+
+/// The file the shortcut at [lnk] points to; null when it points to
+/// none, as an installer's own shortcuts may not.
+String? shortcutTarget(String lnk) {
+  _coInitializeEx(nullptr, 2 /* COINIT_APARTMENTTHREADED */);
+  final clsid = _guid(_clsidShellLink);
+  final iidLink = _guid(_iidShellLink);
+  final iidFile = _guid(_iidPersistFile);
+  final out = calloc<Pointer<IntPtr>>();
+  final path = lnk.toNativeUtf16();
+  const size = 1024;
+  final buffer = calloc<Uint16>(size);
+  Pointer<IntPtr>? link;
+  Pointer<IntPtr>? file;
+  try {
+    if (_coCreateInstance(clsid, nullptr, 1 /* INPROC */, iidLink, out) != 0) {
+      return null;
+    }
+    link = out.value;
+    // IUnknown::QueryInterface is slot 0.
+    final ask =
+        Pointer<
+              NativeFunction<
+                Int32 Function(
+                  Pointer<IntPtr>,
+                  Pointer<Uint8>,
+                  Pointer<Pointer<IntPtr>>,
+                )
+              >
+            >.fromAddress(_slot(link, 0))
+            .asFunction<
+              int Function(
+                Pointer<IntPtr>,
+                Pointer<Uint8>,
+                Pointer<Pointer<IntPtr>>,
+              )
+            >();
+    if (ask(link, iidFile, out) != 0) return null;
+    file = out.value;
+    // IPersistFile::Load is slot 5.
+    final load =
+        Pointer<
+              NativeFunction<
+                Int32 Function(Pointer<IntPtr>, Pointer<Utf16>, Uint32)
+              >
+            >.fromAddress(_slot(file, 5))
+            .asFunction<int Function(Pointer<IntPtr>, Pointer<Utf16>, int)>();
+    if (load(file, path, 0 /* STGM_READ */) != 0) return null;
+    // IShellLinkW::GetPath is slot 3.
+    final getPath =
+        Pointer<
+              NativeFunction<
+                Int32 Function(
+                  Pointer<IntPtr>,
+                  Pointer<Uint16>,
+                  Int32,
+                  Pointer<Void>,
+                  Uint32,
+                )
+              >
+            >.fromAddress(_slot(link, 3))
+            .asFunction<
+              int Function(
+                Pointer<IntPtr>,
+                Pointer<Uint16>,
+                int,
+                Pointer<Void>,
+                int,
+              )
+            >();
+    if (getPath(link, buffer, size, nullptr, 0) != 0) return null;
+    final target = buffer.cast<Utf16>().toDartString();
+    return target.isEmpty ? null : target;
+  } finally {
+    if (file != null) _release(file);
+    if (link != null) _release(link);
+    calloc.free(clsid);
+    calloc.free(iidLink);
+    calloc.free(iidFile);
+    calloc.free(out);
+    calloc.free(path);
+    calloc.free(buffer);
+  }
 }
 
 /// Shows File Explorer's Properties for [path], on a thread of the

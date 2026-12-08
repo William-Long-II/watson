@@ -224,6 +224,10 @@ Done:
   which is also Ctrl+Enter. What acts outside the bar is an
   `OutwardAction`, carried out by `lib/state/action_runner.dart` once
   the bar has gone
+- An app's action list: on Windows, Show install folder (where its
+  shortcut points), Run as administrator, and Uninstall in Settings,
+  which opens Installed apps; Watson removes nothing itself. On a Mac,
+  Show in folder
 - Apps and files kept current by watching their folders, so a new one
   is found a second or two after it appears; looked through in full
   every half hour besides, and the files kept between launches

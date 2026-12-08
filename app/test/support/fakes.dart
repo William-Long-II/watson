@@ -147,6 +147,16 @@ class FakeOpener implements Opener {
   @override
   void reveal(String path) => revealed.add(path);
 
+  final adminRuns = <String>[];
+
+  @override
+  void openAsAdmin(String path) => adminRuns.add(path);
+
+  final installShown = <String>[];
+
+  @override
+  void showInstallFolder(String path) => installShown.add(path);
+
   final openedWith = <String>[];
 
   @override

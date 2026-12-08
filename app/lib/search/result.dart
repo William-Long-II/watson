@@ -40,6 +40,24 @@ final class ShowInFolder extends OutwardAction {
   String get label => 'Show in folder';
 }
 
+/// Starts an app with administrator rights, once Windows has asked.
+final class RunAsAdmin extends OutwardAction {
+  const RunAsAdmin(this.path);
+  final String path;
+
+  @override
+  String get label => 'Run as administrator';
+}
+
+/// Shows the folder an app is installed in, from its shortcut.
+final class ShowInstallFolder extends OutwardAction {
+  const ShowInstallFolder(this.path);
+  final String path;
+
+  @override
+  String get label => 'Show install folder';
+}
+
 /// Asks which app to open a file with.
 final class OpenWith extends OutwardAction {
   const OpenWith(this.path);

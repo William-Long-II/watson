@@ -52,6 +52,12 @@ class MacOpener implements Opener {
   }
 
   @override
+  void openAsAdmin(String path) {}
+
+  @override
+  void showInstallFolder(String path) {}
+
+  @override
   void openWith(String path) {
     unawaited(_openWith(path));
   }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,6 +269,32 @@ void main() {
       expect(list(), findsNothing);
     });
 
+    testWidgets(
+      'the bar going away closes it on the row first under Recent',
+      // Linux offers nothing more for an app.
+      skip: Platform.isLinux,
+      (tester) async {
+        final fakes = await pumpBar(tester);
+        await tester.enterText(field(), 'calc');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await tester.pumpAndSettle();
+
+        // Nothing typed: Calc, opened last, is the row under Recent.
+        await withCommand(tester, LogicalKeyboardKey.keyK);
+        await tester.pumpAndSettle();
+        expect(list(), findsOneWidget);
+        fakes.window.emit(const BarBlurred());
+        await tester.pumpAndSettle();
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await tester.pumpAndSettle();
+
+        expect(list(), findsNothing);
+      },
+    );
+
     testWidgets('→ at the end of the field opens it, and the footer says so', (
       tester,
     ) async {
@@ -310,7 +338,7 @@ void main() {
 
     testWidgets('a result with nothing more has no list', (tester) async {
       final fakes = await pumpBar(tester);
-      await tester.enterText(field(), 'calc');
+      await tester.enterText(field(), '2+3');
       await tester.pump();
 
       await withCommand(tester, LogicalKeyboardKey.keyK);
@@ -321,7 +349,7 @@ void main() {
       expect(find.text('$mainKey+K'), findsNothing);
       // Ctrl+Enter on such a row is Enter.
       await withCommand(tester, LogicalKeyboardKey.enter);
-      expect(fakes.opener.opened, hasLength(1));
+      expect(fakes.clipboard.copied, ['5']);
     });
   });
 }
