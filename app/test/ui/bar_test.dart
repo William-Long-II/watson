@@ -127,14 +127,20 @@ void main() {
     expect(fakes.opener.opened, hasLength(3));
     await escape();
     expect(typed(), '');
+    // Held down, Up only moves the highlight.
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(typed(), '');
 
     await up();
     expect(typed(), 'note');
     // Typed over, Up moves the highlight again.
-    await tester.enterText(find.byType(TextField), 'a');
+    await tester.enterText(find.byType(TextField), 'p');
     await tester.pump();
+    expect(highlighted('Paint'), findsOneWidget);
     await up();
-    expect(typed(), 'a');
+    expect(typed(), 'p');
+    expect(highlighted('Paint'), findsNothing);
 
     await escape();
     await up();

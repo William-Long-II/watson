@@ -165,9 +165,6 @@ class BarController extends Notifier<BarState> {
   /// while Watson runs, never written down.
   final _queries = <String>[];
   static const _queriesKept = 20;
-
-  /// Which of [_queries] Up last put back.
-  int _recalled = 0;
   late final _appScan = _OneAtATime(_scanApps);
   late final _fileScan = _OneAtATime(_scanFiles);
 
@@ -593,19 +590,13 @@ class BarController extends Notifier<BarState> {
   /// nothing is typed; or, showing one put back, the one before it.
   /// False when Up has nothing to put back, and moves the highlight.
   bool recallEarlier() {
-    final int from;
-    if (state.query.isEmpty) {
-      from = _queries.length;
-    } else if (_recalled < _queries.length &&
-        state.query == _queries[_recalled]) {
-      from = _recalled;
-    } else {
-      return false;
-    }
+    final from = state.query.isEmpty
+        ? _queries.length
+        : _queries.lastIndexOf(state.query);
+    if (from < 0) return false;
     // The oldest stays where it is.
     if (from == 0) return _queries.isNotEmpty;
-    _recalled = from - 1;
-    _search(_queries[_recalled]);
+    _search(_queries[from - 1]);
     return true;
   }
 

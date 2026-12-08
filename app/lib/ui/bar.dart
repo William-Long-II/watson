@@ -189,7 +189,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       case LogicalKeyboardKey.arrowDown:
         _controller.move(1, wrap: true);
       case LogicalKeyboardKey.arrowUp:
-        if (!_controller.recallEarlier()) _controller.move(-1, wrap: true);
+        // Held down, Up moves the highlight: each query put back is
+        // searched again.
+        if (!firstPress || !_controller.recallEarlier()) {
+          _controller.move(-1, wrap: true);
+        }
       case LogicalKeyboardKey.pageDown:
         _controller.move(8);
       case LogicalKeyboardKey.pageUp:
