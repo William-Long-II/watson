@@ -85,6 +85,17 @@ void main() {
       },
     );
 
+    test('not knowing how many screens there are, it is offered', () async {
+      fake = switcher();
+      source = WindowsSource(fake, screens: () => 0);
+      await source.look(tabs: false);
+
+      expect(
+        actions(source.search('notep').single),
+        contains('Move to next screen'),
+      );
+    });
+
     test('with one screen there is nowhere to move it', () async {
       fake = switcher();
       source = WindowsSource(fake, screens: () => 1);
@@ -280,10 +291,20 @@ void main() {
       controller().setQuery('untitled');
       final window = state().selectedResult!;
       expect(window.kind, ResultKind.window);
+      final hiddenBefore = <bool>[];
+      var hides = fakes.window.hides;
+      fakes.switcher.onChange = () {
+        hiddenBefore.add(fakes.window.hides > hides);
+        hides = fakes.window.hides;
+      };
 
       for (final action in window.more) {
         await controller().run(window, action);
       }
+
+      // So the bar is not in front when a window asks to save.
+      expect(hiddenBefore, everyElement(isTrue));
+      expect(hiddenBefore, hasLength(window.more.length));
 
       expect(fakes.switcher.changed, [
         for (final action in window.more) (33, (action as ChangeWindow).change),

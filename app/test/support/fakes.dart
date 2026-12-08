@@ -276,9 +276,14 @@ class FakeWindowSwitcher implements WindowSwitcher {
 
   final changed = <(int, WindowChange)>[];
 
+  /// Called on each [change], for a test that wants to know when.
+  void Function()? onChange;
+
   @override
-  Future<void> change(int windowId, WindowChange change) async =>
-      changed.add((windowId, change));
+  Future<void> change(int windowId, WindowChange change) async {
+    onChange?.call();
+    changed.add((windowId, change));
+  }
 }
 
 class FakeFolderPicker implements FolderPicker {
