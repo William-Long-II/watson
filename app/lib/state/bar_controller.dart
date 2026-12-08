@@ -586,8 +586,9 @@ class BarController extends Notifier<BarState> {
     if (text != null && text != state.query) _search(text);
   }
 
-  /// Takes the last folder off a path in the bar, as [complete] on a
-  /// folder put it there. Any other query is left as it is.
+  /// Goes up from a path in the bar: takes off what was typed after its
+  /// last folder, or that folder when nothing was. Any other query is
+  /// left as it is.
   void goUp() {
     final query = state.query;
     final keyword = ref.read(settingsProvider).keywords[Keyword.files];

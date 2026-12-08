@@ -253,6 +253,42 @@ void main() {
     );
 
     test(
+      'a folder walked before a new scan lists what that scan found',
+      testOn: 'windows',
+      () async {
+        final catalog = FakeFileCatalog()..files = ['$docs\\old.txt'];
+        source = FilesSource(catalog);
+        await source.scan(const [docs]);
+        expect(titles('f $docs\\'), ['old.txt']);
+
+        catalog.files = ['$docs\\new.txt'];
+        await source.scan(const [docs]);
+
+        expect(titles('f $docs\\'), ['new.txt']);
+      },
+    );
+
+    test(
+      'on Linux, folders whose names differ in case are walked apart',
+      testOn: 'linux',
+      () async {
+        source = FilesSource(
+          _Entries([
+            FileEntry(name: 'home', folder: '/', isFolder: true),
+            FileEntry(name: 'a.txt', folder: '/home/u/Work'),
+            FileEntry(name: 'b.txt', folder: '/home/u/work'),
+          ]),
+        );
+        await source.scan(const ['/home']);
+
+        expect(titles('f /'), ['home']);
+        expect(source.search('f /').single.completion, 'f /home/');
+        expect(titles('f /home/u/Work/'), ['a.txt']);
+        expect(titles('f /home/u/work/'), ['b.txt']);
+      },
+    );
+
+    test(
       'files of one kind share an icon; a program has its own',
       testOn: 'windows',
       () async {
@@ -522,4 +558,25 @@ void main() {
     final untouched = Settings.fromJson(const Settings().toJson());
     expect((untouched.files, untouched.fileFolders), (true, null));
   });
+}
+
+/// Whatever entries a test gives it, as they are.
+class _Entries implements FileCatalog {
+  _Entries(this.entries);
+  final List<FileEntry> entries;
+
+  @override
+  Future<List<FileEntry>> scan(List<String> folders) async => entries;
+
+  @override
+  Future<List<FileEntry>> look(
+    List<String> paths,
+    List<String> folders,
+  ) async => const [];
+
+  @override
+  Future<List<FileEntry>?> recall(List<String> folders) async => null;
+
+  @override
+  void forget() {}
 }

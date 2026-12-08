@@ -404,6 +404,18 @@ void main() {
       await tester.pump();
       expect(search(tester).controller!.text, 'g 1${Platform.pathSeparator}2');
       expect(search(tester).focusNode!.hasFocus, isTrue);
+
+      // A path of files goes up a folder.
+      final s = Platform.pathSeparator;
+      await tester.enterText(field(), 'f ${s}a$s');
+      await tester.pump();
+      await tester.enterText(field(), 'f ${s}a${s}b$s');
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(search(tester).controller!.text, 'f ${s}a$s');
     });
 
     testWidgets('Tab in the action list keeps it there', (tester) async {

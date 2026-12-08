@@ -220,8 +220,10 @@ class FilesSource implements SearchSource {
     final _Sought sought;
     if (typed.startsWith('$keyword ')) {
       final wanted = typed.substring(keyword.length).trim();
-      final cut = wanted.lastIndexOf(Platform.pathSeparator);
-      if (cut >= 0) return _walk(wanted, cut);
+      if (wanted.contains(Platform.pathSeparator)) {
+        // As typed, for folders whose names differ only in case.
+        return _walk(query.trimLeft().substring(keyword.length).trim());
+      }
       sought = _Sought(wanted, wanted.split(_spaces), listed, listing: true);
     } else {
       // One letter is in nearly every name.
@@ -266,11 +268,12 @@ class FilesSource implements SearchSource {
     return results;
   }
 
-  /// What is in the folder [wanted] names up to [cut], that the words
-  /// after it fit; all of it when there are none.
-  List<SearchResult> _walk(String wanted, int cut) {
+  /// What is in the folder [wanted] names up to its last separator,
+  /// that the words after it fit; all of it when there are none.
+  List<SearchResult> _walk(String wanted) {
     _wanted = null;
-    final rest = wanted.substring(cut + 1).trim();
+    final cut = wanted.lastIndexOf(Platform.pathSeparator);
+    final rest = wanted.substring(cut + 1).trim().toLowerCase();
     final sought = _Sought(rest, rest.split(_spaces), listed, listing: true);
     final inside =
         (_byFolder ??= _folders())[_folderKey(wanted.substring(0, cut + 1))] ??
@@ -324,11 +327,11 @@ class FilesSource implements SearchSource {
     return byFolder;
   }
 
-  /// [path] in lower case, without a separator at its end unless it is
-  /// all there is.
+  /// [path] without a separator at its end unless it is all there is,
+  /// and in lower case where names do not differ by case alone.
   static String _folderKey(String path) {
     final separator = Platform.pathSeparator;
-    var key = path.toLowerCase();
+    var key = Platform.isLinux ? path : path.toLowerCase();
     while (key.length > 1 && key.endsWith(separator)) {
       key = key.substring(0, key.length - 1);
     }
