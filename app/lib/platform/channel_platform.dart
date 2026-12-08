@@ -319,6 +319,13 @@ class ChannelWindowSwitcher implements WindowSwitcher {
       _channel.invokeMethod<void>('focusWindow', windowId);
 
   @override
+  Future<void> change(int windowId, WindowChange change) =>
+      _channel.invokeMethod<void>('changeWindow', {
+        'window': windowId,
+        'change': change.name,
+      });
+
+  @override
   Future<void> focusTab(BrowserTab tab) async {
     await _channel.invokeMethod<bool>('selectTab', {
       'window': tab.window.id,

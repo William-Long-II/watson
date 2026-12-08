@@ -331,6 +331,12 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           options: window.element == nil ? [.activateAllWindows] : [])
       }
       result(nil)
+    case "changeWindow":
+      let id = (map?["window"] as? NSNumber)?.intValue ?? 0
+      if let element = listed[id]?.element {
+        MainFlutterWindow.change(element, to: map?["change"] as? String ?? "")
+      }
+      result(nil)
     case "listTabs":
       let ids = (call.arguments as? [NSNumber])?.map { $0.intValue } ?? []
       let windows = listed
@@ -529,6 +535,69 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
     }
     return false
+  }
+
+  /// Closes [window] with its own close button, so an app with unsaved
+  /// work still asks; minimises it; or moves it to the next screen.
+  private static func change(_ window: AXUIElement, to change: String) {
+    switch change {
+    case "close":
+      var button: CFTypeRef?
+      if AXUIElementCopyAttributeValue(
+        window, kAXCloseButtonAttribute as CFString, &button) == .success,
+        let button, CFGetTypeID(button) == AXUIElementGetTypeID()
+      {
+        AXUIElementPerformAction(
+          button as! AXUIElement, kAXPressAction as CFString)
+      }
+    case "minimise":
+      AXUIElementSetAttributeValue(
+        window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    case "nextScreen":
+      moveToNextScreen(window)
+    default:
+      break
+    }
+  }
+
+  /// The same place on the next screen, pulled in if it would hang off.
+  /// Accessibility measures down from the main screen's top; AppKit up
+  /// from its bottom.
+  private static func moveToNextScreen(_ window: AXUIElement) {
+    let screens = NSScreen.screens
+    guard screens.count > 1, let main = screens.first,
+      let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
+      let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
+    else { return }
+    let areas = screens.map { screen in
+      CGRect(
+        x: screen.visibleFrame.minX,
+        y: main.frame.maxY - screen.visibleFrame.maxY,
+        width: screen.visibleFrame.width, height: screen.visibleFrame.height)
+    }
+    let middle = CGPoint(x: position.x + size.width / 2, y: position.y + size.height / 2)
+    let at = areas.firstIndex { $0.contains(middle) } ?? 0
+    let from = areas[at]
+    let to = areas[(at + 1) % areas.count]
+    var point = CGPoint(
+      x: max(to.minX, min(position.x - from.minX + to.minX, to.maxX - size.width)),
+      y: max(to.minY, min(position.y - from.minY + to.minY, to.maxY - size.height)))
+    if let value = AXValueCreate(.cgPoint, &point) {
+      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+    }
+  }
+
+  /// A point or size attribute of [window], or nil if it has none.
+  private static func read<T>(
+    _ window: AXUIElement, _ attribute: String, _ type: AXValueType, _ empty: T
+  ) -> T? {
+    var value: CFTypeRef?
+    guard
+      AXUIElementCopyAttributeValue(window, attribute as CFString, &value) == .success,
+      let value, CFGetTypeID(value) == AXValueGetTypeID()
+    else { return nil }
+    var out = empty
+    return AXValueGetValue(value as! AXValue, type, &out) ? out : nil
   }
 
   /// Every app's windows by title, the app in front first. Without

@@ -319,6 +319,9 @@ class BrowserTab {
   final String title;
 }
 
+/// What can be done to another app's window besides bringing it forward.
+enum WindowChange { minimise, nextScreen, close }
+
 /// What is open on the desktop, and bringing it to the front.
 abstract interface class WindowSwitcher {
   /// Other apps' windows, the most recently used first.
@@ -332,6 +335,11 @@ abstract interface class WindowSwitcher {
   Future<void> focus(int windowId);
 
   Future<void> focusTab(BrowserTab tab);
+
+  /// Closes the window as its own close button would, so an app with
+  /// unsaved work still asks; minimises it; or moves it to the next
+  /// screen at the same place on that screen.
+  Future<void> change(int windowId, WindowChange change);
 }
 
 /// The OS's own window for choosing a folder, or a file.

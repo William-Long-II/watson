@@ -12,6 +12,7 @@
 #include <X11/keysym.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstdarg>
 #include <cstring>
@@ -561,22 +562,120 @@ FlValue* list_windows() {
   return found;
 }
 
-// Asks the window manager to bring a window forward, as a taskbar does.
-void focus_window(Window target) {
+// Asks the window manager to do `type` to a window, as a taskbar or a
+// pager would.
+void ask_window_manager(Window target, const char* type, long a, long b,
+                        long c = 0, long d = 0) {
   GdkDisplay* display = gdk_display_get_default();
   XEvent event;
   memset(&event, 0, sizeof(event));
   event.xclient.type = ClientMessage;
   event.xclient.window = target;
-  event.xclient.message_type = atom("_NET_ACTIVE_WINDOW");
+  event.xclient.message_type = atom(type);
   event.xclient.format = 32;
-  event.xclient.data.l[0] = 2;
-  event.xclient.data.l[1] = static_cast<long>(server_time());
+  event.xclient.data.l[0] = a;
+  event.xclient.data.l[1] = b;
+  event.xclient.data.l[2] = c;
+  event.xclient.data.l[3] = d;
   gdk_x11_display_error_trap_push(display);
   XSendEvent(xdisplay(), DefaultRootWindow(xdisplay()), False,
              SubstructureRedirectMask | SubstructureNotifyMask, &event);
   XFlush(xdisplay());
   gdk_x11_display_error_trap_pop_ignored(display);
+}
+
+// Brings a window forward. The 2 says the asking is a pager's.
+void focus_window(Window target) {
+  ask_window_manager(target, "_NET_ACTIVE_WINDOW", 2,
+                     static_cast<long>(server_time()));
+}
+
+// Puts a window at the same place on the next monitor, pulled in if it
+// would hang off. A maximised one is let go first, as the window manager
+// will not move it, and maximised again there.
+void move_to_next_monitor(Window target) {
+  GdkDisplay* display = gdk_display_get_default();
+  const int count = gdk_display_get_n_monitors(display);
+  if (count < 2) return;
+  std::vector<GdkRectangle> areas;
+  for (int i = 0; i < count; i++) {
+    GdkMonitor* monitor = gdk_display_get_monitor(display, i);
+    GdkRectangle area;
+    gdk_monitor_get_workarea(monitor, &area);
+    // GDK counts in its own scaled pixels; X in the screen's.
+    const int scale = gdk_monitor_get_scale_factor(monitor);
+    areas.push_back(GdkRectangle{area.x * scale, area.y * scale,
+                                 area.width * scale, area.height * scale});
+  }
+  gdk_x11_display_error_trap_push(display);
+  Window root;
+  Window child;
+  int x = 0;
+  int y = 0;
+  unsigned int width = 0;
+  unsigned int height = 0;
+  unsigned int border = 0;
+  unsigned int depth = 0;
+  const bool known =
+      XGetGeometry(xdisplay(), target, &root, &x, &y, &width, &height, &border,
+                   &depth) &&
+      XTranslateCoordinates(xdisplay(), target, root, 0, 0, &x, &y, &child);
+  gdk_x11_display_error_trap_pop_ignored(display);
+  if (!known) return;
+
+  const int middle_x = x + static_cast<int>(width) / 2;
+  const int middle_y = y + static_cast<int>(height) / 2;
+  size_t at = 0;
+  for (size_t i = 0; i < areas.size(); i++) {
+    const GdkRectangle& area = areas[i];
+    if (middle_x >= area.x && middle_x < area.x + area.width &&
+        middle_y >= area.y && middle_y < area.y + area.height) {
+      at = i;
+      break;
+    }
+  }
+  const GdkRectangle& from = areas[at];
+  const GdkRectangle& to = areas[(at + 1) % areas.size()];
+  const int left = std::max(
+      to.x, std::min(x - from.x + to.x, to.x + to.width - static_cast<int>(width)));
+  const int top = std::max(
+      to.y, std::min(y - from.y + to.y, to.y + to.height - static_cast<int>(height)));
+
+  const long horizontal =
+      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_HORZ")
+          ? static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ"))
+          : 0;
+  const long vertical =
+      has_atom(target, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT")
+          ? static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))
+          : 0;
+  const bool maximised = horizontal != 0 || vertical != 0;
+  // 0 and 1 take a state away and add it; 2 says a pager asks.
+  if (maximised) {
+    ask_window_manager(target, "_NET_WM_STATE", 0, horizontal, vertical, 2);
+  }
+  // Static gravity (10), so x and y place the window and not its frame;
+  // x and y given (1<<8 | 1<<9); a pager asking (2<<12).
+  ask_window_manager(target, "_NET_MOVERESIZE_WINDOW", 0x230A, left, top);
+  if (maximised) {
+    ask_window_manager(target, "_NET_WM_STATE", 1, horizontal, vertical, 2);
+  }
+}
+
+// Does to a window what Watson's action list asks.
+void change_window(Window target, const char* change) {
+  if (strcmp(change, "close") == 0) {
+    ask_window_manager(target, "_NET_CLOSE_WINDOW",
+                       static_cast<long>(server_time()), 2);
+  } else if (strcmp(change, "minimise") == 0) {
+    GdkDisplay* display = gdk_display_get_default();
+    gdk_x11_display_error_trap_push(display);
+    XIconifyWindow(xdisplay(), target, DefaultScreen(xdisplay()));
+    XFlush(xdisplay());
+    gdk_x11_display_error_trap_pop_ignored(display);
+  } else if (strcmp(change, "nextScreen") == 0) {
+    move_to_next_monitor(target);
+  }
 }
 
 // ---- The channel
@@ -653,6 +752,13 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
   } else if (strcmp(method, "focusWindow") == 0) {
     if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_INT) {
       focus_window(static_cast<Window>(fl_value_get_int(args)));
+    }
+  } else if (strcmp(method, "changeWindow") == 0) {
+    FlValue* change = is_map ? fl_value_lookup_string(args, "change") : nullptr;
+    if (change != nullptr &&
+        fl_value_get_type(change) == FL_VALUE_TYPE_STRING) {
+      change_window(static_cast<Window>(number(args, "window")),
+                    fl_value_get_string(change));
     }
   } else if (strcmp(method, "listTabs") == 0) {
     // No browser here offers its tabs to another program.

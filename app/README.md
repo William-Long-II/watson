@@ -229,6 +229,9 @@ Done:
   shortcut points), Run as administrator, and Uninstall in Settings,
   which opens Installed apps; Watson removes nothing itself. On a Mac,
   Show in folder
+- An open window's action list: Minimise (also Ctrl+Enter), Move to
+  next screen (with more than one), and Close window, which presses
+  the window's own close button so unsaved work is still asked about
 - Apps and files kept current by watching their folders, so a new one
   is found a second or two after it appears; looked through in full
   every half hour besides, and the files kept between launches

@@ -273,6 +273,17 @@ class FakeWindowSwitcher implements WindowSwitcher {
 
   @override
   Future<void> focusTab(BrowserTab tab) async => focusedTabs.add(tab);
+
+  final changed = <(int, WindowChange)>[];
+
+  /// Called on each [change], for a test that wants to know when.
+  void Function()? onChange;
+
+  @override
+  Future<void> change(int windowId, WindowChange change) async {
+    onChange?.call();
+    changed.add((windowId, change));
+  }
 }
 
 class FakeFolderPicker implements FolderPicker {

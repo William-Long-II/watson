@@ -185,6 +185,22 @@ final class FocusWindow extends ResultAction {
   String get label => 'Switch';
 }
 
+/// Minimises, moves or closes an open window.
+final class ChangeWindow extends OutwardAction {
+  const ChangeWindow(this.id, this.change);
+
+  /// See `OpenWindow.id`.
+  final int id;
+  final WindowChange change;
+
+  @override
+  String get label => switch (change) {
+    WindowChange.minimise => 'Minimise',
+    WindowChange.nextScreen => 'Move to next screen',
+    WindowChange.close => 'Close window',
+  };
+}
+
 /// Shows a browser tab, and brings its window to the front.
 final class FocusTab extends ResultAction {
   const FocusTab(this.tab);

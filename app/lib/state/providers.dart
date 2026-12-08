@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -176,7 +177,10 @@ final scriptsSourceProvider = Provider<ScriptsSource>(
 );
 
 final windowsSourceProvider = Provider<WindowsSource>(
-  (ref) => WindowsSource(ref.watch(windowSwitcherProvider)),
+  (ref) => WindowsSource(
+    ref.watch(windowSwitcherProvider),
+    screens: () => PlatformDispatcher.instance.displays.length,
+  ),
 );
 
 final filesSourceProvider = Provider<FilesSource>(
