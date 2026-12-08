@@ -439,11 +439,12 @@ class _Results extends ConsumerWidget {
       );
     }
 
-    if (!numbered) return list(const []);
-    // Which rows are in view changes as the list scrolls.
+    // Built the same way either way, or the list would be made anew and
+    // lose its scroll. Which rows are in view changes as it scrolls.
     return ListenableBuilder(
-      listenable: scroll,
-      builder: (_, _) => list(_rowsInView(sections, scroll)),
+      listenable: numbered ? scroll : const AlwaysStoppedAnimation(0),
+      builder: (_, _) =>
+          list(numbered ? _rowsInView(sections, scroll) : const []),
     );
   }
 }
