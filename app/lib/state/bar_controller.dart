@@ -600,17 +600,24 @@ class BarController extends Notifier<BarState> {
   /// action is one that keeps it open.
   Future<void> run(SearchResult result, ResultAction action) async {
     if (action is NoAction) return;
-    if (result.remembered) ref.read(usageStoreProvider).record(result.id);
+    if (result.remembered && action is! Forget) {
+      ref.read(usageStoreProvider).record(result.id);
+    }
     switch (action) {
       case NoAction():
         return;
       case ShowQuery(:final query):
         return _search(query);
-      case ForgetCopy(:final entry):
-        ref.read(clipboardHistoryProvider).remove(entry);
+      case Forget():
+        switch (action) {
+          case ForgetCopy(:final entry):
+            ref.read(clipboardHistoryProvider).remove(entry);
+          case ForgetNote(:final note):
+            ref.read(noteStoreProvider).delete(note);
+        }
         final at = state.selected;
         _search(state.query);
-        // The row after takes its place, ready to delete in turn.
+        // Whatever row is now in its place.
         return select(at.clamp(0, state.results.length - 1));
       case EditNote():
         _search('');

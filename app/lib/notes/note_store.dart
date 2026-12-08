@@ -107,6 +107,12 @@ class NoteStore {
     _notes = _sorted(found);
   }
 
+  /// Where [note]'s file is; null while notes are kept in memory.
+  String? pathOf(Note note) {
+    final folder = _folder;
+    return _onDisk && folder != null ? _path(folder, note.file) : null;
+  }
+
   /// The text of [note] as it is now, which another app may have
   /// changed since it was listed.
   String read(Note note) {
@@ -168,12 +174,15 @@ class NoteStore {
   void delete(Note note) {
     final folder = _folder;
     if (_onDisk && folder != null) {
+      final file = File(_path(folder, note.file));
       try {
-        File(_path(folder, note.file)).deleteSync();
+        file.deleteSync();
       } on FileSystemException {
-        // Already gone.
+        // Gone already is as good; one that would not go stays listed.
+        if (file.existsSync()) return;
       }
     }
+    _unwritten.remove(note.file);
     _notes = [
       for (final other in _notes)
         if (other.file != note.file) other,
