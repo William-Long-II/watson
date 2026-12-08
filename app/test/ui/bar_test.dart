@@ -351,6 +351,35 @@ void main() {
       },
     );
 
+    testWidgets('deleting a clipboard entry says so, not its name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final fakes = await pumpBar(tester);
+      fakes.history
+        ..addText('keep me')
+        ..addText('secret');
+      await tester.enterText(field(), 'cb');
+      await tester.pump();
+      await withCommand(tester, LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+      // Delete is last; ↑ comes round to it.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      tester.takeAnnouncements();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      final said = [for (final a in tester.takeAnnouncements()) a.message];
+      expect(said.first, 'Deleted');
+      expect(said.where((words) => words.startsWith('secret')), isEmpty);
+      expect(said.last, startsWith('keep me'));
+      expect(fakes.history.entries.single.text, 'keep me');
+      semantics.dispose();
+    });
+
     testWidgets('a result with nothing more has no list', (tester) async {
       final fakes = await pumpBar(tester);
       await tester.enterText(field(), '2+3');
