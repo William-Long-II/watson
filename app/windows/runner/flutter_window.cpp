@@ -11,6 +11,7 @@
 #include <windowsx.h>
 #include <wintrust.h>
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -334,6 +335,50 @@ int64_t WindowId(HWND hwnd) {
 
 HWND WindowFromId(int64_t id) {
   return reinterpret_cast<HWND>(static_cast<intptr_t>(id));
+}
+
+BOOL CALLBACK AddMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM param) {
+  reinterpret_cast<std::vector<HMONITOR>*>(param)->push_back(monitor);
+  return TRUE;
+}
+
+// Puts `target` at the same place on the next monitor, keeping its size
+// where that fits. Placement, not position, so a maximised window comes
+// back maximised there.
+void MoveToNextMonitor(HWND target) {
+  std::vector<HMONITOR> monitors;
+  EnumDisplayMonitors(nullptr, nullptr, AddMonitor,
+                      reinterpret_cast<LPARAM>(&monitors));
+  if (monitors.size() < 2) {
+    return;
+  }
+  const HMONITOR from = MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST);
+  size_t at = 0;
+  while (at < monitors.size() && monitors[at] != from) {
+    at++;
+  }
+  const HMONITOR to = monitors[(at + 1) % monitors.size()];
+  MONITORINFO was{sizeof(was)};
+  MONITORINFO now{sizeof(now)};
+  WINDOWPLACEMENT place{sizeof(place)};
+  if (!GetMonitorInfo(from, &was) || !GetMonitorInfo(to, &now) ||
+      !GetWindowPlacement(target, &place)) {
+    return;
+  }
+  RECT& rect = place.rcNormalPosition;
+  const RECT& area = now.rcWork;
+  const LONG width = (std::min)(rect.right - rect.left, area.right - area.left);
+  const LONG height = (std::min)(rect.bottom - rect.top, area.bottom - area.top);
+  // Same offset into the work area, pulled back in if it would hang off.
+  LONG left = rect.left - was.rcWork.left + area.left;
+  LONG top = rect.top - was.rcWork.top + area.top;
+  left = (std::max)(area.left, (std::min)(left, area.right - width));
+  top = (std::max)(area.top, (std::min)(top, area.bottom - height));
+  rect = {left, top, left + width, top + height};
+  if (place.showCmd == SW_SHOWMINIMIZED) {
+    place.showCmd = SW_SHOWNOACTIVATE;
+  }
+  SetWindowPlacement(target, &place);
 }
 
 // Adds `hwnd` to the list in `param` if it is a window the taskbar
@@ -717,6 +762,27 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           FocusWindow(WindowFromId(id->LongValue()));
+          result->Success();
+        } else if (call.method_name() == "changeWindow") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          const auto window = args
+                                  ? args->find(flutter::EncodableValue("window"))
+                                  : flutter::EncodableMap::const_iterator();
+          const std::string* name =
+              args ? Arg<std::string>(*args, "change") : nullptr;
+          if (!name || window == args->end()) {
+            result->Error("bad-args", "changeWindow takes window and change");
+            return;
+          }
+          const HWND target = WindowFromId(window->second.LongValue());
+          if (*name == "close") {
+            PostMessage(target, WM_CLOSE, 0, 0);
+          } else if (*name == "minimise") {
+            ShowWindowAsync(target, SW_MINIMIZE);
+          } else if (*name == "nextScreen") {
+            MoveToNextMonitor(target);
+          }
           result->Success();
         } else if (call.method_name() == "listTabs") {
           const auto* ids = std::get_if<flutter::EncodableList>(call.arguments());

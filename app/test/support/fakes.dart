@@ -273,6 +273,12 @@ class FakeWindowSwitcher implements WindowSwitcher {
 
   @override
   Future<void> focusTab(BrowserTab tab) async => focusedTabs.add(tab);
+
+  final changed = <(int, WindowChange)>[];
+
+  @override
+  Future<void> change(int windowId, WindowChange change) async =>
+      changed.add((windowId, change));
 }
 
 class FakeFolderPicker implements FolderPicker {

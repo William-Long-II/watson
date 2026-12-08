@@ -7,7 +7,11 @@ import '../search/source.dart';
 /// lists them all, most recently used first; `w words` those whose
 /// title or app has the words.
 class WindowsSource implements SearchSource {
-  WindowsSource(this._switcher);
+  WindowsSource(this._switcher, {int Function()? screens})
+    : _screens = screens ?? (() => 0);
+
+  /// How many screens there are; 0 when that is not known.
+  final int Function() _screens;
 
   /// Settings may change it while the windows stay known.
   String keyword = 'w';
@@ -205,6 +209,11 @@ class WindowsSource implements SearchSource {
       // A window is gone when it closes; there is nothing to remember.
       remembered: false,
       exclusive: listed,
+      more: [
+        ChangeWindow(window.id, WindowChange.minimise),
+        if (_screens() != 1) ChangeWindow(window.id, WindowChange.nextScreen),
+        ChangeWindow(window.id, WindowChange.close),
+      ],
     );
   }
 

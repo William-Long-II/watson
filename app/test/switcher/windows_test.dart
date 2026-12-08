@@ -66,6 +66,36 @@ void main() {
       expect(result.exclusive, isFalse);
     });
 
+    List<String> actions(SearchResult result) => [
+      for (final action in result.more) action.label,
+    ];
+
+    test(
+      'a window can be minimised, moved to the next screen or closed',
+      () async {
+        fake = switcher();
+        source = WindowsSource(fake, screens: () => 2);
+        await source.look(tabs: false);
+
+        expect(actions(source.search('notep').single), [
+          'Minimise',
+          'Move to next screen',
+          'Close window',
+        ]);
+      },
+    );
+
+    test('with one screen there is nowhere to move it', () async {
+      fake = switcher();
+      source = WindowsSource(fake, screens: () => 1);
+      await source.look(tabs: false);
+
+      expect(actions(source.search('notep').single), [
+        'Minimise',
+        'Close window',
+      ]);
+    });
+
     test('finds a window by its app when the title does not say', () async {
       await look();
 
@@ -244,6 +274,24 @@ void main() {
       fakes.window.emit(shown);
       await pumpEventQueue();
     }
+
+    test('a window is changed once the bar has gone', () async {
+      await start();
+      controller().setQuery('untitled');
+      final window = state().selectedResult!;
+      expect(window.kind, ResultKind.window);
+
+      for (final action in window.more) {
+        await controller().run(window, action);
+      }
+
+      expect(fakes.switcher.changed, [
+        for (final action in window.more) (33, (action as ChangeWindow).change),
+      ]);
+      expect(fakes.switcher.changed.last, (33, WindowChange.close));
+      expect(fakes.window.hides, window.more.length);
+      expect(fakes.switcher.focused, isEmpty);
+    });
 
     test('what is open is asked each time the bar comes up', () async {
       await start();

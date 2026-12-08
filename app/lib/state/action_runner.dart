@@ -22,6 +22,8 @@ class ActionRunner {
         opener.open(path);
       case ShowInFolder(:final path):
         opener.reveal(path);
+      case ChangeWindow(:final id, :final change):
+        await _ref.read(windowSwitcherProvider).change(id, change);
       case RunAsAdmin(:final path):
         opener.openAsAdmin(path);
       case ShowInstallFolder(:final path):
