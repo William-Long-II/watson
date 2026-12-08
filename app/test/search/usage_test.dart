@@ -18,6 +18,9 @@ void main() {
 
   UsageStore open() => UsageStore(file: file, now: () => now);
 
+  double learned(UsageStore usage, String typed, String id) =>
+      usage.weightsAfter(typed)?.call(id) ?? 0;
+
   test('something never opened weighs nothing', () {
     expect(open().weight('app:a'), 0);
   });
@@ -30,6 +33,72 @@ void main() {
 
     now = now.add(UsageStore.halfLife);
     expect(usage.weight('app:a'), closeTo(1, 0.001));
+  });
+
+  test('the start of the first word is learned, each start of it', () {
+    final usage = open()..record('app:cal', typed: '  CalENDAR app');
+    double after(String typed) => learned(usage, typed, 'app:cal');
+
+    expect(after('c'), 1);
+    expect(after('cal'), 1);
+    expect(after('cale'), 1);
+    // Only the first four letters of the first word count.
+    expect(after('calendar'), 1);
+    expect(after('calends'), 1);
+    expect(after('cal app'), 1);
+    expect(usage.weightsAfter('x'), isNull);
+    expect(learned(usage, 'c', 'app:other'), 0);
+
+    now = now.add(UsageStore.halfLife);
+    expect(after('c'), closeTo(0.5, 0.001));
+  });
+
+  test('what is learned survives a restart, and Clear forgets it', () {
+    open().record('app:cal', typed: 'cal');
+    expect(learned(open(), 'ca', 'app:cal'), 1);
+
+    open().clear();
+    expect(learned(open(), 'ca', 'app:cal'), 0);
+  });
+
+  test('a file from before anything was learned still reads', () {
+    file.writeAsStringSync(
+      '{"version":1,"entries":{"app:a":{"count":3,'
+      '"last":${now.millisecondsSinceEpoch}}}}',
+    );
+    final usage = open();
+
+    expect(usage.weight('app:a'), 3);
+    expect(learned(usage, 'a', 'app:a'), 0);
+  });
+
+  test('only so much is learned; the longest unused goes first', () {
+    final usage = open();
+    // One letter typed teaches one pair.
+    for (var i = 0; i <= UsageStore.learnedLimit; i++) {
+      now = now.add(const Duration(minutes: 1));
+      usage.record('app:$i', typed: 'q');
+    }
+
+    expect(learned(usage, 'q', 'app:0'), 0);
+    expect(learned(usage, 'q', 'app:1'), greaterThan(0));
+    expect(
+      learned(usage, 'q', 'app:${UsageStore.learnedLimit}'),
+      greaterThan(0),
+    );
+  });
+
+  test('a file whose learning will not read is set aside whole', () {
+    file.writeAsStringSync(
+      '{"version":2,"entries":{"app:a":{"count":3,'
+      '"last":${now.millisecondsSinceEpoch}}},"after":{"a":{"app:a":'
+      '{"count":1,"last":${now.millisecondsSinceEpoch}}},"b":5}}',
+    );
+    final usage = open();
+
+    expect(File('${file.path}.corrupt').existsSync(), isTrue);
+    expect(usage.weight('app:a'), 0);
+    expect(usage.weightsAfter('a'), isNull);
   });
 
   test('counts survive a restart', () {

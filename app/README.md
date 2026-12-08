@@ -119,7 +119,9 @@ and a 110 ms fade as the bar arrives. The values are in
 ## Data
 
 `%APPDATA%\Watson\next\usage.json` holds how often each result was
-opened. It is written beside itself and renamed, and a file that cannot
+opened, and after which first letters of a query (up to four, of the
+first word only, so what follows a keyword is never kept; 1,000 pairs
+at most). It is written beside itself and renamed, and a file that cannot
 be read is set aside as `usage.json.corrupt`.
 
 `clipboard.json` holds the last hundred things copied: text as it was,
@@ -247,7 +249,9 @@ Done:
   be changed in Settings, and no two things may share one
 - Watson's own commands by name: Settings, Clipboard History,
   Snippets, Scenes, Reindex Apps and Files, Quit
-- Fuzzy matching, ranked by match quality and then by use
+- Fuzzy matching, ranked by match quality and then by use, which
+  learns what each start of a query has meant: `c` can come to mean
+  Calendar for one person and Chrome for another
 - Results under headings, with what you open most under "Recent"
 - Light and dark, following Windows
 - Notification-area icon: click to show, right-click for Show,

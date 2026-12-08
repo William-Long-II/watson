@@ -59,6 +59,17 @@ void main() {
     },
   );
 
+  test('opening an app learns what was typed for it', () async {
+    await start();
+    controller().setQuery('Note');
+    final id = state().selectedResult!.id;
+
+    await controller().openSelected();
+
+    expect(fakes.usage.weightsAfter('no')?.call(id), 1);
+    expect(fakes.usage.weightsAfter('x'), isNull);
+  });
+
   test('the list is made once for each app', () async {
     await start();
     controller().setQuery('notep');

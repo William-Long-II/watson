@@ -35,9 +35,14 @@ class SearchEngine {
     // and a space after a keyword says the keyword is finished.
     final normalized = query.trimLeft();
     final ranked = <_Ranked>[];
+    final learnedFor = _usage.weightsAfter(normalized);
     for (final source in _sources) {
       for (final result in source.search(normalized)) {
-        final weight = rankByUse ? _usage.weight(result.id) : 0.0;
+        // What was opened after this same start, when anything was;
+        // otherwise what is opened most.
+        final weight = !rankByUse
+            ? 0.0
+            : learnedFor?.call(result.id) ?? _usage.weight(result.id);
         final bonus = (weight * 100).clamp(0, maxUsageBonus).round();
         ranked.add(_Ranked(result, result.score + bonus, weight));
       }
