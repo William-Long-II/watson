@@ -119,6 +119,58 @@ void main() {
     expect(fakes.opener.opened, ['C:\\apps\\Paint.lnk']);
   });
 
+  testWidgets('Ctrl and a number opens that row, shown while Ctrl is down', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    expect(find.text('3'), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    for (final n in ['1', '2', '3']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    expect(find.text('4'), findsNothing);
+    // More rows than there are.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    expect(fakes.opener.opened, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(fakes.opener.opened.single, endsWith('Paint.lnk'));
+    expect(find.text('3'), findsNothing);
+  });
+
+  testWidgets('Ctrl and 1 opens the first row in view, once scrolled', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(
+      tester,
+      apps: [for (var i = 10; i < 40; i++) 'App $i'],
+    );
+    for (var i = 0; i < 15; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    }
+    await tester.pumpAndSettle();
+    final list = tester.getRect(find.byType(ListView));
+    final firstInView = [
+      for (var i = 10; i < 40; i++)
+        if (title('App $i').evaluate().isNotEmpty &&
+            list.contains(tester.getCenter(title('App $i'))))
+          'App $i',
+    ].first;
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(firstInView, isNot('App 10'));
+    expect(fakes.opener.opened.single, endsWith('$firstInView.lnk'));
+  });
+
   testWidgets('arrowing past the last visible row scrolls it into view', (
     tester,
   ) async {

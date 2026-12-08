@@ -43,7 +43,23 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   /// The result whose action list is open, if one is.
   SearchResult? _actionsOf;
 
+  /// Whether Ctrl (Cmd) is down, so rows show the number that opens them.
+  bool _numbered = false;
+
   BarController get _controller => ref.read(barControllerProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
+  }
+
+  /// Sees every key, wherever focus is, and leaves it to others.
+  bool _onAnyKey(KeyEvent event) {
+    final held = _commandHeld;
+    if (held != _numbered) setState(() => _numbered = held);
+    return false;
+  }
 
   @override
   void didChangeDependencies() {
@@ -58,6 +74,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
     _query.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -201,6 +218,15 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
+      case final key when _commandHeld && _digits.contains(key):
+        if (!firstPress) break;
+        final sections = ref.read(barControllerProvider).sections;
+        final rows = _rowsInView(sections, _scroll);
+        final n = _digits.indexOf(key) % 9;
+        if (n < rows.length) {
+          _controller.select(rows[n]);
+          unawaited(_controller.openSelected());
+        }
       default:
         return KeyEventResult.ignored;
     }
@@ -281,7 +307,10 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                 Expanded(
                   child: Stack(
                     children: [
-                      _Results(scroll: _scroll),
+                      _Results(
+                        scroll: _scroll,
+                        numbered: _numbered && _actionsOf == null,
+                      ),
                       if (_actionsOf case final result?) ...[
                         // A click anywhere else puts the list away.
                         Positioned.fill(
@@ -359,9 +388,12 @@ class _SearchRow extends StatelessWidget {
 }
 
 class _Results extends ConsumerWidget {
-  const _Results({required this.scroll});
+  const _Results({required this.scroll, required this.numbered});
 
   final ScrollController scroll;
+
+  /// Whether rows in view show the number that opens them.
+  final bool numbered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -371,36 +403,90 @@ class _Results extends ConsumerWidget {
     if (sections.isEmpty) return const _Empty();
 
     final controller = ref.read(barControllerProvider.notifier);
-    final rows = <Widget>[];
-    var index = 0;
-    for (final section in sections) {
-      rows.add(_Header(section.title));
-      for (final result in section.results) {
-        final i = index++;
-        rows.add(
-          _Row(
-            key: ValueKey('row-${section.title}-${result.id}'),
-            result: result,
-            icon: icons[result.iconPath],
-            selected: i == selected,
-            onHover: () => controller.select(i),
-            onTap: () {
-              controller.select(i);
-              unawaited(controller.openSelected());
-            },
-          ),
-        );
+    Widget list(List<int> inView) {
+      final rows = <Widget>[];
+      var index = 0;
+      for (final section in sections) {
+        rows.add(_Header(section.title));
+        for (final result in section.results) {
+          final i = index++;
+          final number = inView.indexOf(i) + 1;
+          rows.add(
+            _Row(
+              key: ValueKey('row-${section.title}-${result.id}'),
+              result: result,
+              icon: icons[result.iconPath],
+              selected: i == selected,
+              number: number > 0 ? number : null,
+              onHover: () => controller.select(i),
+              onTap: () {
+                controller.select(i);
+                unawaited(controller.openSelected());
+              },
+            ),
+          );
+        }
       }
+      // At most fifty rows, so they are all built; headings make the
+      // heights uneven, which a lazy list would have to measure.
+      return ListView(
+        controller: scroll,
+        padding: const EdgeInsets.symmetric(vertical: Metrics.listPadding),
+        children: rows,
+      );
     }
-    // At most fifty rows, so they are all built; headings make the
-    // heights uneven, which a lazy list would have to measure.
-    return ListView(
-      controller: scroll,
-      padding: const EdgeInsets.symmetric(vertical: Metrics.listPadding),
-      children: rows,
+
+    if (!numbered) return list(const []);
+    // Which rows are in view changes as the list scrolls.
+    return ListenableBuilder(
+      listenable: scroll,
+      builder: (_, _) => list(_rowsInView(sections, scroll)),
     );
   }
 }
+
+/// The rows at least half in view, at most nine: those Ctrl+1 to
+/// Ctrl+9 open. Heights are fixed, so where each row is needs no
+/// measuring.
+List<int> _rowsInView(List<ResultSection> sections, ScrollController scroll) {
+  if (!scroll.hasClients) return const [];
+  final top = scroll.offset;
+  final bottom = top + scroll.position.viewportDimension;
+  final rows = <int>[];
+  var y = Metrics.listPadding;
+  var index = 0;
+  for (final section in sections) {
+    y += Metrics.headerHeight;
+    for (var i = 0; i < section.results.length; i++, index++) {
+      final middle = y + Metrics.rowHeight / 2;
+      if (middle > bottom || rows.length == 9) return rows;
+      if (middle >= top) rows.add(index);
+      y += Metrics.rowHeight;
+    }
+  }
+  return rows;
+}
+
+const _digits = [
+  LogicalKeyboardKey.digit1,
+  LogicalKeyboardKey.digit2,
+  LogicalKeyboardKey.digit3,
+  LogicalKeyboardKey.digit4,
+  LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
+  LogicalKeyboardKey.digit7,
+  LogicalKeyboardKey.digit8,
+  LogicalKeyboardKey.digit9,
+  LogicalKeyboardKey.numpad1,
+  LogicalKeyboardKey.numpad2,
+  LogicalKeyboardKey.numpad3,
+  LogicalKeyboardKey.numpad4,
+  LogicalKeyboardKey.numpad5,
+  LogicalKeyboardKey.numpad6,
+  LogicalKeyboardKey.numpad7,
+  LogicalKeyboardKey.numpad8,
+  LogicalKeyboardKey.numpad9,
+];
 
 class _Header extends StatelessWidget {
   const _Header(this.title);
@@ -433,6 +519,7 @@ class _Row extends StatelessWidget {
     required this.result,
     required this.icon,
     required this.selected,
+    required this.number,
     required this.onHover,
     required this.onTap,
   });
@@ -440,6 +527,9 @@ class _Row extends StatelessWidget {
   final SearchResult result;
   final ui.Image? icon;
   final bool selected;
+
+  /// Shown, while Ctrl (Cmd) is down, in place of what Enter does.
+  final int? number;
   final VoidCallback onHover;
   final VoidCallback onTap;
 
@@ -546,7 +636,10 @@ class _Row extends StatelessWidget {
             ),
           ] else
             const Spacer(),
-          if (selected && result.action.label.isNotEmpty) ...[
+          if (number != null) ...[
+            const SizedBox(width: 10),
+            KeyCap('$number'),
+          ] else if (selected && result.action.label.isNotEmpty) ...[
             const SizedBox(width: 10),
             const KeyCap('Enter'),
             const SizedBox(width: 6),
