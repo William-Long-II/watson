@@ -56,7 +56,8 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
 
   /// Sees every key, wherever focus is, and leaves it to others.
   bool _onAnyKey(KeyEvent event) {
-    final held = _commandHeld;
+    // Keys let go after the bar hid change nothing.
+    final held = _numberHeld && ref.read(barControllerProvider).visible;
     if (held != _numbered) setState(() => _numbered = held);
     return false;
   }
@@ -218,7 +219,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         if (firstPress) unawaited(_controller.dismiss());
       case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
-      case final key when _commandHeld && _digits.contains(key):
+      case final key when _numberHeld && _digits.contains(key):
         if (!firstPress) break;
         final sections = ref.read(barControllerProvider).sections;
         final rows = _rowsInView(sections, _scroll);
@@ -275,6 +276,8 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         unawaited(_appear.forward(from: 0));
       } else {
         _appear.value = 0;
+        // Ctrl may be let go in another window, unseen.
+        setState(() => _numbered = false);
         // Clearing the query usually chooses another row, which closes
         // it too, but not when that row is first under Recent.
         _closeActions(say: false);
@@ -859,3 +862,7 @@ Widget _clipboardIcon(SearchResult result, Palette palette) {
 bool get _commandHeld =>
     HardwareKeyboard.instance.isControlPressed ||
     HardwareKeyboard.instance.isMetaPressed;
+
+/// Ctrl (Cmd) is down to open a row by number. Windows gives AltGr as
+/// Ctrl and Alt, and AltGr and a digit types a character.
+bool get _numberHeld => _commandHeld && !HardwareKeyboard.instance.isAltPressed;

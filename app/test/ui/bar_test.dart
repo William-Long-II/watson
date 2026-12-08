@@ -143,6 +143,39 @@ void main() {
     expect(find.text('3'), findsNothing);
   });
 
+  testWidgets('AltGr and a number types, and opens nothing', (tester) async {
+    final fakes = await pumpBar(tester);
+
+    // How Windows gives AltGr.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altRight);
+    await tester.pump();
+    expect(find.text('2'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(fakes.opener.opened, isEmpty);
+  });
+
+  testWidgets('the numbers are gone when the bar is next shown', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(fakes.window.hides, 1);
+
+    // Ctrl was let go where the bar could not see it.
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  });
+
   testWidgets('Ctrl and 1 opens the first row in view, once scrolled', (
     tester,
   ) async {
