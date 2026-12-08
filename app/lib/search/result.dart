@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../scenes/scene.dart';
@@ -8,6 +10,10 @@ sealed class ResultAction {
 
   /// The verb shown beside the Enter key, such as "Open".
   String get label;
+
+  /// What the action list asks before running one that cannot be
+  /// taken back; null for the rest.
+  String? get confirm => null;
 }
 
 /// An action carried out once the bar has gone, on other apps or on
@@ -34,6 +40,38 @@ final class ShowInFolder extends OutwardAction {
   String get label => 'Show in folder';
 }
 
+/// Asks which app to open a file with.
+final class OpenWith extends OutwardAction {
+  const OpenWith(this.path);
+  final String path;
+
+  @override
+  String get label => 'Open with…';
+}
+
+/// Shows what the file manager knows about a file or folder.
+final class ShowProperties extends OutwardAction {
+  const ShowProperties(this.path);
+  final String path;
+
+  @override
+  String get label => Platform.isMacOS ? 'Get Info' : 'Properties';
+}
+
+/// Moves a file or folder to the Recycle Bin, or the Trash.
+final class TrashPath extends OutwardAction {
+  const TrashPath(this.path);
+  final String path;
+
+  static final _bin = Platform.isWindows ? 'Recycle Bin' : 'Trash';
+
+  @override
+  String get label => 'Move to $_bin';
+
+  @override
+  String get confirm => 'Enter again to move it to the $_bin';
+}
+
 /// Opens a web address in the default browser.
 final class OpenUrl extends OutwardAction {
   const OpenUrl(this.url, {required this.label});
@@ -45,11 +83,21 @@ final class OpenUrl extends OutwardAction {
 
 /// Puts text on the clipboard.
 final class CopyText extends OutwardAction {
-  const CopyText(this.text);
+  const CopyText(this.text, {this.label = 'Copy'});
   final String text;
 
   @override
-  String get label => 'Copy';
+  final String label;
+}
+
+/// Puts files on the clipboard, as copying them in the file manager
+/// would.
+final class CopyFiles extends OutwardAction {
+  const CopyFiles(this.paths, {required this.label});
+  final List<String> paths;
+
+  @override
+  final String label;
 }
 
 /// Nothing: the row is there to say something, and Enter leaves it be.

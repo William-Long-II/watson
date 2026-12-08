@@ -48,6 +48,21 @@ final _shellExecute = _shell32
         int,
       )
     >('ShellExecuteW');
+final _shObjectProperties = _shell32
+    .lookupFunction<
+      Int32 Function(IntPtr, Uint32, Pointer<Utf16>, Pointer<Utf16>),
+      int Function(int, int, Pointer<Utf16>, Pointer<Utf16>)
+    >('SHObjectProperties');
+final _shOpenWithDialog = _shell32
+    .lookupFunction<
+      Int32 Function(IntPtr, Pointer<Uint8>),
+      int Function(int, Pointer<Uint8>)
+    >('SHOpenWithDialog');
+final _shFileOperation = _shell32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>),
+      int Function(Pointer<Uint8>)
+    >('SHFileOperationW');
 final _getIconInfo = _user32
     .lookupFunction<
       Int32 Function(IntPtr, Pointer<Uint8>),
@@ -292,6 +307,53 @@ bool shellOpen(String path) {
   calloc.free(verb);
   calloc.free(file);
   return result > 32;
+}
+
+/// Shows File Explorer's Properties for [path], on a thread of the
+/// shell's own, and returns.
+bool shellProperties(String path) {
+  _coInitializeEx(nullptr, 2 /* COINIT_APARTMENTTHREADED */);
+  final file = path.toNativeUtf16();
+  final shown = _shObjectProperties(0, 2 /* SHOP_FILEPATH */, file, nullptr);
+  calloc.free(file);
+  return shown != 0;
+}
+
+/// Asks which app should open [path], then opens it with that app.
+/// Waits for the answer, so run it away from the window's thread.
+void shellOpenWith(String path) {
+  _coInitializeEx(nullptr, 2 /* COINIT_APARTMENTTHREADED */);
+  final file = path.toNativeUtf16();
+  // OPENASINFO: the file, no class, then the flags.
+  final info = calloc<Uint8>(24);
+  info.cast<IntPtr>().value = file.address;
+  // OAIF_ALLOW_REGISTRATION and OAIF_EXEC: offer "always use this
+  // app", unticked, and open the file with the one chosen.
+  (info + 16).cast<Uint32>().value = 0x1 | 0x4;
+  _shOpenWithDialog(0, info);
+  calloc.free(info);
+  calloc.free(file);
+}
+
+/// Moves [path] to the Recycle Bin, warning first if it is too big
+/// for the bin and would be deleted for good, and saying so if it
+/// cannot be moved. Takes as long as the move does, so run it away
+/// from the window's thread.
+bool recycle(String path) {
+  // Two nulls end the list of paths; toNativeUtf16 adds the second.
+  final from = (path + String.fromCharCode(0)).toNativeUtf16();
+  // SHFILEOPSTRUCTW as laid out for 64 bits.
+  final op = calloc<Uint8>(56);
+  (op + 8).cast<Uint32>().value = 3; // FO_DELETE
+  (op + 16).cast<IntPtr>().value = from.address;
+  // FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO and
+  // FOF_WANTNUKEWARNING: the action list has already asked.
+  (op + 32).cast<Uint16>().value = 0x4 | 0x10 | 0x40 | 0x4000;
+  final failed = _shFileOperation(op);
+  final aborted = (op + 36).cast<Int32>().value;
+  calloc.free(op);
+  calloc.free(from);
+  return failed == 0 && aborted == 0;
 }
 
 /// Reads icons from the shell's 48 px image list, which is what File

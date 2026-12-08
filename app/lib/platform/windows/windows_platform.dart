@@ -74,6 +74,17 @@ class WindowsOpener implements Opener {
   void reveal(String path) {
     unawaited(Process.start('explorer.exe', ['/select,', path]));
   }
+
+  @override
+  void openWith(String path) {
+    unawaited(Isolate.run(() => shellOpenWith(path)));
+  }
+
+  @override
+  void showProperties(String path) => shellProperties(path);
+
+  @override
+  Future<void> trash(String path) => Isolate.run(() => recycle(path));
 }
 
 UserFolders windowsUserFolders() => UserFolders(

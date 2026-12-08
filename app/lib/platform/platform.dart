@@ -204,6 +204,17 @@ abstract interface class Opener {
 
   /// Shows [path] selected in its folder, in the file manager.
   void reveal(String path);
+
+  /// Asks the user which app to open [path] with.
+  void openWith(String path);
+
+  /// Shows the file manager's Properties, or Get Info, for [path].
+  void showProperties(String path);
+
+  /// Moves [path] to the Recycle Bin, or the Trash. The bar has gone
+  /// by then: Windows says itself when it cannot; elsewhere a failure
+  /// goes unsaid.
+  Future<void> trash(String path);
 }
 
 /// Runs a program of the user's and gives back what it printed.

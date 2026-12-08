@@ -305,13 +305,52 @@ void main() {
       },
     );
 
-    test('a file offers to be shown in its folder; an app does not', () async {
+    test(
+      'a file offers what the file manager would; an app does not',
+      () async {
+        await start();
+        controller().setQuery('notes.txt');
+        expect(
+          [for (final action in state().selectedResult!.more) action.label],
+          [
+            'Show in folder',
+            if (!Platform.isLinux) 'Open with…',
+            'Copy path',
+            'Copy file',
+            Platform.isMacOS ? 'Get Info' : 'Properties',
+            Platform.isWindows ? 'Move to Recycle Bin' : 'Move to Trash',
+          ],
+        );
+
+        controller().setQuery('notebooks');
+        expect([
+          for (final action in state().selectedResult!.more) action.label,
+        ], contains('Copy folder'));
+
+        controller().setQuery('notep');
+        expect(state().selectedResult!.more, isEmpty);
+      },
+    );
+
+    test('each of those reaches the file it is on', () async {
       await start();
       controller().setQuery('notes.txt');
-      expect(state().selectedResult!.more, [isA<ShowInFolder>()]);
+      final file = state().selectedResult!;
+      final path = (file.action as OpenPath).path;
 
-      controller().setQuery('notep');
-      expect(state().selectedResult!.more, isEmpty);
+      for (final action in file.more) {
+        await controller().run(file, action);
+      }
+
+      expect(fakes.opener.revealed, [path]);
+      expect(fakes.opener.openedWith, Platform.isLinux ? isEmpty : [path]);
+      expect(fakes.clipboard.copied, [path]);
+      expect(fakes.clipboard.copiedFiles, [
+        [path],
+      ]);
+      expect(fakes.opener.inspected, [path]);
+      expect(fakes.opener.trashed, [path]);
+      expect(fakes.opener.opened, isEmpty);
     });
 
     test('turned off, no folder is read and no file is listed', () async {

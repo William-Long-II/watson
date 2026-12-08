@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -153,6 +154,95 @@ void main() {
 
     expect(find.text('Enter'), findsNothing);
     expect(find.text('Copy'), findsOneWidget);
+  });
+
+  group('one that cannot be taken back', () {
+    const trash = TrashPath('/docs/report.pdf');
+    const risky = SearchResult(
+      id: 'file:report.pdf',
+      title: 'report.pdf',
+      kind: ResultKind.file,
+      action: OpenPath('/docs/report.pdf'),
+      score: 0,
+      more: [ShowInFolder('/docs/report.pdf'), trash],
+    );
+
+    Future<void> chooseTrash(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    testWidgets('asks first, and runs on a second Enter', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final calls = await pumpList(tester, of: risky);
+      tester.takeAnnouncements();
+
+      await chooseTrash(tester);
+      expect(calls.ran, isEmpty);
+      final question = tester.widget<Text>(find.text(trash.confirm));
+      expect(question.style!.color, Palette.dark.warnText);
+      expect(find.text(trash.label), findsNothing);
+      expect(
+        [for (final said in tester.takeAnnouncements()) said.message],
+        ['${trash.label}, 3 of 3', trash.confirm],
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(calls.ran, [trash]);
+      semantics.dispose();
+    });
+
+    testWidgets('choosing another row puts the question away', (tester) async {
+      final calls = await pumpList(tester, of: risky);
+
+      await chooseTrash(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(calls.ran, isEmpty);
+      expect(find.text(trash.confirm), findsOneWidget);
+    });
+
+    testWidgets('typing puts the question away', (tester) async {
+      final calls = await pumpList(tester, of: risky);
+
+      await chooseTrash(tester);
+      await tester.enterText(find.byType(TextField), 'm');
+      await tester.pump();
+      expect(find.text(trash.label), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(calls.ran, isEmpty);
+    });
+
+    testWidgets('pointing at another row puts the question away', (
+      tester,
+    ) async {
+      await pumpList(tester, of: risky);
+      await chooseTrash(tester);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(find.text('Open')));
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pump();
+
+      expect(find.text(trash.label), findsOneWidget);
+    });
+
+    testWidgets('a click asks too, and a second click runs it', (tester) async {
+      final calls = await pumpList(tester, of: risky);
+
+      await tester.tap(find.text(trash.label));
+      await tester.pump();
+      expect(calls.ran, isEmpty);
+
+      await tester.tap(find.text(trash.confirm));
+      expect(calls.ran, [trash]);
+    });
   });
 
   testWidgets('tells a screen reader which action is chosen', (tester) async {

@@ -146,6 +146,21 @@ class FakeOpener implements Opener {
 
   @override
   void reveal(String path) => revealed.add(path);
+
+  final openedWith = <String>[];
+
+  @override
+  void openWith(String path) => openedWith.add(path);
+
+  final inspected = <String>[];
+
+  @override
+  void showProperties(String path) => inspected.add(path);
+
+  final trashed = <String>[];
+
+  @override
+  Future<void> trash(String path) async => trashed.add(path);
 }
 
 /// Answers with [files] whatever folders it is asked about, and keeps
