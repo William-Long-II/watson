@@ -217,7 +217,8 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       _,
       id,
     ) {
-      if (id != _actionsOf?.id) _closeActions();
+      // The listener below says which row it is.
+      if (id != _actionsOf?.id) _closeActions(say: false);
     });
     // The keyboard stays in the field, so a screen reader is not told
     // which row is chosen unless it is said.
