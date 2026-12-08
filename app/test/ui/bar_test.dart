@@ -119,6 +119,166 @@ void main() {
     expect(fakes.opener.opened, ['C:\\apps\\Paint.lnk']);
   });
 
+  testWidgets('Ctrl and a number opens that row, shown while Ctrl is down', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    expect(find.text('3'), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    for (final n in ['1', '2', '3']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    // In place of what Enter does: only the footer still names it.
+    expect(find.text('Enter'), findsOneWidget);
+    expect(find.text('4'), findsNothing);
+    // More rows than there are.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    expect(fakes.opener.opened, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(fakes.opener.opened.single, endsWith('Paint.lnk'));
+    expect(find.text('3'), findsNothing);
+  });
+
+  testWidgets('AltGr and a number types, and opens nothing', (tester) async {
+    final fakes = await pumpBar(tester);
+
+    // How Windows gives AltGr.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altRight);
+    await tester.pump();
+    expect(find.text('2'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(fakes.opener.opened, isEmpty);
+  });
+
+  testWidgets('the numbers are gone when the bar is next shown', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(fakes.window.hides, 1);
+
+    // Ctrl was let go where the bar could not see it.
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  });
+
+  testWidgets('Ctrl and 1 opens the first row in view, once scrolled', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(
+      tester,
+      apps: [for (var i = 10; i < 40; i++) 'App $i'],
+    );
+    for (var i = 0; i < 15; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    }
+    await tester.pumpAndSettle();
+    final list = tester.getRect(find.byType(ListView));
+    final firstInView = [
+      for (var i = 10; i < 40; i++)
+        if (title('App $i').evaluate().isNotEmpty &&
+            list.contains(tester.getCenter(title('App $i'))))
+          'App $i',
+    ].first;
+
+    final scrolled = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position
+        .pixels;
+    expect(firstInView, isNot('App 10'));
+    // Without a modifier a digit is only typed.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    expect(fakes.opener.opened, isEmpty);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(
+      tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels,
+      scrolled,
+    );
+    // The number sits on the row it opens.
+    expect(
+      tester.getCenter(find.text('1')).dy,
+      closeTo(tester.getCenter(title(firstInView)).dy, 10),
+    );
+    // Scrolled, ten rows are half in view; only nine keys open them.
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('10'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(fakes.opener.opened.single, endsWith('$firstInView.lnk'));
+  });
+
+  testWidgets('scrolled with Ctrl down, the numbers move with the rows', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(
+      tester,
+      apps: [for (var i = 10; i < 40; i++) 'App $i'],
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    final list = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    // Padding, a heading and three rows scrolled past, and [hidden] of
+    // the fourth, App 13: which row is numbered 1.
+    Future<void> numberedOne(double hidden, String app) async {
+      tester
+          .state<ScrollableState>(list)
+          .position
+          .jumpTo(6 + 28 + 38 * 3 + hidden);
+      await tester.pump();
+      expect(
+        tester.getCenter(find.text('1')).dy,
+        closeTo(tester.getCenter(title(app)).dy, 10),
+      );
+    }
+
+    // Less than half of it hidden, it counts; more, and it does not.
+    await numberedOne(16, 'App 13');
+    await numberedOne(25, 'App 14');
+    await numberedOne(10, 'App 13');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(fakes.opener.opened.single, endsWith('App 13.lnk'));
+  });
+
   testWidgets('arrowing past the last visible row scrolls it into view', (
     tester,
   ) async {
