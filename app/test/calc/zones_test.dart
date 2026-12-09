@@ -74,6 +74,11 @@ void main() {
     test('a fixed offset', () {
       expect(answer('now in utc+5:30')!.title, '21:00 in UTC+5:30');
       expect(answer('now in gmt-3')!.subtitle, 'Tuesday, UTC−3');
+      // Two days on, the weekday is named.
+      expect(
+        answer('11pm utc-12 in utc+14')!.title,
+        '01:00 Thursday in UTC+14',
+      );
       expect(answer('now in utc+15'), isNull);
     });
 
@@ -163,6 +168,26 @@ void main() {
       expect(at(london, DateTime.utc(2026, 10, 25, 1)), Duration.zero);
     });
 
+    test('a change before midnight, or after the day it names', () {
+      // Nuuk changes at 01:00 UTC on the last Sunday of March: -1 on -2's
+      // clock; Jerusalem at 02:00 the Friday before, written 26 hours on.
+      const nuuk = '<-02>2<-01>,M3.5.0/-1,M10.5.0/0';
+      expect(
+        at(nuuk, DateTime.utc(2026, 3, 29, 0, 59)),
+        const Duration(hours: -2),
+      );
+      expect(at(nuuk, DateTime.utc(2026, 3, 29, 1)), const Duration(hours: -1));
+      const jerusalem = 'IST-2IDT,M3.4.4/26,M10.5.0';
+      expect(
+        at(jerusalem, DateTime.utc(2026, 3, 26, 23, 59)),
+        const Duration(hours: 2),
+      );
+      expect(
+        at(jerusalem, DateTime.utc(2026, 3, 27)),
+        const Duration(hours: 3),
+      );
+    });
+
     test('southern summer time spans the new year', () {
       const sydney = 'AEST-10AEDT,M10.1.0,M4.1.0/3';
       expect(at(sydney, DateTime.utc(2026, 1, 15)), const Duration(hours: 11));
@@ -183,7 +208,10 @@ void main() {
 
   group('a TZif file', () {
     /// Version 2: an empty first block, then two changes and a rule.
-    Uint8List file({String footer = 'GMT0BST,M3.5.0/1,M10.5.0'}) {
+    Uint8List file({
+      String footer = 'GMT0BST,M3.5.0/1,M10.5.0',
+      List<int> changes = const [0, 1000000],
+    }) {
       final out = BytesBuilder();
       void header(List<int> counts) {
         out.add('TZif2'.codeUnits);
@@ -196,11 +224,12 @@ void main() {
       header([0, 0, 0, 0, 1, 4]);
       out.add([0, 0, 0, 0, 0, 0]);
       out.add('LMT\x00'.codeUnits);
-      header([0, 0, 0, 2, 2, 8]);
-      for (final change in [0, 1000000]) {
+      header([0, 0, 0, changes.length, 2, 8]);
+      for (final change in changes) {
         out.add((ByteData(8)..setInt64(0, change)).buffer.asUint8List());
       }
-      out.add([1, 0]);
+      // Summer from the first change, then each in turn.
+      out.add([for (var i = 0; i < changes.length; i++) (i + 1) % 2]);
       for (final (offset, summer) in [(0, 0), (3600, 1)]) {
         out.add((ByteData(4)..setInt32(0, offset)).buffer.asUint8List());
         out.add([summer, 0]);
@@ -219,6 +248,26 @@ void main() {
       expect(zone.offsetAt(seconds(1000001)), Duration.zero);
       expect(zone.offsetAt(summer), const Duration(hours: 1));
       expect(zone.offsetAt(winter), Duration.zero);
+    });
+
+    test('a time between earlier changes', () {
+      final zone = Zone.parse(
+        file(changes: [0, 100, 200, 300, 400, 500, 600, 700]),
+      )!;
+      DateTime seconds(int s) =>
+          DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true);
+      for (final (at, summer) in [
+        (50, true),
+        (150, false),
+        (299, true),
+        (300, false),
+        (450, true),
+        (650, true),
+        (750, false),
+      ]) {
+        final expected = summer ? const Duration(hours: 1) : Duration.zero;
+        expect(zone.offsetAt(seconds(at)), expected, reason: '$at');
+      }
     });
 
     test('without a rule, the last change holds', () {
@@ -349,6 +398,9 @@ void main() {
       addTearDown(container.dispose);
       final controller = container.read(barControllerProvider.notifier);
       await controller.start();
+
+      controller.setQuery('3pm in atlantis');
+      expect(container.read(barControllerProvider).results, isEmpty);
 
       controller.setQuery('3pm pst in utc');
       expect(
