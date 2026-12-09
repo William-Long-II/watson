@@ -24,14 +24,15 @@ class EverythingFinder implements FileFinder {
   /// The newest that match, and those whose names start with the first
   /// word however old: the newest alone would cut `readme` from `re`.
   @override
-  Future<List<FileEntry>?> find(List<String> words, int limit) async {
+  Future<List<FileEntry>?> find(
+    List<String> words,
+    int limit, {
+    Set<String> kinds = const {},
+    bool folders = false,
+  }) async {
     if (!ready) return null;
-    final query = everythingQuery(words);
-    if (query.isEmpty) return const [];
-    final asks = [
-      (query, _byDateModified, limit),
-      ('startwith:$query', _byName, limit ~/ 3),
-    ];
+    final asks = everythingAsks(words, limit, kinds: kinds, folders: folders);
+    if (asks.isEmpty) return const [];
     final windows = this.windows;
     final List<Uint8List>? replies;
     try {
@@ -48,6 +49,27 @@ class EverythingFinder implements FileFinder {
           if (seen.add(file.path.toLowerCase())) file,
     ];
   }
+}
+
+/// What Everything is asked for [words] (search, order, how many): the
+/// newest that match, and those that start with the first word.
+List<(String, int, int)> everythingAsks(
+  List<String> words,
+  int limit, {
+  Set<String> kinds = const {},
+  bool folders = false,
+}) {
+  final named = everythingQuery(words);
+  final query = [
+    named,
+    if (kinds.isNotEmpty) 'ext:${kinds.join(';')}',
+    if (folders) 'folder:',
+  ].where((part) => part.isNotEmpty).join(' ');
+  if (query.isEmpty) return const [];
+  return [
+    (query, _byDateModified, limit),
+    if (named.isNotEmpty) ('startwith:$query', _byName, limit ~/ 3),
+  ];
 }
 
 const everythingWindows = [

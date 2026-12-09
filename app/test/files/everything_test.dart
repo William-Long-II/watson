@@ -71,6 +71,20 @@ void main() {
     );
   });
 
+  test('a kind of file, or folders alone, is asked for too', () {
+    expect(everythingAsks(['report'], 300, kinds: {'pdf', 'docx'}), [
+      ('"report" ext:pdf;docx', 14, 300),
+      ('startwith:"report" ext:pdf;docx', 1, 100),
+    ]);
+    expect(
+      everythingAsks(['report'], 300, folders: true).first.$1,
+      '"report" folder:',
+    );
+    // A kind alone has no first word to start with.
+    expect(everythingAsks([], 300, kinds: {'pdf'}), [('ext:pdf', 14, 300)]);
+    expect(everythingAsks(['"'], 300), isEmpty);
+  });
+
   group("Everything's reply", () {
     test('is files and folders, as the walk would find them', () {
       final found = readEverythingReply(
