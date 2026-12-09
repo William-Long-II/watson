@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/calc/calculator_source.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:watson/calc/dates.dart';
 import 'package:watson/search/result.dart';
+import 'package:watson/state/bar_controller.dart';
+
+import '../support/fakes.dart';
 
 void main() {
   // A Tuesday.
@@ -50,6 +54,11 @@ void main() {
     expect(title('days since 2026-12-15'), 'in 7 days');
     expect(title('days until tomorrow'), '1 day');
     expect(title('days until today'), 'Today');
+    expect(title('days till 2026-12-15'), '7 days');
+    expect(title('days to 2026-12-15'), '7 days');
+    // Across the clocks going forward: days are counted, not hours.
+    expect(title('days until 2027-04-01'), '114 days');
+    expect(title('2027-11-15 - 2027-10-15'), '31 days');
   });
 
   test('two days apart', () {
@@ -96,6 +105,7 @@ void main() {
     expect(DateOrder.of('en-CA'), DateOrder.yearMonthDay);
     expect(DateOrder.of('fr_CA'), DateOrder.yearMonthDay);
     expect(DateOrder.of('fr_FR'), DateOrder.dayMonthYear);
+    expect(DateOrder.of('es_US'), DateOrder.dayMonthYear);
   });
 
   test('anything else is not a date', () {
@@ -112,6 +122,26 @@ void main() {
     expect(answer('today - 8000 years'), isNull);
     expect(answer('1500-05-03'), isNull);
     expect(answer('today'), isNull);
+    expect(answer('1 2 2026'), isNull);
+  });
+
+  group('in the bar', () {
+    test("counts from the bar's today, in the locale's order", () async {
+      // Not this machine's today, so the bar's own clock cannot pass.
+      final fakes = Fakes(now: () => DateTime(2030, 6, 3, 9))
+        ..dateOrder = DateOrder.monthDayYear;
+      final container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      final controller = container.read(barControllerProvider.notifier);
+      await controller.start();
+      String first(String query) {
+        controller.setQuery(query);
+        return container.read(barControllerProvider).results.first.title;
+      }
+
+      expect(first('today + 1d'), 'Tuesday, June 4, 2030');
+      expect(first('weekday of 1/2/2027'), 'Saturday');
+    });
   });
 
   group('in the calculator', () {
@@ -120,8 +150,12 @@ void main() {
       for (final result in source.search(query)) result.title,
     ];
 
-    test('a date alone is its day, not a sum', () {
+    test('a date alone is its day, not a sum, and copies as ISO', () {
       expect(titles('2027-01-01'), ['Friday 1 January 2027']);
+      expect(
+        source.search('8.12.2026').single.action,
+        isA<CopyText>().having((a) => a.text, 'text', '2026-12-08'),
+      );
     });
 
     test('a day no calendar has is nothing, not a sum', () {
