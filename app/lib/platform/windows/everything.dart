@@ -33,7 +33,13 @@ class EverythingFinder implements FileFinder {
       ('startwith:$query', _byName, limit ~/ 3),
     ];
     final windows = this.windows;
-    final replies = await Isolate.run(() => _ask(windows, asks));
+    final List<Uint8List>? replies;
+    try {
+      replies = await Isolate.run(() => _ask(windows, asks));
+    } on Object {
+      // Whatever went wrong, the walk answers instead.
+      return null;
+    }
     if (replies == null) return null;
     final seen = <String>{};
     return [

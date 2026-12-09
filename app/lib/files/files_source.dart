@@ -456,6 +456,11 @@ class FilesSource implements SearchSource {
     }
   }
 
+  /// [path] as it is compared with another: Linux keeps names that
+  /// differ only in case apart.
+  static String _samePath(String path) =>
+      Platform.isLinux ? path : path.toLowerCase();
+
   /// Those of [files] that [sought] fits, best first, each path once.
   static List<(FileEntry, FuzzyMatch)> _matched(
     List<FileEntry> files,
@@ -465,7 +470,7 @@ class FilesSource implements SearchSource {
     final seen = <String>{};
     for (final file in files) {
       final match = _match(sought.words, file.key, scattered: sought.listing);
-      if (match != null && seen.add(file.path.toLowerCase())) {
+      if (match != null && seen.add(_samePath(file.path))) {
         best.add(file, match);
       }
     }

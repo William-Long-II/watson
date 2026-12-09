@@ -113,6 +113,19 @@ void main() {
       expect(identical(found[0].folder, found[1].folder), isTrue);
     });
 
+    test('a reply cut short or garbled is nothing, not an error', () {
+      Uint8List changed(int at, int value) {
+        final bytes = reply([('a', 'C:', 0, 0)]);
+        ByteData.sublistView(bytes).setUint32(at, value, Endian.little);
+        return bytes;
+      }
+
+      // More items than it holds; an item past its end; a name longer.
+      expect(readEverythingReply(changed(4, 5)), isEmpty);
+      expect(readEverythingReply(changed(24, 4000)), isEmpty);
+      expect(readEverythingReply(changed(28, 4000)), isEmpty);
+    });
+
     test('anything else is nothing', () {
       expect(readEverythingReply(Uint8List(4)), isEmpty);
       expect(
@@ -218,6 +231,17 @@ void main() {
       expect(titles('f report'), ['Asking Everything…']);
     });
 
+    test('names that differ only in case are one file, but on Linux', () async {
+      finder.files = [
+        FileEntry(name: 'Report.txt', folder: '/d'),
+        FileEntry(name: 'report.txt', folder: '/d'),
+      ];
+      titles('f report');
+      await source.answer();
+      final cased = titles('f report').where((t) => t.endsWith('rt.txt'));
+      expect(cased, hasLength(Platform.isLinux ? 2 : 1));
+    });
+
     test('a row from it opens the file', () async {
       finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
       source.search('f report');
@@ -229,12 +253,15 @@ void main() {
 
   test('asks a window that answers as Everything does', () async {
     const name = 'WatsonEverythingStandIn';
-    final served = Isolate.run(() => _standIn(name, loaded: true));
+    final served = Isolate.run(() => _standIn(name, 'answers'));
     final finder = EverythingFinder(windows: const [name]);
     for (var i = 0; i < 200 && !finder.ready; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(finder.ready, isTrue);
+
+    // Nothing left to ask for, so it is not asked.
+    expect(await finder.find(['"*'], 300), isEmpty);
 
     final found = await finder.find(['annual', 'report'], 300);
 
@@ -254,13 +281,27 @@ void main() {
 
   test('nothing from one still reading its index', () async {
     const name = 'WatsonEverythingLoading';
-    final served = Isolate.run(() => _standIn(name, loaded: false));
+    final served = Isolate.run(() => _standIn(name, 'loading'));
     final finder = EverythingFinder(windows: const [name]);
     for (var i = 0; i < 200 && !finder.ready; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(await finder.find(['report'], 300), isNull);
     expect(await served, isNull);
+  }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
+
+  test('nothing from one that takes the query and never answers', () async {
+    const name = 'WatsonEverythingSilent';
+    final served = Isolate.run(() => _standIn(name, 'silent'));
+    final finder = EverythingFinder(windows: const [name]);
+    for (var i = 0; i < 200 && !finder.ready; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final asked = Stopwatch()..start();
+    expect(await finder.find(['report'], 300), isNull);
+    expect(asked.elapsed, lessThan(const Duration(seconds: 3)));
+    // Given up on after the first, so the second is not sent.
+    expect(await served, hasLength(1));
   }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
 }
 
@@ -336,10 +377,10 @@ final _dispatch = _user32
 final _asked = <(String, int, int, int)>[];
 int _firstId = 0;
 int _standInWindow = 0;
-bool _loaded = true;
+String _mode = 'answers';
 
 int _serve(int window, int message, int wParam, int lParam) {
-  if (message == 0x400 && wParam == 401) return _loaded ? 1 : 0;
+  if (message == 0x400 && wParam == 401) return _mode == 'loading' ? 0 : 1;
   if (message != 0x4A) return _default(window, message, wParam, lParam);
   final copy = Pointer<Uint8>.fromAddress(lParam);
   if (copy.cast<IntPtr>().value != 18) return 0;
@@ -350,6 +391,7 @@ int _serve(int window, int message, int wParam, int lParam) {
     query[5],
     query[6],
   ));
+  if (_mode == 'silent') return 1;
   final answer = reply([('Annual report.pdf', r'C:\Users\sam', 0, 0x20)]);
   // A late answer to the ask before this one, which is not this one's.
   if (_asked.length == 1) _firstId = query[1];
@@ -377,8 +419,8 @@ void _reply(int to, int id, Uint8List answer) {
 
 /// A hidden window of class [name] that answers one query, as
 /// Everything would, and says what it was asked.
-List<(String, int, int, int)>? _standIn(String name, {required bool loaded}) {
-  _loaded = loaded;
+List<(String, int, int, int)>? _standIn(String name, String mode) {
+  _mode = mode;
   final proc =
       NativeCallable<
         IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr)
@@ -391,7 +433,15 @@ List<(String, int, int, int)>? _standIn(String name, {required bool loaded}) {
   _register(type);
   _standInWindow = _create(0, kind, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, nullptr);
   final message = calloc<Uint8>(64);
-  final until = DateTime.now().add(Duration(seconds: loaded ? 5 : 1));
+  final until = DateTime.now().add(
+    Duration(
+      seconds: switch (mode) {
+        'answers' => 5,
+        'silent' => 2,
+        _ => 1,
+      },
+    ),
+  );
   while (_asked.length < 2 && DateTime.now().isBefore(until)) {
     while (_peek(message, 0, 0, 0, 1) != 0) {
       _dispatch(message);
