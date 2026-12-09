@@ -305,7 +305,10 @@ class FakeFileFinder implements FileFinder {
   final asked = <List<String>>[];
 
   @override
-  String get name => 'Everything';
+  String name = 'Everything';
+
+  @override
+  String reach = 'on every disk';
 
   @override
   bool get ready => running;

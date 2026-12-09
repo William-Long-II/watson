@@ -16,6 +16,7 @@ import 'platform/frame_probe.dart';
 import 'platform/linux/linux_platform.dart';
 import 'platform/linux/linux_update.dart';
 import 'platform/macos/mac_update.dart';
+import 'platform/macos/spotlight.dart';
 import 'platform/macos/macos_platform.dart';
 import 'platform/windows/everything.dart';
 import 'platform/windows/icu_zones.dart';
@@ -88,7 +89,11 @@ void main(List<String> arguments) {
         ),
       ),
       if (Platform.isWindows)
-        fileFinderProvider.overrideWithValue(EverythingFinder()),
+        fileFinderProvider.overrideWithValue(EverythingFinder())
+      else if (Platform.isMacOS)
+        fileFinderProvider.overrideWithValue(
+          SpotlightFinder(home: Platform.environment['HOME'] ?? ''),
+        ),
       zoneDataProvider.overrideWithValue(
         Platform.isWindows ? IcuZoneData() : TzifZoneData(),
       ),

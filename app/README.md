@@ -261,6 +261,10 @@ Done:
 - A kind of file after `f`: `f report .pdf` or `f .pdf report` finds
   PDFs alone, `f .pdf .docx` either; `f folder: report` or `f report\`
   (a separator after a name, not a path) finds folders alone.
+- On a Mac, files across the home folder are found through Spotlight
+  (`mdfind`), beside what the folders hold, less Library and hidden
+  folders (iCloud Drive is kept); if it fails, the folders answer for
+  a minute.
 - On Windows, when Everything (voidtools) is running, files are found
   through it on every disk (the newest that match, and those whose names
   start with what is typed) beside what the folders hold;
