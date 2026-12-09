@@ -239,6 +239,8 @@ class FilesSource implements SearchSource {
   static bool _isPath(String typed) =>
       typed.startsWith(Platform.pathSeparator) ||
       typed.startsWith('~') ||
+      typed.startsWith('.${Platform.pathSeparator}') ||
+      typed.startsWith('..${Platform.pathSeparator}') ||
       RegExp('^[a-z]:').hasMatch(typed);
 
   /// As many as this are looked through in one go, at once: a
@@ -310,6 +312,7 @@ class FilesSource implements SearchSource {
       final narrowed =
           _answered != null &&
           _answered!.listing == sought.listing &&
+          _answered!.filters == sought.filters &&
           sought.text.startsWith(_answered!.text);
       results = _rows(
         _matched([if (narrowed) ..._found, ..._walked(sought)], sought),
@@ -622,9 +625,17 @@ class _Sought {
   final Set<String> kinds;
   final bool folders;
 
+  /// What [fits] asks, to compare: what was found for other filters is
+  /// no start for these, as `.p` is none for `.pdf`.
+  String get filters => '${(kinds.toList()..sort()).join(' ')}|$folders';
+
   bool fits(FileEntry file) {
     if (folders && !file.isFolder) return false;
     if (kinds.isEmpty) return true;
+    // A name that is all dot and kind, as `.gitignore` or `.git` is.
+    if (file.key.startsWith('.') && kinds.contains(file.key.substring(1))) {
+      return true;
+    }
     if (file.isFolder) return false;
     final dot = file.key.lastIndexOf('.');
     return dot > 0 && kinds.contains(file.key.substring(dot + 1));

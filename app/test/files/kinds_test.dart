@@ -20,6 +20,7 @@ void main() {
           r'C:\d\report.pdf.txt',
           r'C:\d\notes.pdf',
           r'C:\d\old.pdf\',
+          r'C:\d\plan.p',
         ],
       finder: finder,
       inOneGo: inOneGo,
@@ -85,6 +86,8 @@ void main() {
       final root = Platform.isWindows ? r'c:\d\' : '/d/';
       expect(titles('f $root'), isNot(['reports']));
       expect(titles('f ~$separator'), ['No file known in this folder']);
+      expect(titles('f ..$separator'), ['No file known in this folder']);
+      expect(titles('f .$separator'), ['No file known in this folder']);
     });
   });
 
@@ -107,6 +110,40 @@ void main() {
     await source.answer();
     expect(finder.filters.last.$1, isEmpty);
     expect(finder.filters.last.$2, isTrue);
+  });
+
+  test('a name that is all dot and kind is found by it', () async {
+    final finder = FakeFileFinder()
+      ..files = [
+        FileEntry(name: '.gitignore', folder: r'D:\x'),
+        FileEntry(name: '.git', folder: r'D:\x', isFolder: true),
+        FileEntry(name: 'notes.git.txt', folder: r'D:\x'),
+      ];
+    await fill(finder: finder);
+    titles('f .gitignore');
+    await source.answer();
+    expect(titles('f .gitignore'), ['.gitignore']);
+    titles('f .git');
+    await source.answer();
+    expect(titles('f .git'), ['.git']);
+  });
+
+  test('what was found for one kind is no start for another', () async {
+    await fill(inOneGo: 0);
+    titles('f .p');
+    await source.answer();
+    expect(titles('f .p'), ['plan.p']);
+    expect(titles('f .pdf'), ['Looking through 8 files…']);
+  });
+
+  test('folders alone are looked for again after the same words', () async {
+    await fill(inOneGo: 0);
+    titles('f report');
+    await source.answer();
+    titles('f report$separator');
+    expect(source.waiting, isTrue);
+    await source.answer();
+    expect(titles('f report$separator'), ['reports']);
   });
 
   test('a long list is looked through for the kind too', () async {
