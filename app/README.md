@@ -258,6 +258,10 @@ Done:
   folder. Its action list also has Open with… (not on Linux), Copy
   path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
+- `f` and a space with nothing more lists the files opened lately, newest
+  first, from the OS's own record: Recent Items on Windows, the last-used
+  dates Spotlight keeps on a Mac (the last month, in the home folder), and
+  `recently-used.xbel` on Linux. Files that have gone are left out.
 - A kind of file after `f`: `f report .pdf` or `f .pdf report` finds
   PDFs alone, `f .pdf .docx` either; `f folder: report` or `f report\`
   (a separator after a name, not a path) finds folders alone.

@@ -10,6 +10,7 @@ import 'calc/tzif.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'files/folder_watch.dart';
+import 'files/recent_files.dart';
 import 'notes/note_store.dart';
 import 'platform/channel_platform.dart';
 import 'platform/frame_probe.dart';
@@ -31,6 +32,22 @@ import 'timings.dart';
 import 'ui/app.dart';
 import 'update/update_feed.dart';
 import 'version.dart';
+
+/// Where each OS records the files opened lately.
+RecentFiles _recentFiles() {
+  final env = Platform.environment;
+  final home = env['HOME'] ?? '';
+  return OsRecentFiles(
+    Platform.isWindows
+        ? () => windowsRecent('${env['APPDATA']}\\Microsoft\\Windows\\Recent')
+        : Platform.isMacOS
+        ? () => macRecent(home)
+        : () => linuxRecent(
+            '${env['XDG_DATA_HOME'] ?? '$home/.local/share'}'
+            '/recently-used.xbel',
+          ),
+  );
+}
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,6 +105,7 @@ void main(List<String> arguments) {
           folder: Directory(at('updates')),
         ),
       ),
+      recentFilesProvider.overrideWithValue(_recentFiles()),
       if (Platform.isWindows)
         fileFinderProvider.overrideWithValue(EverythingFinder())
       else if (Platform.isMacOS)

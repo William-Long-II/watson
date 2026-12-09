@@ -4,6 +4,7 @@ import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
 import 'folder_watch.dart';
+import 'recent_files.dart';
 
 /// A file or folder the bar can open.
 class FileEntry {
@@ -71,7 +72,22 @@ abstract interface class FileFinder {
 /// well, and only on letters typed together; `f words` lists files
 /// alone and matches more loosely.
 class FilesSource implements SearchSource {
-  FilesSource(this._catalog, {this.home, this.inOneGo = 20000, this.finder});
+  FilesSource(
+    this._catalog, {
+    this.home,
+    this.inOneGo = 20000,
+    this.finder,
+    this.recents,
+  });
+
+  /// What [keyword] with nothing after it lists.
+  final RecentFiles? recents;
+  List<FileEntry>? _recent;
+
+  /// Since [_recent] was read; it is read again when older than
+  /// [_recentFor], and shown as it was until then.
+  final _recentAge = Stopwatch();
+  static const _recentFor = Duration(seconds: 10);
 
   /// Asked in place of the walk while it is [FileFinder.ready].
   final FileFinder? finder;
@@ -292,6 +308,8 @@ class FilesSource implements SearchSource {
       sought = _Sought(words, words.split(_spaces), shown, listing: false);
     }
 
+    if (sought.anything && recents != null) return _recentRows(sought);
+
     final asking = finding;
     if (asking != _byFinder) {
       // What the other way found is no answer for this one.
@@ -332,6 +350,27 @@ class FilesSource implements SearchSource {
               ? 'Asking ${finder!.name}…'
               : 'Looking through $count files…',
           _files.isEmpty && !asking ? 'Choose folders in Settings' : null,
+        ),
+      );
+    }
+    return results;
+  }
+
+  /// The files opened lately, as last read; [answer] reads them again.
+  List<SearchResult> _recentRows(_Sought sought) {
+    final recent = _recent;
+    _wanted = recent == null || _recentAge.elapsed > _recentFor ? sought : null;
+    final results = _rows([
+      for (final (i, file) in (recent ?? const <FileEntry>[]).indexed)
+        (file, FuzzyMatch(recent!.length - i, const [])),
+    ], sought);
+    if (results.isEmpty) {
+      results.add(
+        _none(
+          recent == null
+              ? 'Looking for files opened lately…'
+              : 'No file opened lately',
+          'Type a name to find one',
         ),
       );
     }
@@ -416,6 +455,18 @@ class FilesSource implements SearchSource {
     final sought = _wanted;
     if (sought == null) return false;
     final mine = _looking = Object();
+    final recents = this.recents;
+    if (sought.anything && recents != null) {
+      final recent = await recents.recent(listed);
+      if (!identical(mine, _looking)) return false;
+      _recent = recent;
+      _recentAge
+        ..reset()
+        ..start();
+      _learnIcons(recent);
+      if (_wanted == sought) _wanted = null;
+      return true;
+    }
     final finder = this.finder;
     if (_byFinder && finder != null) {
       final found = await finder.find(
@@ -464,12 +515,17 @@ class FilesSource implements SearchSource {
   bool _answer(_Sought sought, List<(FileEntry, FuzzyMatch)> hits) {
     _answered = sought;
     _found = [for (final (file, _) in hits) file];
-    for (final file in _found) {
+    _learnIcons(_found);
+    if (_wanted == sought) _wanted = null;
+    return true;
+  }
+
+  /// The first file of each kind [files] has gives that kind's icon.
+  void _learnIcons(List<FileEntry> files) {
+    for (final file in files) {
       final kind = _kind(file);
       if (kind != null) _icons.putIfAbsent(kind, () => file.path);
     }
-    if (_wanted == sought) _wanted = null;
-    return true;
   }
 
   static void _look(
@@ -653,6 +709,10 @@ class _Sought {
 
   /// Whether files alone are listed, and matched more loosely.
   final bool listing;
+
+  /// Whether nothing was typed after the keyword.
+  bool get anything =>
+      listing && words.length == 1 && words.first.isEmpty && !folders;
 
   @override
   bool operator ==(Object other) =>

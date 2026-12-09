@@ -63,6 +63,48 @@ class SpotlightFinder implements FileFinder {
 
 const mdfind = '/usr/bin/mdfind';
 
+/// Files in [home] used in the last month, newest first.
+Future<List<String>> macRecent(
+  String home, {
+  SpotlightRun run = runMdfind,
+}) async {
+  final records = await run(
+    [
+      '-0',
+      '-onlyin',
+      home,
+      '-attr',
+      'kMDItemLastUsedDate',
+      r'kMDItemLastUsedDate >= $time.today(-30)',
+    ],
+    _mostRecent,
+    (record) => spotlightKeeps(lastUsed(record).$1, home),
+  );
+  final used = [for (final record in records ?? const []) lastUsed(record)]
+    ..sort((a, b) => (b.$2 ?? _never).compareTo(a.$2 ?? _never));
+  return [for (final (path, _) in used) path];
+}
+
+/// More than are listed, as some have gone since.
+const _mostRecent = 200;
+final _never = DateTime.utc(1970);
+
+/// The path and date in what `mdfind -attr kMDItemLastUsedDate` gives
+/// for a file: `/a/b.txt   kMDItemLastUsedDate = 2026-01-02 03:04:05 +0000`.
+(String, DateTime?) lastUsed(String record) {
+  final match = RegExp(
+    r'^(.*?)\s+kMDItemLastUsedDate = (.*)$',
+    dotAll: true,
+  ).firstMatch(record);
+  if (match == null) return (record, null);
+  return (
+    match[1]!,
+    DateTime.tryParse(
+      match[2]!.trim().replaceFirst(RegExp(r' (?=[+-]\d{4}$)'), ''),
+    ),
+  );
+}
+
 /// Spotlight's queries for [words] (query, how many): names that hold
 /// every word, and those that start with the first, which a short word's
 /// many matches might otherwise crowd out.
