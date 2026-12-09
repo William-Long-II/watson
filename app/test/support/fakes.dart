@@ -281,13 +281,13 @@ class FakeWindowSwitcher implements WindowSwitcher {
   @override
   Future<void> focusTab(BrowserTab tab) async => focusedTabs.add(tab);
 
-  final changed = <(int, WindowChange)>[];
+  final changed = <(int?, WindowChange)>[];
 
   /// Called on each [change], for a test that wants to know when.
   void Function()? onChange;
 
   @override
-  Future<void> change(int windowId, WindowChange change) async {
+  Future<void> change(int? windowId, WindowChange change) async {
     onChange?.call();
     changed.add((windowId, change));
   }
@@ -475,6 +475,9 @@ class Fakes {
   final window = FakeBarWindow();
   final opener = FakeOpener();
   final system = FakeSystemControl();
+
+  /// How many screens the bar sees.
+  int screens = 1;
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -505,6 +508,7 @@ class Fakes {
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
     systemControlProvider.overrideWithValue(system),
+    screenCountProvider.overrideWithValue(() => screens),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),

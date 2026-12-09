@@ -332,9 +332,15 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       }
       result(nil)
     case "changeWindow":
-      let id = (map?["window"] as? NSNumber)?.intValue ?? 0
-      if let element = listed[id]?.element {
-        MainFlutterWindow.change(element, to: map?["change"] as? String ?? "")
+      let change = map?["change"] as? String ?? ""
+      // With no window named, the focused one of the app in front: the
+      // app the bar was opened over, once the bar has gone.
+      if let id = (map?["window"] as? NSNumber)?.intValue {
+        if let element = listed[id]?.element {
+          MainFlutterWindow.change(element, to: change)
+        }
+      } else if let element = focusedWindow() {
+        MainFlutterWindow.change(element, to: change)
       }
       result(nil)
     case "listTabs":
@@ -537,8 +543,27 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     return false
   }
 
+  /// The window with the keyboard in the app in front, unless that app is
+  /// Watson, when the one it was opened over.
+  private func focusedWindow() -> AXUIElement? {
+    let me = ProcessInfo.processInfo.processIdentifier
+    guard
+      let app = [NSWorkspace.shared.frontmostApplication, cameFrom]
+        .compactMap({ $0 }).first(where: { $0.processIdentifier != me })
+    else { return nil }
+    var window: CFTypeRef?
+    guard
+      AXUIElementCopyAttributeValue(
+        AXUIElementCreateApplication(app.processIdentifier),
+        kAXFocusedWindowAttribute as CFString, &window) == .success,
+      let window, CFGetTypeID(window) == AXUIElementGetTypeID()
+    else { return nil }
+    return (window as! AXUIElement)
+  }
+
   /// Closes [window] with its own close button, so an app with unsaved
-  /// work still asks; minimises it; or moves it to the next screen.
+  /// work still asks; minimises it; moves it to the next screen; or
+  /// fills its screen, or half of it, or puts it in the middle.
   private static func change(_ window: AXUIElement, to change: String) {
     switch change {
     case "close":
@@ -555,26 +580,74 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     case "nextScreen":
       moveToNextScreen(window)
+    case "maximise", "leftHalf", "rightHalf", "centre":
+      snap(window, to: change)
     default:
       break
     }
   }
 
-  /// The same place on the next screen, pulled in if it would hang off.
-  /// Accessibility measures down from the main screen's top; AppKit up
-  /// from its bottom.
-  private static func moveToNextScreen(_ window: AXUIElement) {
-    let screens = NSScreen.screens
-    guard screens.count > 1, let main = screens.first,
-      let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
-      let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
-    else { return }
-    let areas = screens.map { screen in
+  /// Each screen's area for windows, as Accessibility measures: down
+  /// from the main screen's top, where AppKit counts up from its bottom.
+  private static func screenAreas() -> [CGRect] {
+    guard let main = NSScreen.screens.first else { return [] }
+    return NSScreen.screens.map { screen in
       CGRect(
         x: screen.visibleFrame.minX,
         y: main.frame.maxY - screen.visibleFrame.maxY,
         width: screen.visibleFrame.width, height: screen.visibleFrame.height)
     }
+  }
+
+  /// Fills [window]'s screen, or its left or right half, or puts the
+  /// window in the middle of it at its size; at two thirds of the screen
+  /// if it fills it.
+  private static func snap(_ window: AXUIElement, to place: String) {
+    guard
+      let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
+      let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
+    else { return }
+    let areas = screenAreas()
+    let middle = CGPoint(x: position.x + size.width / 2, y: position.y + size.height / 2)
+    guard let area = areas.first(where: { $0.contains(middle) }) ?? areas.first
+    else { return }
+    let half = (area.width / 2).rounded(.down)
+    var frame: CGRect
+    switch place {
+    case "leftHalf":
+      frame = CGRect(x: area.minX, y: area.minY, width: half, height: area.height)
+    case "rightHalf":
+      frame = CGRect(
+        x: area.minX + half, y: area.minY, width: area.width - half, height: area.height)
+    case "centre":
+      let fills = size.width >= area.width && size.height >= area.height
+      let width = fills ? (area.width * 2 / 3).rounded() : min(size.width, area.width)
+      let height = fills ? (area.height * 2 / 3).rounded() : min(size.height, area.height)
+      frame = CGRect(
+        x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
+    default:
+      frame = area
+    }
+    // Placed, sized, and placed again: a window may not grow past the
+    // screen's edge from where it was.
+    var origin = frame.origin
+    var extent = frame.size
+    if let point = AXValueCreate(.cgPoint, &origin),
+      let dimensions = AXValueCreate(.cgSize, &extent)
+    {
+      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, point)
+      AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
+      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, point)
+    }
+  }
+
+  /// The same place on the next screen, pulled in if it would hang off.
+  private static func moveToNextScreen(_ window: AXUIElement) {
+    let areas = screenAreas()
+    guard areas.count > 1,
+      let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
+      let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
+    else { return }
     let middle = CGPoint(x: position.x + size.width / 2, y: position.y + size.height / 2)
     let at = areas.firstIndex { $0.contains(middle) } ?? 0
     let from = areas[at]

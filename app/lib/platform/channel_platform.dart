@@ -319,9 +319,9 @@ class ChannelWindowSwitcher implements WindowSwitcher {
       _channel.invokeMethod<void>('focusWindow', windowId);
 
   @override
-  Future<void> change(int windowId, WindowChange change) =>
+  Future<void> change(int? windowId, WindowChange change) =>
       _channel.invokeMethod<void>('changeWindow', {
-        'window': windowId,
+        'window': ?windowId,
         'change': change.name,
       });
 

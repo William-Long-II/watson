@@ -241,6 +241,14 @@ Done:
   hibernation is turned on. Those that ask are not counted as used, so
   never come under Recent. On Linux, Sign Out asks GNOME or Xfce to
   log out, and elsewhere ends the session without asking apps to save.
+- Snapping the window the bar was opened over: Left Half, Right Half,
+  Maximise Window, Centre Window and, unless there is one screen, Next
+  Screen. Found from the start of a word, so `left` or `max` is
+  enough, and as the US spells them too. An app named as well comes
+  first. The window keeps its frame inside the half, as each
+  OS draws it. Centre keeps the window's size; one that fills the screen
+  is centred at two thirds of it. A window that cannot be resized is
+  only moved. On a Mac it needs Accessibility.
 - Ctrl+1 to Ctrl+9 (Cmd on a Mac) open the first to ninth row in view;
   while Ctrl (Cmd) is down, those rows show their number.
 - An action list: Ctrl+K (Cmd+K), or → at the end of what is typed,

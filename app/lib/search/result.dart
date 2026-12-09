@@ -211,12 +211,13 @@ final class RunSystemCommand extends OutwardAction {
       : null;
 }
 
-/// Minimises, moves or closes an open window.
+/// Minimises, moves, snaps or closes an open window.
 final class ChangeWindow extends OutwardAction {
   const ChangeWindow(this.id, this.change);
 
-  /// See `OpenWindow.id`.
-  final int id;
+  /// See `OpenWindow.id`. Null for the window the bar was opened over,
+  /// which has the keyboard again by the time this is done.
+  final int? id;
   final WindowChange change;
 
   @override
@@ -224,6 +225,10 @@ final class ChangeWindow extends OutwardAction {
     WindowChange.minimise => 'Minimise',
     WindowChange.nextScreen => 'Move to next screen',
     WindowChange.close => 'Close window',
+    WindowChange.leftHalf => 'Left half',
+    WindowChange.rightHalf => 'Right half',
+    WindowChange.maximise => 'Maximise',
+    WindowChange.centre => 'Centre',
   };
 }
 
