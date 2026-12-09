@@ -12,6 +12,7 @@ import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../files/files_source.dart';
 import '../files/folder_watch.dart';
+import '../files/recent_files.dart';
 import '../notes/note_store.dart';
 import '../notes/notes_source.dart';
 import '../platform/platform.dart';
@@ -227,8 +228,12 @@ final filesSourceProvider = Provider<FilesSource>(
     ref.watch(fileCatalogProvider),
     home: ref.watch(userFoldersProvider).home,
     finder: ref.watch(fileFinderProvider),
+    recents: ref.watch(recentFilesProvider),
   ),
 );
+
+/// The OS's record of files opened lately, where it keeps one.
+final recentFilesProvider = Provider<RecentFiles?>((ref) => null);
 
 /// The folders files are looked for in: the user's choice, or the
 /// usual ones until they make one.
