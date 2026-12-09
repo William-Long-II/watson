@@ -208,6 +208,13 @@ Done:
   month is written out, so a wrong guess shows. Years run 1583 to 9999,
   so `1500/5/3` stays a sum. Enter copies an ISO date or a number of
   days.
+- Time zones: `time in Tokyo`, `now in UTC`, `3pm PST in London`,
+  `9:30am new york to london`, `noon ET in Kolkata`. Places are the cities
+  of the zones the OS keeps, IANA names, UTC±hh:mm, a few abbreviations
+  each for one offset (PST, CET, IST is India's) and PT, MT, CT and ET,
+  which keep US summer time. Windows asks its own ICU; macOS and Linux
+  read /usr/share/zoneinfo once, the first time a time is asked. No
+  network. The clock is 12-hour where dates are written month first.
 - Currency conversions (`100 USD to EUR`, `€20 in gbp`) at the European
   Central Bank's daily rates, for the 31 currencies it sets. They are
   fetched only once a conversion is typed, at most once a day, and

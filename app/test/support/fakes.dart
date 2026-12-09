@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/calc/currency_rates.dart';
 import 'package:watson/calc/dates.dart';
+import 'package:watson/calc/zones.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
@@ -295,6 +296,55 @@ class FakeWindowSwitcher implements WindowSwitcher {
   }
 }
 
+/// London with British summer time, Tokyo, Kolkata and New York with
+/// US summer time; loaded only once [loadIfWanted] has been asked.
+class FakeZoneData implements ZoneData {
+  bool loaded = false;
+  bool _wanted = false;
+  int loads = 0;
+
+  static bool _summer(DateTime utc, DateTime starts, DateTime ends) =>
+      !utc.isBefore(starts) && utc.isBefore(ends);
+
+  static final _rules = <String, Duration Function(DateTime)>{
+    'Europe/London': (utc) =>
+        _summer(
+          utc,
+          DateTime.utc(utc.year, 3, 29, 1),
+          DateTime.utc(utc.year, 10, 25, 1),
+        )
+        ? const Duration(hours: 1)
+        : Duration.zero,
+    'Asia/Tokyo': (_) => const Duration(hours: 9),
+    'Asia/Kolkata': (_) => const Duration(hours: 5, minutes: 30),
+    'America/New_York': (utc) =>
+        _summer(
+          utc,
+          DateTime.utc(utc.year, 3, 8, 7),
+          DateTime.utc(utc.year, 11, 1, 6),
+        )
+        ? const Duration(hours: -4)
+        : const Duration(hours: -5),
+  };
+
+  @override
+  List<String> get zones => loaded ? _rules.keys.toList() : const [];
+
+  @override
+  Duration? offsetAt(String zone, DateTime utc) =>
+      loaded ? _rules[zone]?.call(utc) : null;
+
+  @override
+  void want() => _wanted = true;
+
+  @override
+  Future<bool> loadIfWanted() async {
+    if (!_wanted || loaded) return false;
+    loads++;
+    return loaded = true;
+  }
+}
+
 /// Answers with [xml], or fails as if offline while it is null.
 class FakeRatesFeed implements RatesFeed {
   String? xml;
@@ -497,6 +547,8 @@ class Fakes {
 
   /// How the locale the bar sees writes dates.
   DateOrder dateOrder = DateOrder.dayMonthYear;
+
+  final zones = FakeZoneData();
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -530,6 +582,7 @@ class Fakes {
     currencyRatesProvider.overrideWithValue(rates),
     screenCountProvider.overrideWithValue(() => screens),
     dateOrderProvider.overrideWithValue(dateOrder),
+    zoneDataProvider.overrideWithValue(zones),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),

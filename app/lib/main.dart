@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
 import 'calc/currency_rates.dart';
+import 'calc/tzif.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'files/folder_watch.dart';
@@ -16,6 +17,7 @@ import 'platform/linux/linux_platform.dart';
 import 'platform/linux/linux_update.dart';
 import 'platform/macos/mac_update.dart';
 import 'platform/macos/macos_platform.dart';
+import 'platform/windows/icu_zones.dart';
 import 'platform/windows/windows_platform.dart';
 import 'scripts/script_runner.dart';
 import 'search/usage.dart';
@@ -83,6 +85,9 @@ void main(List<String> arguments) {
           version: watsonVersion,
           folder: Directory(at('updates')),
         ),
+      ),
+      zoneDataProvider.overrideWithValue(
+        Platform.isWindows ? IcuZoneData() : TzifZoneData(),
       ),
       currencyRatesProvider.overrideWithValue(
         CurrencyRates(

@@ -7,6 +7,7 @@ import '../apps/apps_source.dart';
 import '../calc/calculator_source.dart';
 import '../calc/currency_rates.dart';
 import '../calc/dates.dart';
+import '../calc/zones.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../files/files_source.dart';
@@ -124,6 +125,10 @@ final scriptRunnerProvider = Provider<ScriptRunner>(
   (ref) => throw UnimplementedError('scriptRunnerProvider has no override'),
 );
 
+final zoneDataProvider = Provider<ZoneData>(
+  (ref) => throw UnimplementedError('zoneDataProvider has no override'),
+);
+
 final currencyRatesProvider = Provider<CurrencyRates>(
   (ref) => throw UnimplementedError('currencyRatesProvider has no override'),
 );
@@ -234,6 +239,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       CalculatorSource(
         now: ref.watch(nowProvider),
         dateOrder: ref.watch(dateOrderProvider),
+        zones: ref.watch(zoneDataProvider),
         currency: ref.watch(settingsProvider.select((s) => s.currencyRates))
             ? ref.watch(currencyRatesProvider)
             : null,
