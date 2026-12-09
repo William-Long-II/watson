@@ -259,7 +259,8 @@ Done:
   path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
 - On Windows, when Everything (voidtools) is running, files are found
-  through it on every disk, newest first, in place of the folders;
+  through it on every disk (the newest that match, and those whose names
+  start with what is typed) beside what the folders hold;
   hidden and system files, shortcuts and node_modules are still left
   out. Asked through its window, so nothing more is installed. If it
   does not answer, the folders are used for a minute. Settings → Files

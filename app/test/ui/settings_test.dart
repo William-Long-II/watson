@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/schemes.dart';
@@ -344,6 +345,16 @@ void main() {
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('Found with Everything'), findsOneWidget);
+
+    // Asked, and no answer: the walk for a while, and said so.
+    finder.files = null;
+    final files = container.read(filesSourceProvider)..search('f report');
+    await tester.runAsync(files.answer);
+    await tester.tap(find.text('General'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Everything is not answering'), findsOneWidget);
 
     finder.running = false;
     await tester.tap(find.text('General'));

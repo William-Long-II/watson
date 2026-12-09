@@ -73,6 +73,11 @@ class FilesSource implements SearchSource {
   /// Whether [_answered] came from [finder].
   bool _byFinder = false;
 
+  /// Whether [finder] is asked now: it is there and has not just failed.
+  bool get finding =>
+      !(_sinceFailed.isRunning && _sinceFailed.elapsed < _retryAfter) &&
+      (finder?.ready ?? false);
+
   /// Since [finder] last failed to answer, as one still reading its
   /// index does; the walk answers for a while after.
   final _sinceFailed = Stopwatch();
@@ -263,8 +268,7 @@ class FilesSource implements SearchSource {
       sought = _Sought(words, words.split(_spaces), shown, listing: false);
     }
 
-    final failed = _sinceFailed.isRunning && _sinceFailed.elapsed < _retryAfter;
-    final asking = !failed && (finder?.ready ?? false);
+    final asking = finding;
     if (asking != _byFinder) {
       // What the other way found is no answer for this one.
       _byFinder = asking;
@@ -288,7 +292,10 @@ class FilesSource implements SearchSource {
           _answered != null &&
           _answered!.listing == sought.listing &&
           sought.text.startsWith(_answered!.text);
-      results = _rows(narrowed ? _matched(_found, sought) : const [], sought);
+      results = _rows(
+        _matched([if (narrowed) ..._found, ..._walked(sought)], sought),
+        sought,
+      );
     }
     _wanted = looked ? null : sought;
     if (sought.listing && results.isEmpty) {
@@ -388,7 +395,12 @@ class FilesSource implements SearchSource {
     if (_byFinder && finder != null) {
       final found = await finder.find(sought.words, _askFor);
       if (!identical(mine, _looking)) return false;
-      if (found != null) return _answer(sought, _matched(found, sought));
+      if (found != null) {
+        return _answer(
+          sought,
+          _matched([...found, ..._walked(sought)], sought),
+        );
+      }
       // Gone, or not answering, since it was ready: the walk answers.
       _byFinder = false;
       _sinceFailed
@@ -409,6 +421,14 @@ class FilesSource implements SearchSource {
       }
     }
     return _answer(sought, best.hits);
+  }
+
+  /// What the walk knows that [sought] fits, beside what [finder] found,
+  /// for folders it does not know: a short list only, looked through at
+  /// once. The same file twice is shown once.
+  List<FileEntry> _walked(_Sought sought) {
+    if (!_byFinder || _files.length > inOneGo) return const [];
+    return [for (final (file, _) in _matched(_files, sought)) file];
   }
 
   bool _answer(_Sought sought, List<(FileEntry, FuzzyMatch)> hits) {
@@ -436,13 +456,19 @@ class FilesSource implements SearchSource {
     }
   }
 
-  /// Those of [files] that [sought] fits, best first.
+  /// Those of [files] that [sought] fits, best first, each path once.
   static List<(FileEntry, FuzzyMatch)> _matched(
     List<FileEntry> files,
     _Sought sought,
   ) {
     final best = _Best(sought.limit);
-    _look(best, files, 0, files.length, sought);
+    final seen = <String>{};
+    for (final file in files) {
+      final match = _match(sought.words, file.key, scattered: sought.listing);
+      if (match != null && seen.add(file.path.toLowerCase())) {
+        best.add(file, match);
+      }
+    }
     return best.hits;
   }
 

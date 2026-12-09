@@ -21,13 +21,26 @@ class EverythingFinder implements FileFinder {
   @override
   bool get ready => _window(windows) != 0;
 
+  /// The newest that match, and those whose names start with the first
+  /// word however old: the newest alone would cut `readme` from `re`.
   @override
   Future<List<FileEntry>?> find(List<String> words, int limit) async {
     if (!ready) return null;
-    final windows = this.windows;
     final query = everythingQuery(words);
-    final reply = await Isolate.run(() => _ask(windows, query, limit));
-    return reply == null ? null : readEverythingReply(reply);
+    if (query.isEmpty) return const [];
+    final asks = [
+      (query, _byDateModified, limit),
+      ('startwith:$query', _byName, limit ~/ 3),
+    ];
+    final windows = this.windows;
+    final replies = await Isolate.run(() => _ask(windows, asks));
+    if (replies == null) return null;
+    final seen = <String>{};
+    return [
+      for (final reply in replies)
+        for (final file in readEverythingReply(reply))
+          if (seen.add(file.path.toLowerCase())) file,
+    ];
   }
 }
 
@@ -83,7 +96,7 @@ List<FileEntry> readEverythingReply(Uint8List reply) {
     if (flags & 0x2 != 0 || attributes & 0x6 != 0) continue;
     final lower = name.toLowerCase();
     if (lower.endsWith('.lnk') || lower == 'node_modules') continue;
-    if (folder.toLowerCase().contains(r'\node_modules')) continue;
+    if ('${folder.toLowerCase()}\\'.contains(r'\node_modules\')) continue;
     found.add(
       FileEntry(
         name: name,
@@ -177,6 +190,7 @@ final _wait = _user32
 const _copyData = 0x4A;
 const _isLoaded = 401;
 const _query2 = 18;
+const _byName = 1;
 const _byDateModified = 14;
 
 /// The id the reply comes back under: "WTSN".
@@ -193,8 +207,10 @@ int _window(List<String> windows) {
   return 0;
 }
 
-/// The reply landed by [_proc]; one query runs in each isolate.
+/// The reply landed by [_proc], to the ask numbered [_expecting]; one
+/// round of asks runs in each isolate.
 Uint8List? _reply;
+int _expecting = 0;
 
 int _proc(int window, int message, int wParam, int lParam) {
   if (message != _copyData) {
@@ -202,16 +218,18 @@ int _proc(int window, int message, int wParam, int lParam) {
   }
   final data = Pointer<Uint8>.fromAddress(lParam);
   final id = data.cast<IntPtr>().value;
-  if (id != _replyId) return 0;
+  // Only the ask now waiting, and only its first reply.
+  if (id != _expecting || _reply != null) return 0;
   final size = (data + 8).cast<Uint32>().value;
   final bytes = Pointer<Uint8>.fromAddress((data + 16).cast<IntPtr>().value);
   _reply = Uint8List.fromList(bytes.asTypedList(size));
   return 1;
 }
 
-/// Asks Everything for [query] and waits up to a second for its reply,
-/// in one go: the reply window and its callback live on this thread.
-Uint8List? _ask(List<String> windows, String query, int limit) {
+/// Asks Everything each of [asks] (words, order, how many) in turn and
+/// waits up to a second for each reply, in one go: the reply window and
+/// its callback live on this thread. Null if one goes unanswered.
+List<Uint8List>? _ask(List<String> windows, List<(String, int, int)> asks) {
   final everything = _window(windows);
   if (everything == 0) return null;
   final result = calloc<IntPtr>();
@@ -240,45 +258,50 @@ Uint8List? _ask(List<String> windows, String query, int limit) {
     if (window == 0) return null;
     _setWindowLong(window, -4, callback.nativeFunction.address);
 
-    final units = query.codeUnits;
-    final size = 28 + (units.length + 1) * 2;
-    asked = calloc<Uint8>(size + 24);
-    final head = asked.cast<Uint32>();
-    head[0] = window;
-    head[1] = _replyId;
-    head[4] = limit;
-    head[5] = _wanted;
-    head[6] = _byDateModified;
-    final text = (asked + 28).cast<Uint16>();
-    for (var i = 0; i < units.length; i++) {
-      text[i] = units[i];
-    }
-    final copy = asked + size;
-    copy.cast<IntPtr>().value = _query2;
-    (copy + 8).cast<Uint32>().value = size;
-    (copy + 16).cast<IntPtr>().value = asked.address;
-    _reply = null;
-    final sent = _sendTimeout(
-      everything,
-      _copyData,
-      window,
-      copy.address,
-      2,
-      1000,
-      result,
-    );
-    if (sent == 0) return null;
-
-    final deadline = DateTime.now().add(const Duration(seconds: 1));
-    while (_reply == null) {
-      final left = deadline.difference(DateTime.now()).inMilliseconds;
-      if (left <= 0) break;
-      _wait(0, nullptr, 0, left, 0x4FF);
-      while (_peek(message, window, 0, 0, 1) != 0) {
-        _dispatch(message);
+    final replies = <Uint8List>[];
+    for (final (i, (query, order, limit)) in asks.indexed) {
+      final units = query.codeUnits;
+      final size = 28 + (units.length + 1) * 2;
+      if (asked != null) calloc.free(asked);
+      asked = calloc<Uint8>(size + 24);
+      final head = asked.cast<Uint32>();
+      head[0] = window;
+      head[1] = _expecting = _replyId + i;
+      head[4] = limit;
+      head[5] = _wanted;
+      head[6] = order;
+      final text = (asked + 28).cast<Uint16>();
+      for (var c = 0; c < units.length; c++) {
+        text[c] = units[c];
       }
+      final copy = asked + size;
+      copy.cast<IntPtr>().value = _query2;
+      (copy + 8).cast<Uint32>().value = size;
+      (copy + 16).cast<IntPtr>().value = asked.address;
+      _reply = null;
+      final sent = _sendTimeout(
+        everything,
+        _copyData,
+        window,
+        copy.address,
+        2,
+        1000,
+        result,
+      );
+      if (sent == 0) return null;
+
+      final deadline = DateTime.now().add(const Duration(seconds: 1));
+      while (_reply == null) {
+        final left = deadline.difference(DateTime.now()).inMilliseconds;
+        if (left <= 0) return null;
+        _wait(0, nullptr, 0, left, 0x4FF);
+        while (_peek(message, window, 0, 0, 1) != 0) {
+          _dispatch(message);
+        }
+      }
+      replies.add(_reply!);
     }
-    return _reply;
+    return replies;
   } finally {
     if (window != 0) _destroyWindow(window);
     callback.close();

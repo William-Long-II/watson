@@ -100,9 +100,10 @@ void main() {
           ('node_modules', r'C:\a', 0x1, 0),
           ('index.js', r'C:\a\node_modules\x', 0, 0),
           ('kept.txt', r'C:\a', 0, 0),
+          ('also kept.txt', r'C:\a\node_modules_old', 0, 0),
         ]),
       );
-      expect([for (final f in found) f.name], ['kept.txt']);
+      expect([for (final f in found) f.name], ['kept.txt', 'also kept.txt']);
     });
 
     test('folders beside each other share one string', () {
@@ -152,24 +153,33 @@ void main() {
         FileEntry(name: 'Report.pdf', folder: r'D:\b'),
         FileEntry(name: 'unrelated.txt', folder: r'D:\c'),
       ];
-      expect(titles('f report'), ['Asking Everything…']);
+      // The walk's at once, while it is asked.
+      expect(titles('f report'), ['report walked.txt']);
       expect(source.waiting, isTrue);
       expect(await source.answer(), isTrue);
       expect(finder.asked, [
         ['report'],
       ]);
-      expect(titles('f report'), ['Report.pdf', 'old report.txt']);
+      expect(titles('f report'), [
+        'Report.pdf',
+        'report walked.txt',
+        'old report.txt',
+      ]);
 
       // A letter more narrows what was found, until it is asked again.
       expect(titles('f reports'), ['Asking Everything…']);
       expect(titles('f report.p'), ['Report.pdf']);
     });
 
-    test('under apps too, in place of the walk', () async {
-      finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
-      expect(titles('report'), isEmpty);
+    test('under apps too, beside the walk', () async {
+      finder.files = [
+        FileEntry(name: 'report.pdf', folder: r'D:\b'),
+        // Found both ways, shown once.
+        FileEntry(name: 'report walked.txt', folder: r'C:\WALKED'),
+      ];
+      expect(titles('report'), ['report walked.txt']);
       await source.answer();
-      expect(titles('report'), ['report.pdf']);
+      expect(titles('report'), ['report.pdf', 'report walked.txt']);
     });
 
     test('the walk, while it is not running', () async {
@@ -194,6 +204,17 @@ void main() {
       finder.running = false;
       expect(titles('f report'), ['report walked.txt']);
       finder.running = true;
+      expect(titles('f report'), ['report walked.txt']);
+      expect(source.waiting, isTrue);
+    });
+
+    test('a long walk is left to it, not looked through at once', () async {
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder,
+        inOneGo: 0,
+      );
+      await source.scan(const [r'C:\walked']);
       expect(titles('f report'), ['Asking Everything…']);
     });
 
@@ -201,8 +222,8 @@ void main() {
       finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
       source.search('f report');
       await source.answer();
-      final row = source.search('f report').single;
-      expect((row.action as OpenPath).path, endsWith('report.pdf'));
+      final row = source.search('f report').first;
+      expect((row.action as OpenPath).path, r'D:\b\report.pdf');
     });
   });
 
@@ -221,7 +242,10 @@ void main() {
       [for (final f in found!) f.path],
       [r'C:\Users\sam\Annual report.pdf'],
     );
-    expect(await served, ('"annual" "report"', 300, 0x103, 14));
+    expect(await served, [
+      ('"annual" "report"', 300, 0x103, 14),
+      ('startwith:"annual" "report"', 100, 0x103, 1),
+    ]);
     expect(
       EverythingFinder(windows: const ['WatsonNoSuchWindow']).ready,
       isFalse,
@@ -309,7 +333,8 @@ final _dispatch = _user32
     >('DispatchMessageW');
 
 /// What the stand-in was asked: words, limit, fields and order.
-(String, int, int, int)? _asked;
+final _asked = <(String, int, int, int)>[];
+int _firstId = 0;
 int _standInWindow = 0;
 bool _loaded = true;
 
@@ -319,31 +344,40 @@ int _serve(int window, int message, int wParam, int lParam) {
   final copy = Pointer<Uint8>.fromAddress(lParam);
   if (copy.cast<IntPtr>().value != 18) return 0;
   final query = Pointer<Uint32>.fromAddress((copy + 16).cast<IntPtr>().value);
-  _asked = (
+  _asked.add((
     (query + 7).cast<Utf16>().toDartString(),
     query[4],
     query[5],
     query[6],
-  );
+  ));
   final answer = reply([('Annual report.pdf', r'C:\Users\sam', 0, 0x20)]);
+  // A late answer to the ask before this one, which is not this one's.
+  if (_asked.length == 1) _firstId = query[1];
+  if (_asked.length == 2) {
+    _reply(query[0], _firstId, reply([('stale.txt', r'C:\old', 0, 0)]));
+  }
+  _reply(query[0], query[1], answer);
+  return 1;
+}
+
+void _reply(int to, int id, Uint8List answer) {
   final bytes = calloc<Uint8>(answer.length)
     ..asTypedList(answer.length).setAll(0, answer);
   final back = calloc<Uint8>(24);
-  back.cast<IntPtr>().value = query[1];
+  back.cast<IntPtr>().value = id;
   (back + 8).cast<Uint32>().value = answer.length;
   (back + 16).cast<IntPtr>().value = bytes.address;
   final result = calloc<IntPtr>();
-  _send(query[0], 0x4A, _standInWindow, back.address, 2, 1000, result);
+  _send(to, 0x4A, _standInWindow, back.address, 2, 1000, result);
   calloc
     ..free(result)
     ..free(back)
     ..free(bytes);
-  return 1;
 }
 
 /// A hidden window of class [name] that answers one query, as
 /// Everything would, and says what it was asked.
-(String, int, int, int)? _standIn(String name, {required bool loaded}) {
+List<(String, int, int, int)>? _standIn(String name, {required bool loaded}) {
   _loaded = loaded;
   final proc =
       NativeCallable<
@@ -358,7 +392,7 @@ int _serve(int window, int message, int wParam, int lParam) {
   _standInWindow = _create(0, kind, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, nullptr);
   final message = calloc<Uint8>(64);
   final until = DateTime.now().add(Duration(seconds: loaded ? 5 : 1));
-  while (_asked == null && DateTime.now().isBefore(until)) {
+  while (_asked.length < 2 && DateTime.now().isBefore(until)) {
     while (_peek(message, 0, 0, 0, 1) != 0) {
       _dispatch(message);
     }
@@ -369,5 +403,5 @@ int _serve(int window, int message, int wParam, int lParam) {
     ..free(message)
     ..free(type)
     ..free(kind);
-  return _asked;
+  return _asked.isEmpty ? null : _asked;
 }
