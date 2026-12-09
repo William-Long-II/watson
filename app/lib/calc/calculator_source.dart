@@ -3,6 +3,7 @@ import '../search/source.dart';
 import 'currency.dart';
 import 'currency_rates.dart';
 import 'dates.dart';
+import 'zones.dart';
 import 'expression.dart';
 import 'units.dart';
 
@@ -13,7 +14,11 @@ class CalculatorSource implements SearchSource {
     this.currency,
     this.now = DateTime.now,
     this.dateOrder = DateOrder.dayMonthYear,
+    this.zones,
   });
+
+  /// The world's time zones; without them no time is told.
+  final ZoneData? zones;
 
   /// Rates for currency conversions; without them none are answered.
   final CurrencyRates? currency;
@@ -42,6 +47,17 @@ class CalculatorSource implements SearchSource {
       ];
     }
     if (looksLikeDate(text, dateOrder)) return const [];
+
+    final zones = this.zones;
+    if (zones != null && asksTime(text)) {
+      zones.want();
+      final time = answerTime(text, zones: zones, now: now(), order: dateOrder);
+      // A place not known, or zones still loading: nothing to say.
+      if (time == null) return const [];
+      return [
+        _result(title: time.title, subtitle: time.subtitle, copy: time.copy),
+      ];
+    }
 
     final currency = this.currency;
     if (currency != null && readCurrency(text) != null) {
