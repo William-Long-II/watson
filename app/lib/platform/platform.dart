@@ -320,7 +320,15 @@ class BrowserTab {
 }
 
 /// What can be done to another app's window besides bringing it forward.
-enum WindowChange { minimise, nextScreen, close }
+enum WindowChange {
+  minimise,
+  nextScreen,
+  close,
+  leftHalf,
+  rightHalf,
+  maximise,
+  centre,
+}
 
 /// What can be done to the computer itself, found by name in the bar.
 enum SystemCommand {
@@ -377,9 +385,10 @@ abstract interface class WindowSwitcher {
   Future<void> focusTab(BrowserTab tab);
 
   /// Closes the window as its own close button would, so an app with
-  /// unsaved work still asks; minimises it; or moves it to the next
-  /// screen at the same place on that screen.
-  Future<void> change(int windowId, WindowChange change);
+  /// unsaved work still asks; minimises it; moves it to the same place
+  /// on the next screen; or fills its screen, or half of it, or puts it
+  /// in the middle. With no [windowId], the window with the keyboard.
+  Future<void> change(int? windowId, WindowChange change);
 }
 
 /// The OS's own window for choosing a folder, or a file.

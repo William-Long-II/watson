@@ -20,6 +20,8 @@ void main() {
     for (final change in WindowChange.values) {
       await ChannelWindowSwitcher().change(7, change);
     }
+    // No window named: the one with the keyboard.
+    await ChannelWindowSwitcher().change(null, WindowChange.leftHalf);
 
     // The runners match these names, so a rename here must be one there.
     expect([
@@ -31,6 +33,11 @@ void main() {
         {'window': 7, 'change': 'minimise'},
         {'window': 7, 'change': 'nextScreen'},
         {'window': 7, 'change': 'close'},
+        {'window': 7, 'change': 'leftHalf'},
+        {'window': 7, 'change': 'rightHalf'},
+        {'window': 7, 'change': 'maximise'},
+        {'window': 7, 'change': 'centre'},
+        {'change': 'leftHalf'},
       ],
     );
   });

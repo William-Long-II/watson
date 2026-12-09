@@ -391,6 +391,55 @@ void MoveToNextMonitor(HWND target) {
   SetWindowPlacement(target, &place);
 }
 
+// Fills the left or right half of `target`'s monitor, or puts it in the
+// middle at its size, restored first if it was maximised or minimised.
+// Windows draws a window's frame inside an invisible border, which is
+// added back so the frames meet the screen's edges.
+void SnapWindow(HWND target, const std::string& to) {
+  MONITORINFO screen{sizeof(screen)};
+  if (!GetMonitorInfo(MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST),
+                      &screen)) {
+    return;
+  }
+  WINDOWPLACEMENT place{sizeof(place)};
+  if ((IsZoomed(target) || IsIconic(target)) &&
+      GetWindowPlacement(target, &place)) {
+    place.showCmd = SW_SHOWNORMAL;
+    SetWindowPlacement(target, &place);
+  }
+  RECT outer;
+  RECT frame;
+  if (!GetWindowRect(target, &outer)) return;
+  if (FAILED(DwmGetWindowAttribute(target, DWMWA_EXTENDED_FRAME_BOUNDS,
+                                   &frame, sizeof(frame)))) {
+    frame = outer;
+  }
+  const LONG left_in = frame.left - outer.left;
+  const LONG top_in = frame.top - outer.top;
+  const LONG across = left_in + (outer.right - frame.right);
+  const LONG down = top_in + (outer.bottom - frame.bottom);
+  const RECT& area = screen.rcWork;
+  const LONG area_width = area.right - area.left;
+  const LONG area_height = area.bottom - area.top;
+  RECT want;
+  if (to == "centre") {
+    const LONG width = (std::min)(frame.right - frame.left, area_width);
+    const LONG height = (std::min)(frame.bottom - frame.top, area_height);
+    want.left = area.left + (area_width - width) / 2;
+    want.top = area.top + (area_height - height) / 2;
+    want.right = want.left + width;
+    want.bottom = want.top + height;
+  } else {
+    const LONG half = area_width / 2;
+    want = to == "rightHalf"
+               ? RECT{area.left + half, area.top, area.right, area.bottom}
+               : RECT{area.left, area.top, area.left + half, area.bottom};
+  }
+  SetWindowPos(target, nullptr, want.left - left_in, want.top - top_in,
+               want.right - want.left + across, want.bottom - want.top + down,
+               SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 // Adds `hwnd` to the list in `param` if it is a window the taskbar
 // would show: visible, titled, and not a tool or a hidden Store app.
 BOOL CALLBACK AddOpenWindow(HWND hwnd, LPARAM param) {
@@ -781,17 +830,29 @@ bool FlutterWindow::OnCreate() {
                                   : flutter::EncodableMap::const_iterator();
           const std::string* name =
               args ? Arg<std::string>(*args, "change") : nullptr;
-          if (!name || window == args->end()) {
-            result->Error("bad-args", "changeWindow takes window and change");
+          if (!name) {
+            result->Error("bad-args", "changeWindow takes a change");
             return;
           }
-          const HWND target = WindowFromId(window->second.LongValue());
+          // With no window named, the one with the keyboard: the one the
+          // bar was opened over, once the bar has gone.
+          const HWND target = window == args->end()
+                                  ? GetForegroundWindow()
+                                  : WindowFromId(window->second.LongValue());
+          if (!target || target == GetHandle()) {
+            result->Success();
+            return;
+          }
           if (*name == "close") {
             PostMessage(target, WM_CLOSE, 0, 0);
           } else if (*name == "minimise") {
             ShowWindowAsync(target, SW_MINIMIZE);
           } else if (*name == "nextScreen") {
             MoveToNextMonitor(target);
+          } else if (*name == "maximise") {
+            ShowWindowAsync(target, SW_MAXIMIZE);
+          } else {
+            SnapWindow(target, *name);
           }
           result->Success();
         } else if (call.method_name() == "listTabs") {

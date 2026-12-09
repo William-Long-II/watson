@@ -244,6 +244,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
         files: ref.watch(settingsProvider.select((s) => s.files)),
         keywords: keywords,
+        screens: () => PlatformDispatcher.instance.displays.length,
         update: ref.watch(
           updateProvider.select(
             (state) => switch (state) {

@@ -15,7 +15,23 @@ class CommandsSource implements SearchSource {
     this.files = false,
     this.keywords = const Keywords(),
     this.update,
+    this.screens = _one,
   });
+
+  static int _one() => 1;
+
+  /// How many screens there are, for a window to be moved between.
+  final int Function() screens;
+
+  /// Titles as the US spells them, so they are found that way too.
+  static const _spelt = {'centre': 'center window'};
+
+  /// [typed] matched against [other], with no letters to mark in the
+  /// title as shown.
+  static FuzzyMatch? _asSpelt(String typed, String? other) {
+    final match = other == null ? null : fuzzyMatch(typed, other);
+    return match == null ? null : FuzzyMatch(match.score, const []);
+  }
 
   /// The newer Watson that can be installed, if one was found.
   final Version? update;
@@ -86,6 +102,19 @@ class CommandsSource implements SearchSource {
           subtitle: 'Version $version is ready to install',
           action: const RunCommand(BarCommand.update),
         ),
+      for (final (change, title) in [
+        (WindowChange.leftHalf, 'Left Half'),
+        (WindowChange.rightHalf, 'Right Half'),
+        (WindowChange.maximise, 'Maximise Window'),
+        (WindowChange.centre, 'Centre Window'),
+        if (screens() > 1) (WindowChange.nextScreen, 'Next Screen'),
+      ])
+        (
+          id: change.name,
+          title: title,
+          subtitle: 'The window the bar was opened over',
+          action: ChangeWindow(null, change),
+        ),
       for (final command in SystemCommand.values)
         (
           id: command.name,
@@ -120,7 +149,16 @@ class CommandsSource implements SearchSource {
       if (command.action is RunSystemCommand && !title.contains(typed)) {
         continue;
       }
-      final match = fuzzyMatch(typed, title);
+      // A window's place is named from a word's start: "gh" is not in
+      // "Right Half" as a person means it.
+      if (command.action is ChangeWindow &&
+          !'$title ${_spelt[command.id] ?? ''}'
+              .split(' ')
+              .any((word) => word.startsWith(typed.split(' ').first))) {
+        continue;
+      }
+      final match =
+          fuzzyMatch(typed, title) ?? _asSpelt(typed, _spelt[command.id]);
       if (match == null) continue;
       results.add(
         SearchResult(
