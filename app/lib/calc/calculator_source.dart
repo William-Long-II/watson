@@ -41,7 +41,7 @@ class CalculatorSource implements SearchSource {
         _result(title: date.title, subtitle: date.subtitle, copy: date.copy),
       ];
     }
-    if (looksLikeDate(text)) return const [];
+    if (looksLikeDate(text, dateOrder)) return const [];
 
     final currency = this.currency;
     if (currency != null && readCurrency(text) != null) {

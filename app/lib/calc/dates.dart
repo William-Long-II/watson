@@ -4,12 +4,18 @@ enum DateOrder {
   monthDayYear,
   yearMonthDay;
 
-  /// The order [locale] (such as `en_US` or `de-DE`) writes dates in.
+  /// The order [locale] (such as `en_US`, `de-DE` or `zh-Hans-CN`)
+  /// writes dates in.
   static DateOrder of(String locale) {
     final parts = locale.toLowerCase().split(RegExp('[-_.@]'));
     final language = parts.first;
-    final country = parts.length > 1 ? parts[1] : '';
-    if (const {'ja', 'zh', 'ko', 'hu', 'lt', 'mn'}.contains(language)) {
+    // The country is the first two-letter part after the language; a
+    // script such as Hans or Latn has four.
+    final country = parts
+        .skip(1)
+        .firstWhere((part) => part.length == 2, orElse: () => '');
+    if (const {'ja', 'zh', 'ko', 'hu', 'lt', 'mn', 'sv'}.contains(language) ||
+        country == 'ca' && (language == 'en' || language == 'fr')) {
       return yearMonthDay;
     }
     if (language == 'en' &&
@@ -26,7 +32,8 @@ typedef DateAnswer = ({String title, String subtitle, String copy});
 
 /// Answers `today + 45d`, `2026-12-08 - 90 days`, `days until
 /// 2027-03-01`, `days since 1/2/2026`, `weekday of 2027-01-01`,
-/// `2027-03-01 - today`, or a bare date; null for anything else.
+/// `2027-03-01 - today`, or a bare date; null for anything else, and
+/// for a day before 1583 or after 9999.
 DateAnswer? answerDate(
   String input, {
   required DateTime today,
@@ -40,13 +47,13 @@ DateAnswer? answerDate(
   if (count != null) {
     final then = date(count[2]!);
     if (then == null) return null;
-    final since = count[1] == 'since' || count[1] == 'from';
+    final since = count[1] == 'since';
     final days = since ? _daysBetween(then, now) : _daysBetween(now, then);
     return (
       title: _days(days, ahead: !since),
-      subtitle:
-          '${_spanOf(days)}${since ? 'since' : 'until'} ${_long(then, order)}',
-      copy: '$days',
+      subtitle: '${since ? 'since' : 'until'} ${_long(then, order)}',
+      // The count as the title says it: "7 days ago" is 7.
+      copy: '${days.abs()}',
     );
   }
 
@@ -66,12 +73,13 @@ DateAnswer? answerDate(
     final from = date(shift[1]!);
     final amount = int.tryParse(shift[3]!);
     final unit = _units[shift[4]!];
-    if (from != null && amount != null && unit != null) {
-      final then = _add(
-        from,
-        (shift[2] == '-' ? -amount : amount) * unit.$2,
-        unit.$1,
-      );
+    // Ten thousand years and more is past the calendars this reads.
+    final then = from == null || amount == null || unit == null
+        ? null
+        : amount * unit.$2 > (unit.$1 ? 120000 : 3652500)
+        ? null
+        : _add(from, (shift[2] == '-' ? -amount : amount) * unit.$2, unit.$1);
+    if (from != null && then != null && _inRange(then.year)) {
       return (
         title: _long(then, order),
         subtitle: '${_long(from, order)} ${shift[2]} $amount ${shift[4]}',
@@ -88,8 +96,7 @@ DateAnswer? answerDate(
       final days = _daysBetween(earlier, later);
       return (
         title: '$days ${days.abs() == 1 ? 'day' : 'days'}',
-        subtitle:
-            '${_spanOf(days)}from ${_long(earlier, order)} to ${_long(later, order)}',
+        subtitle: 'from ${_long(earlier, order)} to ${_long(later, order)}',
         copy: '$days',
       );
     }
@@ -105,16 +112,21 @@ DateAnswer? answerDate(
   );
 }
 
-/// Whether [input] is written as a date with a four-figure year, so it
-/// is not to be read as a sum even when no calendar has that day.
-bool looksLikeDate(String input) {
+/// Whether [input] is written as a date, with a year, a month and a
+/// day that could be one, so it is not read as a sum even when no
+/// calendar has that day: 2027-02-30. 1500/5/3 is a sum.
+bool looksLikeDate(String input, DateOrder order) {
   final text = input.trim();
-  return _numeric.hasMatch(text) &&
-      text.split(RegExp('[-/.]')).any((part) => part.length == 4);
+  if (!_numeric.hasMatch(text)) return false;
+  final (year, month, day) = _reading(text, order);
+  return _inRange(year) && month >= 1 && month <= 12 && day >= 1 && day <= 31;
 }
 
+/// The Gregorian calendar's years, as four figures.
+bool _inRange(int year) => year >= 1583 && year <= 9999;
+
 const _date = r'(today|tomorrow|yesterday|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})';
-final _count = RegExp('^days? (until|till|to|since|from) $_date\$');
+final _count = RegExp('^days? (until|till|to|since) $_date\$');
 final _weekday = RegExp('^(?:week)?day of $_date\$');
 final _shift = RegExp('^$_date ?([+-]) ?(\\d+) ?([a-z]+)\$');
 final _between = RegExp('^$_date - $_date\$');
@@ -139,16 +151,23 @@ DateTime? _readDate(String written, DateTime today, DateOrder order) {
     case 'yesterday':
       return today.subtract(const Duration(days: 1));
   }
-  final parts = written.split(RegExp('[-/.]')).map(int.parse).toList();
-  final iso = written.split(RegExp('[-/.]')).first.length == 4;
-  final (year, month, day) = iso || order == DateOrder.yearMonthDay
-      ? (parts[0], parts[1], parts[2])
-      : order == DateOrder.monthDayYear
-      ? (parts[2], parts[0], parts[1])
-      : (parts[2], parts[1], parts[0]);
-  if (year < 1000 || month < 1 || month > 12 || day < 1) return null;
+  final (year, month, day) = _reading(written, order);
+  if (!_inRange(year) || month < 1 || month > 12 || day < 1) return null;
   final made = DateTime.utc(year, month, day);
   return made.month == month ? made : null;
+}
+
+/// Year, month and day of a numeric date: ISO when it starts with four
+/// figures, the locale's order when not.
+(int, int, int) _reading(String written, DateOrder order) {
+  final parts = written.split(RegExp('[-/.]'));
+  final numbers = parts.map(int.parse).toList();
+  if (parts.first.length == 4 || order == DateOrder.yearMonthDay) {
+    return (numbers[0], numbers[1], numbers[2]);
+  }
+  return order == DateOrder.monthDayYear
+      ? (numbers[2], numbers[0], numbers[1])
+      : (numbers[2], numbers[1], numbers[0]);
 }
 
 /// [from] moved by [amount] days, or months when [months]. A month on
@@ -173,16 +192,10 @@ String _days(int days, {required bool ahead}) {
   return ahead ? '$count ago' : 'in $count';
 }
 
-/// "6 weeks and 3 days, " for a span long enough to want it.
-String _spanOf(int days) {
-  final size = days.abs();
-  if (size < 14) return '';
-  final rest = size % 7;
-  return '${size ~/ 7} weeks${rest == 0 ? '' : ' and $rest ${rest == 1 ? 'day' : 'days'}'}, ';
+String _iso(DateTime day) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${day.year}-${two(day.month)}-${two(day.day)}';
 }
-
-String _iso(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
 /// "Friday 1 January 2027", in the order the locale puts the month.
 String _long(DateTime day, DateOrder order) {

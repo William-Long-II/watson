@@ -35,7 +35,7 @@ void main() {
   test('days until and since, either way round', () {
     expect(answer('days until 2027-03-01'), (
       title: '83 days',
-      subtitle: '11 weeks and 6 days, until Monday 1 March 2027',
+      subtitle: 'until Monday 1 March 2027',
       copy: '83',
     ));
     expect(answer('days since 2026-12-01'), (
@@ -43,7 +43,10 @@ void main() {
       subtitle: 'since Tuesday 1 December 2026',
       copy: '7',
     ));
-    expect(title('days until 2026-12-01'), '7 days ago');
+    expect(answer('days until 2026-12-01')!.title, '7 days ago');
+    expect(answer('days until 2026-12-01')!.copy, '7');
+    expect(answer('days since 2026-12-15')!.copy, '7');
+    expect(answer('days from tomorrow'), isNull);
     expect(title('days since 2026-12-15'), 'in 7 days');
     expect(title('days until tomorrow'), '1 day');
     expect(title('days until today'), 'Today');
@@ -52,7 +55,7 @@ void main() {
   test('two days apart', () {
     expect(answer('2027-03-01 - today'), (
       title: '83 days',
-      subtitle: '11 weeks and 6 days, from Tuesday 8 December 2026 to Monday 1 March 2027',
+      subtitle: 'from Tuesday 8 December 2026 to Monday 1 March 2027',
       copy: '83',
     ));
     expect(title('2026-12-01 - 2026-12-08'), '-7 days');
@@ -87,6 +90,12 @@ void main() {
     expect(DateOrder.of('de_DE'), DateOrder.dayMonthYear);
     expect(DateOrder.of('ja_JP'), DateOrder.yearMonthDay);
     expect(DateOrder.of('C'), DateOrder.dayMonthYear);
+    expect(DateOrder.of('en-Latn-US'), DateOrder.monthDayYear);
+    expect(DateOrder.of('zh-Hans-CN'), DateOrder.yearMonthDay);
+    expect(DateOrder.of('sv_SE'), DateOrder.yearMonthDay);
+    expect(DateOrder.of('en-CA'), DateOrder.yearMonthDay);
+    expect(DateOrder.of('fr_CA'), DateOrder.yearMonthDay);
+    expect(DateOrder.of('fr_FR'), DateOrder.dayMonthYear);
   });
 
   test('anything else is not a date', () {
@@ -96,6 +105,12 @@ void main() {
     expect(answer('today + 45'), isNull);
     expect(answer('days until christmas'), isNull);
     expect(answer('10-2-3'), isNull);
+    // Past any calendar this reads, rather than an error from DateTime.
+    expect(answer('today + 100000000d'), isNull);
+    expect(answer('today + 99999999999 years'), isNull);
+    expect(answer('today + 9000000 months'), isNull);
+    expect(answer('today - 8000 years'), isNull);
+    expect(answer('1500-05-03'), isNull);
     expect(answer('today'), isNull);
   });
 
@@ -112,6 +127,10 @@ void main() {
     test('a day no calendar has is nothing, not a sum', () {
       expect(titles('2027-02-30'), isEmpty);
       expect(titles('10-2-3'), ['5']);
+      // Sums that only look like dates stay sums.
+      expect(titles('1500/5/3'), ['100']);
+      expect(titles('1000/10/10'), ['10']);
+      expect(titles('100/5/2000'), ['0.01']);
     });
 
     test('Enter copies the day as ISO', () {
