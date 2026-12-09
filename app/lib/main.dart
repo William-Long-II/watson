@@ -37,13 +37,14 @@ import 'version.dart';
 RecentFiles _recentFiles() {
   final env = Platform.environment;
   final home = env['HOME'] ?? '';
+  final shared = env['XDG_DATA_HOME'] ?? '';
   return OsRecentFiles(
     Platform.isWindows
         ? () => windowsRecent('${env['APPDATA']}\\Microsoft\\Windows\\Recent')
         : Platform.isMacOS
         ? () => macRecent(home)
         : () => linuxRecent(
-            '${env['XDG_DATA_HOME'] ?? '$home/.local/share'}'
+            '${shared.isEmpty ? '$home/.local/share' : shared}'
             '/recently-used.xbel',
           ),
   );

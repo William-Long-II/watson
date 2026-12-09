@@ -68,6 +68,7 @@ Future<List<String>> macRecent(
   String home, {
   SpotlightRun run = runMdfind,
 }) async {
+  if (home.isEmpty) throw const FileSystemException('no home folder');
   final records = await run(
     [
       '-0',
@@ -80,13 +81,14 @@ Future<List<String>> macRecent(
     _mostRecent,
     (record) => spotlightKeeps(lastUsed(record).$1, home),
   );
-  final used = [for (final record in records ?? const []) lastUsed(record)]
+  if (records == null) throw const FileSystemException('mdfind failed');
+  final used = [for (final record in records) lastUsed(record)]
     ..sort((a, b) => (b.$2 ?? _never).compareTo(a.$2 ?? _never));
   return [for (final (path, _) in used) path];
 }
 
-/// More than are listed, as some have gone since.
-const _mostRecent = 200;
+/// All a month's are read, as they come in no order, to keep the newest.
+const _mostRecent = 5000;
 final _never = DateTime.utc(1970);
 
 /// The path and date in what `mdfind -attr kMDItemLastUsedDate` gives

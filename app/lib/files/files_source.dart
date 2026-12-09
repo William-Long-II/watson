@@ -78,6 +78,7 @@ class FilesSource implements SearchSource {
     this.inOneGo = 20000,
     this.finder,
     this.recents,
+    this.recentFor = const Duration(seconds: 10),
   });
 
   /// What [keyword] with nothing after it lists.
@@ -85,9 +86,9 @@ class FilesSource implements SearchSource {
   List<FileEntry>? _recent;
 
   /// Since [_recent] was read; it is read again when older than
-  /// [_recentFor], and shown as it was until then.
+  /// [recentFor], and shown as it was until then.
   final _recentAge = Stopwatch();
-  static const _recentFor = Duration(seconds: 10);
+  final Duration recentFor;
 
   /// Asked in place of the walk while it is [FileFinder.ready].
   final FileFinder? finder;
@@ -359,7 +360,7 @@ class FilesSource implements SearchSource {
   /// The files opened lately, as last read; [answer] reads them again.
   List<SearchResult> _recentRows(_Sought sought) {
     final recent = _recent;
-    _wanted = recent == null || _recentAge.elapsed > _recentFor ? sought : null;
+    _wanted = recent == null || _recentAge.elapsed > recentFor ? sought : null;
     final results = _rows([
       for (final (i, file) in (recent ?? const <FileEntry>[]).indexed)
         (file, FuzzyMatch(recent!.length - i, const [])),
@@ -459,11 +460,12 @@ class FilesSource implements SearchSource {
     if (sought.anything && recents != null) {
       final recent = await recents.recent(listed);
       if (!identical(mine, _looking)) return false;
-      _recent = recent;
+      // Not read this time: what was read before stands.
+      _recent = recent ?? _recent ?? const [];
       _recentAge
         ..reset()
         ..start();
-      _learnIcons(recent);
+      _learnIcons(_recent!);
       if (_wanted == sought) _wanted = null;
       return true;
     }

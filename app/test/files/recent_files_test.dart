@@ -9,13 +9,13 @@ import 'package:watson/platform/macos/spotlight.dart';
 import '../support/fakes.dart';
 
 class _Recents implements RecentFiles {
-  List<FileEntry> files = [];
+  List<FileEntry>? files = [];
   int asked = 0;
 
   @override
-  Future<List<FileEntry>> recent(int limit) async {
+  Future<List<FileEntry>?> recent(int limit) async {
     asked++;
-    return files.take(limit).toList();
+    return files?.take(limit).toList();
   }
 }
 
@@ -69,6 +69,14 @@ void main() {
         readShortcut(shortcut(r'C:\docs\report.pdf')),
         r'C:\docs\report.pdf',
       );
+    });
+
+    test('in the code page where UTF-16 offsets are none', () {
+      final bytes = shortcut(r'C:\docs\report.pdf', wide: true);
+      ByteData.sublistView(bytes)
+        ..setUint32(0x4C + 5 + 28, 0, Endian.little)
+        ..setUint32(0x4C + 5 + 32, 0, Endian.little);
+      expect(readShortcut(bytes), r'C:\docs\report.pdf');
     });
 
     test('in UTF-16 where it gives it so', () {
@@ -157,11 +165,27 @@ void main() {
       expect(asked!.first, '-0');
     });
 
-    test('is nothing when mdfind fails', () async {
-      expect(
-        await macRecent('/Users/sam', run: (_, _, _) async => null),
-        isEmpty,
+    test('is not read when mdfind fails, or there is no home', () async {
+      await expectLater(
+        macRecent('/Users/sam', run: (_, _, _) async => null),
+        throwsA(isA<FileSystemException>()),
       );
+      await expectLater(
+        macRecent('', run: (_, _, _) async => fail('not to be asked')),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+
+    test('reads all of a month, to keep the newest', () async {
+      int? most;
+      await macRecent(
+        '/Users/sam',
+        run: (arguments, limit, keep) async {
+          most = limit;
+          return const [];
+        },
+      );
+      expect(most, greaterThanOrEqualTo(5000));
     });
   });
 
@@ -185,7 +209,7 @@ void main() {
     final recents = OsRecentFiles(
       () async => throw const FileSystemException(),
     );
-    expect(await recents.recent(9), isEmpty);
+    expect(await recents.recent(9), isNull);
   });
 
   group('f with nothing after it', () {
@@ -224,6 +248,29 @@ void main() {
       await source.answer();
       titles('f ');
       expect(recents.asked, 1);
+    });
+
+    test('what was read stands when they cannot be read again', () async {
+      source = FilesSource(
+        FakeFileCatalog(),
+        recents: recents,
+        recentFor: Duration.zero,
+      );
+      titles('f ');
+      await source.answer();
+      recents.files = null;
+      source.search('f ');
+      expect(await source.answer(), isTrue);
+      expect(recents.asked, 2);
+      expect(titles('f '), ['newest.txt', 'older.pdf']);
+
+      final fresh = FilesSource(FakeFileCatalog(), recents: recents);
+      fresh.search('f ');
+      await fresh.answer();
+      expect(
+        [for (final r in fresh.search('f ')) r.title],
+        ['No file opened lately'],
+      );
     });
 
     test('says so when there are none', () async {

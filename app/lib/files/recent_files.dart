@@ -6,8 +6,9 @@ import 'files_source.dart';
 
 /// Files the OS records as opened lately.
 abstract interface class RecentFiles {
-  /// The newest first, no more than [limit], of those still there.
-  Future<List<FileEntry>> recent(int limit);
+  /// The newest first, no more than [limit], of those still there; null
+  /// when the record could not be read.
+  Future<List<FileEntry>?> recent(int limit);
 }
 
 /// [RecentFiles] from the paths [paths] reads, newest first.
@@ -17,12 +18,12 @@ class OsRecentFiles implements RecentFiles {
   final Future<List<String>> Function() paths;
 
   @override
-  Future<List<FileEntry>> recent(int limit) async {
+  Future<List<FileEntry>?> recent(int limit) async {
     final List<String> newest;
     try {
       newest = await paths();
     } on Object {
-      return const [];
+      return null;
     }
     return Isolate.run(() => recentEntries(newest, limit));
   }
@@ -52,14 +53,23 @@ List<FileEntry> recentEntries(List<String> paths, int limit) {
 
 /// The shortcuts Windows leaves in Recent, newest first.
 Future<List<String>> windowsRecent(String folder) => Isolate.run(() {
+  // One may go, or be locked, while the rest are read.
+  T? unless<T>(T Function() read) {
+    try {
+      return read();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   final links = [
     for (final file in Directory(folder).listSync())
       if (file is File && file.path.toLowerCase().endsWith('.lnk'))
-        (file, file.lastModifiedSync()),
+        if (unless(file.lastModifiedSync) case final at?) (file, at),
   ]..sort((a, b) => b.$2.compareTo(a.$2));
   return [
     for (final (link, _) in links.take(_mostRead))
-      ?readShortcut(link.readAsBytesSync()),
+      if (unless(link.readAsBytesSync) case final bytes?) ?readShortcut(bytes),
   ];
 });
 
@@ -77,10 +87,13 @@ String? readShortcut(Uint8List bytes) {
     if (flags & 2 == 0) return null;
     final header = data.getUint32(at + 4, Endian.little);
     if (data.getUint32(at + 8, Endian.little) & 1 == 0) return null;
-    // Newer shortcuts give the path in UTF-16 too, which says more.
-    if (header >= 0x24) {
-      return _utf16(bytes, at + data.getUint32(at + 28, Endian.little)) +
-          _utf16(bytes, at + data.getUint32(at + 32, Endian.little));
+    // Newer shortcuts may give the path in UTF-16 too, which says more.
+    final wide = header >= 0x24 ? data.getUint32(at + 28, Endian.little) : 0;
+    final wideSuffix = header >= 0x24
+        ? data.getUint32(at + 32, Endian.little)
+        : 0;
+    if (wide != 0 && wideSuffix != 0) {
+      return _utf16(bytes, at + wide) + _utf16(bytes, at + wideSuffix);
     }
     return _ansi(bytes, at + data.getUint32(at + 16, Endian.little)) +
         _ansi(bytes, at + data.getUint32(at + 24, Endian.little));
