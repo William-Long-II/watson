@@ -37,6 +37,8 @@ void main() {
         isNull,
       );
       expect(Rates.fromEcb("<Cube time='2026-12-07'></Cube>", fetched), isNull);
+      final zero = Rates.fromEcb(ecb.replaceFirst("'0.80'", "'0.0'"), fetched)!;
+      expect(zero.perEuro.containsKey('GBP'), isFalse);
     });
 
     test('kept as it was fetched, and nothing else read back', () {
@@ -240,6 +242,40 @@ void main() {
 
         await controller.openSelected();
         expect(fakes.clipboard.copied, ['64.00']);
+      },
+    );
+
+    test(
+      'a day on, the rates are fetched again and say their own day',
+      () async {
+        var now = fetched;
+        final fakes = Fakes(now: () => now)..ratesFeed.xml = ecb;
+        final (container, controller) = await bar(fakes);
+        controller.setQuery('100 usd to gbp');
+        await pumpEventQueue();
+
+        // Offline the next day: the kept rates, still of their own day.
+        now = fetched.add(const Duration(days: 1));
+        fakes.ratesFeed.xml = null;
+        controller.setQuery('');
+        controller.setQuery('100 usd to gbp');
+        await pumpEventQueue();
+        var row = container.read(barControllerProvider).selectedResult!;
+        expect(row.subtitle, '100.00 USD · rates of 7 Dec 2026');
+        expect(fakes.ratesFeed.asked, 2);
+
+        // Back online the day after: the rates of the day they were set.
+        now = fetched.add(const Duration(days: 2));
+        fakes.ratesFeed.xml = ecb
+            .replaceFirst('2026-12-07', '2026-12-08')
+            .replaceFirst("'0.80'", "'0.90'");
+        controller.setQuery('');
+        controller.setQuery('100 usd to gbp');
+        await pumpEventQueue();
+        row = container.read(barControllerProvider).selectedResult!;
+        expect(row.title, '72.00 GBP');
+        expect(row.subtitle, '100.00 USD · rates of 8 Dec 2026');
+        expect(fakes.ratesFeed.asked, 3);
       },
     );
 

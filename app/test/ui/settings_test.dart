@@ -84,6 +84,16 @@ void main() {
     );
   });
 
+  testWidgets('the currency switch stops fetching rates', (tester) async {
+    final fakes = await pumpSettings(tester);
+
+    await tester.ensureVisible(switchFor('Currency conversion'));
+    await tester.tap(switchFor('Currency conversion'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.settings.read().currencyRates, isFalse);
+  });
+
   testWidgets('a new hotkey is typed into the recorder', (tester) async {
     final fakes = await pumpSettings(tester);
 
