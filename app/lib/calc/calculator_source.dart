@@ -16,7 +16,16 @@ class CalculatorSource implements SearchSource {
     this.now = DateTime.now,
     this.dateOrder = DateOrder.dayMonthYear,
     this.zones,
+    this.lastAnswer,
   });
+
+  /// The last answer copied from here, which `ans` names.
+  final double? Function()? lastAnswer;
+
+  /// An operator that carries on from the last answer, as `* 2` does.
+  /// Not `-`, which starts a negative number.
+  static final _carriesOn = RegExp(r'^(?:[*/×÷^+]|mod)', caseSensitive: false);
+  static final _ans = RegExp('(?<![a-z])ans(?![a-z])', caseSensitive: false);
 
   /// The world's time zones; without them no time is told.
   final ZoneData? zones;
@@ -78,10 +87,21 @@ class CalculatorSource implements SearchSource {
       ];
     }
 
-    final based = answerBase(text);
+    final ans = lastAnswer?.call();
+    final sum = ans != null && _carriesOn.hasMatch(text) ? 'ans $text' : text;
+    // Which number `ans` was, when it was used.
+    final note = ans != null && _ans.hasMatch(sum)
+        ? ' · ans = ${formatNumber(ans, grouped: true)}'
+        : '';
+
+    final based = answerBase(sum, ans: ans);
     if (based != null) {
       return [
-        _result(title: based.title, subtitle: based.subtitle, copy: based.copy),
+        _result(
+          title: based.title,
+          subtitle: '${based.subtitle}$note',
+          copy: based.copy,
+        ),
       ];
     }
 
@@ -103,12 +123,12 @@ class CalculatorSource implements SearchSource {
       ];
     }
 
-    final value = evaluate(text);
+    final value = evaluate(sum, ans: ans);
     if (value == null) return const [];
     return [
       _result(
         title: formatNumber(value, grouped: true),
-        subtitle: text,
+        subtitle: '$sum$note',
         copy: formatNumber(value),
       ),
     ];

@@ -125,6 +125,14 @@ final scriptRunnerProvider = Provider<ScriptRunner>(
   (ref) => throw UnimplementedError('scriptRunnerProvider has no override'),
 );
 
+/// The last number copied from the calculator, for `ans`; kept while
+/// Watson runs.
+final lastAnswerProvider = Provider((ref) => LastAnswer());
+
+class LastAnswer {
+  double? value;
+}
+
 final zoneDataProvider = Provider<ZoneData>(
   (ref) => throw UnimplementedError('zoneDataProvider has no override'),
 );
@@ -240,6 +248,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         now: ref.watch(nowProvider),
         dateOrder: ref.watch(dateOrderProvider),
         zones: ref.watch(zoneDataProvider),
+        lastAnswer: () => ref.read(lastAnswerProvider).value,
         currency: ref.watch(settingsProvider.select((s) => s.currencyRates))
             ? ref.watch(currencyRatesProvider)
             : null,
