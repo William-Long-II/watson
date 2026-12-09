@@ -25,7 +25,12 @@ class Conversion {
 /// Null when [input] is not that, or the two units measure different
 /// things.
 Conversion? convert(String input) {
-  final text = input.toLowerCase().trim().replaceAll(_spaces, ' ');
+  // The keyboard's micro sign is the Greek mu the names are written with.
+  final written = input.trim().replaceAll(_spaces, ' ').replaceAll('µ', 'μ');
+  if (_letters.allMatches(written).any((m) => _otherUnits.contains(m[0]))) {
+    return null;
+  }
+  final text = written.toLowerCase();
   // The last separator, so "10 in to cm" reads "in" as inches.
   for (final separator in const [' to ', ' in ']) {
     final at = text.lastIndexOf(separator);
@@ -54,6 +59,12 @@ Conversion? convert(String input) {
 }
 
 final _spaces = RegExp(r'\s+');
+
+/// Written so, these are another unit than the one their letters name
+/// once case is set aside: a millijoule is not a megajoule.
+final _letters = RegExp('[A-Za-z]+');
+
+const _otherUnits = {'mJ', 'Mbar', 'Mg', 'Mm', 'Ms', 'Ml'};
 
 /// An amount, then a unit name: words such as `km`, `ft2`, `m/s` or
 /// `imperial gallons`. The amount is as short as it can be, so the
@@ -90,8 +101,9 @@ class _Unit {
 }
 
 /// Every name a unit answers to. Base units: metre, gram, kelvin,
-/// litre, second, byte, metre per second, square metre, pascal, joule. Pints, quarts,
-/// gallons and fluid ounces are US ones unless called UK or imperial.
+/// litre, second, byte, metre per second, square metre, pascal and
+/// joule. Pints, quarts, gallons and fluid ounces are US ones unless
+/// called UK or imperial.
 final _units = _build();
 
 Map<String, _Unit> _build() {
@@ -235,7 +247,7 @@ Map<String, _Unit> _build() {
   add(time, 'h', 3600, ['hr', 'hrs', 'hour', 'hours']);
   add(time, 'days', 86400, ['d', 'day']);
   add(time, 'weeks', 604800, ['wk', 'week']);
-  // A year of 365.25 days, as astronomers count; a month is a twelfth.
+  // A Julian year of 365.25 days; a month is a twelfth of one.
   add(time, 'months', 2629800, ['mo', 'month']);
   add(time, 'years', 31557600, ['y', 'yr', 'yrs', 'year']);
 
@@ -275,7 +287,7 @@ Map<String, _Unit> _build() {
   add(pressure, 'mmHg', 133.322387415, ['torr']);
   add(pressure, 'inHg', 3386.389, ['inches of mercury']);
 
-  // A calorie as food is labelled is a kilocalorie.
+  // A calorie is the small one; food labels mean kcal ("food calories").
   const energy = _Measure.energy;
   add(energy, 'J', 1, ['joule', 'joules']);
   add(energy, 'kJ', 1000, ['kilojoule', 'kilojoules']);

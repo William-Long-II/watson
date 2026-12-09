@@ -84,6 +84,10 @@ void main() {
     test('uses an exponent for the very large and very small', () {
       expect(formatNumber(1e20), '1e20');
       expect(formatNumber(2.5e-12), '2.5e-12');
+      // Small numbers keep their figures rather than rounding to 0.
+      expect(formatNumber(1e-9 * 5, significant: 7), '0.000000005');
+      expect(formatNumber(1.234567e-7, significant: 7), '0.000000123457');
+      expect(formatNumber(0.000123456789, significant: 7), '0.0001234568');
     });
   });
 
@@ -130,6 +134,31 @@ void main() {
       expect(value('1 ms to μs'), closeTo(1000, 1e-9));
       expect(value('1 s to ns'), closeTo(1e9, 1e-3));
       expect(value('3 microseconds to ns'), closeTo(3000, 1e-9));
+    });
+
+    test('every name a new unit answers to', () {
+      expect(value('1 y to days'), 365.25);
+      expect(value('1 mo to months'), 1);
+      expect(value('1 wh to j'), 3600);
+      expect(value('1 ev to j'), closeTo(1.602176634e-19, 1e-30));
+      expect(value('760 torr to atm'), closeTo(1, 1e-6));
+      expect(value('1 food calories to cal'), 1000);
+      expect(value('1 pounds per square inch to psi'), 1);
+      expect(value('1 kilopascal to pa'), 1000);
+      expect(value('1 kilopascals to pa'), 1000);
+      expect(value('1 kibibyte to b'), 1024);
+      expect(value('1 gibibytes to mebibytes'), 1024);
+      expect(value('1 µs to ns'), closeTo(1000, 1e-9));
+    });
+
+    test('a symbol whose case names another unit is not guessed at', () {
+      expect(convert('5 mJ to J'), isNull);
+      expect(convert('1 Mbar to bar'), isNull);
+      expect(value('5 MJ to kJ'), 5000);
+      expect(value('5 mj to kj'), 5000);
+      expect(value('1013 mbar to hPa'), 1013);
+      expect(value('5 Min to s'), 300);
+      expect(value('1 GB to MB'), 1000);
     });
 
     test('converts temperatures, which do not start at the same zero', () {

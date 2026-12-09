@@ -222,8 +222,9 @@ String formatNumber(
     final exponent = text.substring(e + 1).replaceFirst('+', '');
     return '${_trimZeros(text.substring(0, e))}e$exponent';
   }
-  final wholeDigits = size < 1 ? 1 : (math.log(size) / math.ln10).floor() + 1;
-  final decimals = (significant - wholeDigits).clamp(0, 12);
+  // Counted from the first figure that is not 0, so 1e-8 is not "0".
+  final firstDigit = (math.log(size) / math.ln10).floor();
+  final decimals = (significant - 1 - firstDigit).clamp(0, 12);
   var text = _trimZeros(value.toStringAsFixed(decimals));
   if (text == '-0') text = '0';
   if (!grouped) return text;

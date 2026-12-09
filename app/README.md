@@ -197,7 +197,8 @@ Done:
   Length, area, weight, temperature, volume, time (nanoseconds to
   years), speed, pressure, energy and data sizes: KB to PB in thousands
   as drives are sold, KiB to PiB in 1024s as Windows shows them, so
-  `1 tb in gib` says why a new drive looks smaller.
+  `1 tb in gib` says why a new drive looks smaller. So `1 kb` is 1000
+  bytes, where Explorer's "1 KB" is `1 kib`.
 - Currency conversions (`100 USD to EUR`, `€20 in gbp`) at the European
   Central Bank's daily rates, for the 31 currencies it sets. They are
   fetched only once a conversion is typed, at most once a day, and
