@@ -118,8 +118,8 @@ String _utf16(Uint8List bytes, int from) {
 }
 
 /// The files in `recently-used.xbel`, newest first.
-Future<List<String>> linuxRecent(String file) async =>
-    readXbel(await File(file).readAsString());
+Future<List<String>> linuxRecent(String file) =>
+    Isolate.run(() => readXbel(File(file).readAsStringSync()));
 
 /// The local files bookmarked in [xbel], latest used or changed first.
 List<String> readXbel(String xbel) {
@@ -127,10 +127,12 @@ List<String> readXbel(String xbel) {
   for (final tag in RegExp(r'<bookmark\s[^>]*>').allMatches(xbel)) {
     final at = {
       for (final pair in RegExp(r'(\w+)="([^"]*)"').allMatches(tag[0]!))
-        pair[1]!: pair[2]!.replaceAll('&amp;', '&'),
+        pair[1]!: _unescape(pair[2]!),
     };
     final href = Uri.tryParse(at['href'] ?? '');
     if (href == null || href.scheme != 'file') continue;
+    // A host or a `#` is no path on this machine.
+    if (href.host.isNotEmpty || href.hasFragment || href.hasQuery) continue;
     final times = [
       for (final name in ['added', 'modified', 'visited'])
         ?DateTime.tryParse(at[name] ?? ''),
@@ -144,3 +146,20 @@ List<String> readXbel(String xbel) {
   found.sort((a, b) => b.$2.compareTo(a.$2));
   return [for (final (path, _) in found) path];
 }
+
+/// [text] as it was before XML escaped it.
+String _unescape(String text) => text.replaceAllMapped(
+  RegExp(r'&(?:#x([0-9a-f]+)|#(\d+)|(\w+));', caseSensitive: false),
+  (m) => m[1] != null
+      ? String.fromCharCode(int.parse(m[1]!, radix: 16))
+      : m[2] != null
+      ? String.fromCharCode(int.parse(m[2]!))
+      : const {
+              'amp': '&',
+              'lt': '<',
+              'gt': '>',
+              'quot': '"',
+              'apos': "'",
+            }[m[3]!] ??
+            m[0]!,
+);

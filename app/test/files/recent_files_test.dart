@@ -1,10 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/files/recent_files.dart';
 import 'package:watson/platform/macos/spotlight.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 
 import '../support/fakes.dart';
 
@@ -19,9 +22,9 @@ class _Recents implements RecentFiles {
   }
 }
 
-/// A shortcut whose link info gives [path], as Windows writes one: with
-/// an item list before it, and in UTF-16 too when [wide].
-Uint8List shortcut(String path, {bool wide = false}) {
+/// A shortcut whose link info gives [path] and [suffix], as Windows
+/// writes one: with an item list before it, and in UTF-16 too if [wide].
+Uint8List shortcut(String path, {String suffix = '', bool wide = false}) {
   final bytes = BytesBuilder();
   void u32(int value) => bytes.add(
     (ByteData(4)..setUint32(0, value, Endian.little)).buffer.asUint8List(),
@@ -32,32 +35,33 @@ Uint8List shortcut(String path, {bool wide = false}) {
   bytes
     ..add(header.buffer.asUint8List())
     ..add([3, 0, 9, 9, 9]); // An item list of three bytes.
-  final ansi = [...path.codeUnits, 0];
-  final unicode = [
-    for (final unit in [...path.codeUnits, 0]) ...[unit & 0xFF, unit >> 8],
+  List<int> ansi(String text) => [for (final u in text.codeUnits) u & 0xFF, 0];
+  List<int> utf16(String text) => [
+    for (final unit in [...text.codeUnits, 0]) ...[unit & 0xFF, unit >> 8],
+  ];
+  final parts = [
+    ansi(path),
+    ansi(suffix),
+    if (wide) ...[utf16(path), utf16(suffix)],
   ];
   final head = wide ? 0x24 : 0x1C;
-  final suffixAt = head + ansi.length;
-  final wideAt = suffixAt + 1;
-  final size = wideAt + (wide ? unicode.length + 2 : 0);
-  u32(size);
+  final at = [head];
+  for (final part in parts) {
+    at.add(at.last + part.length);
+  }
+  u32(at.last);
   u32(head);
   u32(1); // A volume and a local path.
   u32(0);
-  u32(head); // Where the local path is.
+  u32(at[0]); // Where the local path is.
   u32(0);
-  u32(suffixAt);
+  u32(at[1]);
   if (wide) {
-    u32(wideAt);
-    u32(wideAt + unicode.length);
+    u32(at[2]);
+    u32(at[3]);
   }
-  bytes
-    ..add(ansi)
-    ..add([0]);
-  if (wide) {
-    bytes
-      ..add(unicode)
-      ..add([0, 0]);
+  for (final part in parts) {
+    bytes.add(part);
   }
   return bytes.toBytes();
 }
@@ -68,6 +72,17 @@ void main() {
       expect(
         readShortcut(shortcut(r'C:\docs\report.pdf')),
         r'C:\docs\report.pdf',
+      );
+    });
+
+    test('with the path split between base and suffix', () {
+      expect(
+        readShortcut(shortcut(r'C:\docs\', suffix: 'report.pdf')),
+        r'C:\docs\report.pdf',
+      );
+      expect(
+        readShortcut(shortcut(r'C:\docs\', suffix: 'Résumé.pdf', wide: true)),
+        r'C:\docs\Résumé.pdf',
       );
     });
 
@@ -126,6 +141,15 @@ void main() {
   <bookmark href="file:///home/sam/undated.txt"/>
 </xbel>''';
     expect(readXbel(xbel), ['/home/sam/a b&c.pdf', '/home/sam/old.txt']);
+  });
+
+  test("recently-used.xbel, as GLib escapes it, and others' paths", () {
+    const xbel = '''
+<bookmark href="file:///home/sam/Sam&#39;s%20CV.pdf" added="2026-01-03T10:00:00Z"/>
+<bookmark href="file:///home/sam/&lt;x&gt;&apos;&#x41;.txt" added="2026-01-02T10:00:00Z"/>
+<bookmark href="file://server/share/x.txt" added="2026-01-04T10:00:00Z"/>
+<bookmark href="file:///home/sam/a.txt#part" added="2026-01-05T10:00:00Z"/>''';
+    expect(readXbel(xbel), ["/home/sam/Sam's CV.pdf", "/home/sam/<x>'A.txt"]);
   });
 
   group("the Mac's last used", () {
@@ -273,6 +297,13 @@ void main() {
       );
     });
 
+    test("a kind of file opened lately gives that kind's icon", () async {
+      recents.files = [FileEntry(name: 'x.xlsx', folder: r'C:\e')];
+      titles('f ');
+      await source.answer();
+      expect(source.iconPaths, contains(recents.files!.single.path));
+    });
+
     test('says so when there are none', () async {
       recents.files = [];
       titles('f ');
@@ -285,5 +316,26 @@ void main() {
       expect(titles('f .pdf'), ['report.pdf']);
       expect(recents.asked, 0);
     });
+  });
+
+  test('the bar lists them when f is typed alone', () async {
+    final fakes = Fakes();
+    final recents = _Recents()
+      ..files = [FileEntry(name: 'recent.txt', folder: r'C:\d')];
+    final container = ProviderContainer(
+      overrides: [
+        ...fakes.overrides,
+        recentFilesProvider.overrideWithValue(recents),
+      ],
+    );
+    addTearDown(container.dispose);
+    final bar = container.read(barControllerProvider.notifier);
+    await bar.start();
+    bar.setQuery('f ');
+    await pumpEventQueue();
+    expect(
+      [for (final r in container.read(barControllerProvider).results) r.title],
+      ['recent.txt'],
+    );
   });
 }
