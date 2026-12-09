@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../calc/expression.dart';
 import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
@@ -658,6 +659,12 @@ class BarController extends Notifier<BarState> {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
     if (action is! ShowQuery && action is! Forget) _keepQuery(state.query);
+    if (result.kind == ResultKind.calculator && action is CopyText) {
+      // A number, in any form the calculator copies; a date or a time
+      // is not one.
+      final number = parseNumber(action.text) ?? double.tryParse(action.text);
+      if (number != null) ref.read(lastAnswerProvider).value = number;
+    }
     switch (action) {
       case NoAction():
         return;

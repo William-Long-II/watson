@@ -16,7 +16,15 @@ class CalculatorSource implements SearchSource {
     this.now = DateTime.now,
     this.dateOrder = DateOrder.dayMonthYear,
     this.zones,
+    this.lastAnswer,
   });
+
+  /// The last answer copied from here, which `ans` names.
+  final double? Function()? lastAnswer;
+
+  /// An operator that carries on from the last answer, as `* 2` does.
+  /// Not `-`, which starts a negative number.
+  static final _carriesOn = RegExp(r'^(?:[*/×÷^+]|mod)');
 
   /// The world's time zones; without them no time is told.
   final ZoneData? zones;
@@ -78,11 +86,15 @@ class CalculatorSource implements SearchSource {
       ];
     }
 
-    final based = answerBase(text);
+    final ans = lastAnswer?.call();
+    final sum = ans != null && _carriesOn.hasMatch(text) ? 'ans $text' : text;
+    final from = ans != null && sum.toLowerCase().contains('ans')
+        ? '$sum · ans = ${formatNumber(ans, grouped: true)}'
+        : sum;
+
+    final based = answerBase(sum, ans: ans);
     if (based != null) {
-      return [
-        _result(title: based.title, subtitle: based.subtitle, copy: based.copy),
-      ];
+      return [_result(title: based.title, subtitle: from, copy: based.copy)];
     }
 
     final conversion = convert(text);
@@ -103,12 +115,12 @@ class CalculatorSource implements SearchSource {
       ];
     }
 
-    final value = evaluate(text);
+    final value = evaluate(sum, ans: ans);
     if (value == null) return const [];
     return [
       _result(
         title: formatNumber(value, grouped: true),
-        subtitle: text,
+        subtitle: from,
         copy: formatNumber(value),
       ),
     ];

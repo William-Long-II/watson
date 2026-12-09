@@ -6,9 +6,9 @@ import 'dart:math' as math;
 /// Null when [input] is not arithmetic, is unfinished, or has no finite
 /// answer. A bare number or name is not arithmetic either: `7` and `pi`
 /// are things a user types on the way to an app's name. A number in
-/// another base, such as `0xFF`, is answered alone.
-double? evaluate(String input) {
-  final parser = _Parser(input.toLowerCase());
+/// another base, such as `0xFF`, is answered alone. `ans` is [ans].
+double? evaluate(String input, {double? ans}) {
+  final parser = _Parser(input.toLowerCase(), ans: ans);
   try {
     final value = parser.parseAll();
     if (parser.operations == 0 && parser.based == 0) return null;
@@ -19,9 +19,9 @@ double? evaluate(String input) {
   }
 }
 
-/// A plain number such as `12`, `1,250.5` or `-3`, or null.
-double? parseNumber(String input) {
-  final parser = _Parser(input.toLowerCase());
+/// A plain number such as `12`, `1,250.5`, `-3` or `ans`, or null.
+double? parseNumber(String input, {double? ans}) {
+  final parser = _Parser(input.toLowerCase(), ans: ans);
   try {
     final value = parser.parseAll();
     return parser.operations == 0 && parser.names == 0 ? value : null;
@@ -48,9 +48,12 @@ final _functions = <String, double Function(double)>{
 /// Recursive descent, loosest binding first:
 /// sum, product, sign, power, percent, then a number, name or brackets.
 class _Parser {
-  _Parser(this._text);
+  _Parser(this._text, {this.ans});
 
   final String _text;
+
+  /// The last answer, which `ans` names; without it `ans` is unknown.
+  final double? ans;
   int _at = 0;
 
   /// How many operators and functions were applied.
@@ -178,6 +181,9 @@ class _Parser {
       operations++;
       return function(argument);
     }
+    // The last answer stands for a number, as typing it would.
+    final ans = this.ans;
+    if (name == 'ans' && ans != null) return ans;
     final constant = _constants[name];
     if (constant == null) throw FormatException('unknown name $name');
     names++;

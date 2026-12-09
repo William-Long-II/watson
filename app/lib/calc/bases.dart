@@ -9,12 +9,12 @@ final _ask = RegExp(
 
 /// `255 in hex`, `0xFF in binary` or `2^10 to octal`: a whole number
 /// written in another base, with its prefix. Null for anything else.
-BaseAnswer? answerBase(String input) {
+BaseAnswer? answerBase(String input, {double? ans}) {
   final match = _ask.firstMatch(input);
   if (match == null) return null;
   final from = match[1]!;
   // A bare `255` is not arithmetic to evaluate, but is a number here.
-  final value = evaluate(from) ?? parseNumber(from);
+  final value = evaluate(from, ans: ans) ?? parseNumber(from, ans: ans);
   if (value == null || value != value.truncateToDouble()) return null;
   if (value.abs() > maxExact) return null;
   final size = value.abs().toInt();
