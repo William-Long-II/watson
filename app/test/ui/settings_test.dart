@@ -345,6 +345,10 @@ void main() {
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('Found with Everything'), findsOneWidget);
+    expect(
+      find.textContaining('Files on every disk are found'),
+      findsOneWidget,
+    );
 
     // Asked, and no answer: the walk for a while, and said so.
     finder.files = null;
@@ -362,6 +366,20 @@ void main() {
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('Everything is not running'), findsOneWidget);
+  });
+
+  testWidgets('Files says where a finder looks', (tester) async {
+    final finder = FakeFileFinder()
+      ..name = 'Spotlight'
+      ..reach = 'in your home folder';
+    await pumpSettings(tester, finder: finder);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Found with Spotlight'), findsOneWidget);
+    expect(
+      find.textContaining('Files in your home folder are found'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Files says nothing of a finder where there is none', (

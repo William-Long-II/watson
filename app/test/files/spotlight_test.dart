@@ -120,11 +120,11 @@ void main() {
       final found = await finder.find(['report'], 300);
       expect([for (final f in found!) f.name], ['report.pdf', 'report.txt']);
       expect(asked, [
-        ['-onlyin', '/Users/sam', 'kMDItemFSName == "*report*"cd'],
-        ['-onlyin', '/Users/sam', 'kMDItemFSName == "report*"cd'],
+        ['-0', '-onlyin', '/Users/sam', 'kMDItemFSName == "*report*"cd'],
+        ['-0', '-onlyin', '/Users/sam', 'kMDItemFSName == "report*"cd'],
       ]);
       expect(finder.name, 'Spotlight');
-      expect(finder.reach, 'your home folder');
+      expect(finder.reach, 'in your home folder');
     });
 
     test('nothing when mdfind fails, so the walk answers', () async {
@@ -159,26 +159,33 @@ void main() {
     );
 
     test('its paths, less those not kept, to the limit', () async {
-      expect(await shell('printf "/a\n/skip\n/b\n/c\n"', limit: 2), [
+      expect(await shell(r'printf "/a\0/skip\0/b\0/c\0"', limit: 2), [
         '/a',
         '/b',
       ]);
     });
 
+    test('a name with a line break in it is one name', () async {
+      expect(await shell(r'printf "/x/Icon\r\0/y\nz\0"'), [
+        '/x/Icon\r',
+        '/y\nz',
+      ]);
+    });
+
     test('nothing when it fails, even having printed', () async {
-      expect(await shell('echo /a; exit 3'), isNull);
+      expect(await shell(r'printf "/a\0"; exit 3'), isNull);
       expect(await shell('exit 0'), isEmpty);
     });
 
     test('what it had when it takes too long, or nothing', () async {
-      expect(await shell('echo /a; sleep 5'), ['/a']);
+      expect(await shell(r'printf "/a\0"; sleep 5'), ['/a']);
       expect(await shell('sleep 5'), isNull);
     });
   }, skip: Platform.isWindows ? 'no /bin/sh' : null);
 
   test('mdfind runs, where there is one', () async {
     final found = await runMdfind(
-      ['-onlyin', Directory.systemTemp.path, 'kMDItemFSName == "*"'],
+      ['-0', '-onlyin', Directory.systemTemp.path, 'kMDItemFSName == "*"'],
       3,
       (_) => true,
     );

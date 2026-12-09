@@ -19,7 +19,7 @@ class EverythingFinder implements FileFinder {
   String get name => 'Everything';
 
   @override
-  String get reach => 'every disk';
+  String get reach => 'on every disk';
 
   @override
   bool get ready => _window(windows) != 0;

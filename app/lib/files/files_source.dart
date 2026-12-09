@@ -50,7 +50,7 @@ abstract interface class FileFinder {
   /// What the user knows it as, such as `Everything`.
   String get name;
 
-  /// Where it finds files, as Settings says it: `every disk`.
+  /// Where it finds files, as Settings says it: `on every disk`.
   String get reach;
 
   /// Whether it can be asked now; quick enough for each keystroke.

@@ -29,7 +29,7 @@ class SpotlightFinder implements FileFinder {
   String get name => 'Spotlight';
 
   @override
-  String get reach => 'your home folder';
+  String get reach => 'in your home folder';
 
   @override
   late final bool ready = home.isNotEmpty && File(mdfind).existsSync();
@@ -45,7 +45,7 @@ class SpotlightFinder implements FileFinder {
     bool keep(String path) => spotlightKeeps(path, home);
     final answers = await Future.wait([
       for (final (query, most) in asks)
-        run(['-onlyin', home, query], most, keep),
+        run(['-0', '-onlyin', home, query], most, keep),
     ]);
     if (answers.contains(null)) return null;
     final seen = <String>{};
@@ -172,12 +172,19 @@ Future<List<String>?> runMdfind(
   final paths = <String>[];
   final done = Completer<bool>();
   late final StreamSubscription<String> lines;
+  // Paths end in NUL, as `-0` asks: a name may hold a line break.
+  var partial = '';
   lines = process.stdout
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
+      .transform(const Utf8Decoder(allowMalformed: true))
       .listen(
-        (line) {
-          if (paths.length < limit && keep(line)) paths.add(line);
+        (text) {
+          final ended = (partial + text).split('\x00');
+          partial = ended.removeLast();
+          for (final path in ended) {
+            if (path.isNotEmpty && paths.length < limit && keep(path)) {
+              paths.add(path);
+            }
+          }
           if (paths.length >= limit && !done.isCompleted) done.complete(false);
         },
         onDone: () {

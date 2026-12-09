@@ -51,9 +51,9 @@ class FilesPage extends ConsumerWidget {
                     ? '${finder.name} is not answering'
                     : '${finder.name} is not running',
                 detail: finding
-                    ? 'Files in ${finder.reach} are found by name through '
+                    ? 'Files ${finder.reach} are found by name through '
                           'it. The folders below are used when it is not.'
-                    : 'When it is, files in ${finder.reach} are found '
+                    : 'When it is, files ${finder.reach} are found '
                           'through it. Until then, the folders below are.',
               ),
             if (on)
