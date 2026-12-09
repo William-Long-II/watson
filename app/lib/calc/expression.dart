@@ -185,10 +185,13 @@ class _Parser {
   }
 
   double _number() {
-    final base = _at + 1 < _text.length && _text[_at] == '0'
+    // A prefix only when a digit of its base follows: `0of5` is 0 of 5.
+    final base = _at + 2 < _text.length && _text[_at] == '0'
         ? _bases[_text[_at + 1]]
         : null;
-    if (base != null) return _inBase(base);
+    if (base != null && int.tryParse(_text[_at + 2], radix: base) != null) {
+      return _inBase(base);
+    }
     final start = _at;
     var seenPoint = false;
     while (_at < _text.length) {
@@ -234,8 +237,9 @@ class _Parser {
   }
 }
 
-/// The largest whole number a double holds exactly, 2^53.
-const maxExact = 9007199254740992;
+/// The largest whole number below which every whole number is a double
+/// exactly, 2^53 - 1; at 2^53 a sum may already have been rounded.
+const maxExact = 9007199254740991;
 
 /// [value] written for a person: at most [significant] digits and
 /// twelve decimal places, no trailing zeros, and with [grouped] a comma between thousands.

@@ -13,6 +13,7 @@ BaseAnswer? answerBase(String input) {
   final match = _ask.firstMatch(input);
   if (match == null) return null;
   final from = match[1]!;
+  // A bare `255` is not arithmetic to evaluate, but is a number here.
   final value = evaluate(from) ?? parseNumber(from);
   if (value == null || value != value.truncateToDouble()) return null;
   if (value.abs() > maxExact) return null;
