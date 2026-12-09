@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
@@ -19,12 +20,12 @@ void main() {
   late ProviderContainer container;
 
   /// The bar, shown, with Settings opened by its shortcut.
-  Future<Fakes> pumpSettings(WidgetTester tester) async {
+  Future<Fakes> pumpSettings(WidgetTester tester, {FileFinder? finder}) async {
     tester.view.physicalSize = const Size(720, 468);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final fakes = Fakes(apps: ['Calc', 'Paint']);
+    final fakes = Fakes(apps: ['Calc', 'Paint'])..finder = finder;
     container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -336,6 +337,31 @@ void main() {
       expect(find.text('Work'), findsNothing);
     },
   );
+
+  testWidgets('Files says whether Everything is in use', (tester) async {
+    final finder = FakeFileFinder();
+    await pumpSettings(tester, finder: finder);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Found with Everything'), findsOneWidget);
+
+    finder.running = false;
+    await tester.tap(find.text('General'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Everything is not running'), findsOneWidget);
+  });
+
+  testWidgets('Files says nothing of a finder where there is none', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 files and folders found'), findsOneWidget);
+    expect(find.textContaining('Everything'), findsNothing);
+  });
 
   testWidgets('turning files off hides the folders', (tester) async {
     final fakes = await pumpSettings(tester);

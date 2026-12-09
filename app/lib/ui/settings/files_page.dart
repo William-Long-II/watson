@@ -23,6 +23,7 @@ class FilesPage extends ConsumerWidget {
       barControllerProvider.select((s) => s.filesScanning),
     );
     final settings = ref.read(settingsProvider.notifier);
+    final finder = ref.watch(fileFinderProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -41,6 +42,17 @@ class FilesPage extends ConsumerWidget {
                 onChanged: settings.setFiles,
               ),
             ),
+            if (on && finder != null)
+              SettingsRow(
+                title: finder.ready
+                    ? 'Found with ${finder.name}'
+                    : '${finder.name} is not running',
+                detail: finder.ready
+                    ? 'Every disk is searched by name through it. The '
+                          'folders below are used when it is not running.'
+                    : 'When it is, every disk is searched by name '
+                          'through it. Until then, the folders below are.',
+              ),
             if (on)
               SettingsRow(
                 title: scanning

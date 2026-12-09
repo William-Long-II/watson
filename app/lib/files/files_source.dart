@@ -44,11 +44,39 @@ abstract interface class FileCatalog {
   void forget();
 }
 
+/// Finds files by name across the disk, from an index another app
+/// keeps, in place of the walk while it is there.
+abstract interface class FileFinder {
+  /// What the user knows it as, such as `Everything`.
+  String get name;
+
+  /// Whether it can be asked now; quick enough for each keystroke.
+  bool get ready;
+
+  /// Up to [limit] files and folders whose names hold every one of
+  /// [words], or null when it cannot be asked after all.
+  Future<List<FileEntry>?> find(List<String> words, int limit);
+}
+
 /// Files and folders, matched by name. Under an app that matches as
 /// well, and only on letters typed together; `f words` lists files
 /// alone and matches more loosely.
 class FilesSource implements SearchSource {
-  FilesSource(this._catalog, {this.home, this.inOneGo = 20000});
+  FilesSource(this._catalog, {this.home, this.inOneGo = 20000, this.finder});
+
+  /// Asked in place of the walk while it is [FileFinder.ready].
+  final FileFinder? finder;
+
+  /// How many [finder] is asked for, to rank here as the walk's are.
+  static const _askFor = 300;
+
+  /// Whether [_answered] came from [finder].
+  bool _byFinder = false;
+
+  /// Since [finder] last failed to answer, as one still reading its
+  /// index does; the walk answers for a while after.
+  final _sinceFailed = Stopwatch();
+  static const _retryAfter = Duration(minutes: 1);
 
   /// Settings may change it while the files stay known.
   String keyword = 'f';
@@ -73,7 +101,7 @@ class FilesSource implements SearchSource {
   final String? home;
 
   List<FileEntry> _files = const [];
-  Map<String, String> _icons = const {};
+  Map<String, String> _icons = {};
 
   /// What is in each folder, by [_folderKey]; made when a folder is
   /// first walked into, and again after the files change.
@@ -235,9 +263,17 @@ class FilesSource implements SearchSource {
       sought = _Sought(words, words.split(_spaces), shown, listing: false);
     }
 
+    final failed = _sinceFailed.isRunning && _sinceFailed.elapsed < _retryAfter;
+    final asking = !failed && (finder?.ready ?? false);
+    if (asking != _byFinder) {
+      // What the other way found is no answer for this one.
+      _byFinder = asking;
+      _answered = null;
+    }
+
     final List<SearchResult> results;
     var looked = true;
-    if (_files.length <= inOneGo) {
+    if (!asking && _files.length <= inOneGo) {
       final best = _Best(sought.limit);
       _look(best, _files, 0, _files.length, sought);
       results = _rows(best.hits, sought);
@@ -260,8 +296,10 @@ class FilesSource implements SearchSource {
         _none(
           looked
               ? 'No file is called “${sought.text}”'
+              : asking
+              ? 'Asking ${finder!.name}…'
               : 'Looking through $count files…',
-          _files.isEmpty ? 'Choose folders in Settings' : null,
+          _files.isEmpty && !asking ? 'Choose folders in Settings' : null,
         ),
       );
     }
@@ -346,6 +384,17 @@ class FilesSource implements SearchSource {
     final sought = _wanted;
     if (sought == null) return false;
     final mine = _looking = Object();
+    final finder = this.finder;
+    if (_byFinder && finder != null) {
+      final found = await finder.find(sought.words, _askFor);
+      if (!identical(mine, _looking)) return false;
+      if (found != null) return _answer(sought, _matched(found, sought));
+      // Gone, or not answering, since it was ready: the walk answers.
+      _byFinder = false;
+      _sinceFailed
+        ..reset()
+        ..start();
+    }
     final files = _files;
     final best = _Best(sought.limit);
     for (var from = 0; from < files.length; from += _atATime) {
@@ -359,8 +408,16 @@ class FilesSource implements SearchSource {
         return false;
       }
     }
+    return _answer(sought, best.hits);
+  }
+
+  bool _answer(_Sought sought, List<(FileEntry, FuzzyMatch)> hits) {
     _answered = sought;
-    _found = [for (final (file, _) in best.hits) file];
+    _found = [for (final (file, _) in hits) file];
+    for (final file in _found) {
+      final kind = _kind(file);
+      if (kind != null) _icons.putIfAbsent(kind, () => file.path);
+    }
     if (_wanted == sought) _wanted = null;
     return true;
   }

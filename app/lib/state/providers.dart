@@ -218,10 +218,15 @@ final windowsSourceProvider = Provider<WindowsSource>(
   ),
 );
 
+/// What finds files across the disk where the OS has such a thing; the
+/// walk of the chosen folders where it has not.
+final fileFinderProvider = Provider<FileFinder?>((ref) => null);
+
 final filesSourceProvider = Provider<FilesSource>(
   (ref) => FilesSource(
     ref.watch(fileCatalogProvider),
     home: ref.watch(userFoldersProvider).home,
+    finder: ref.watch(fileFinderProvider),
   ),
 );
 

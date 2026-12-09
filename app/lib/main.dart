@@ -17,6 +17,7 @@ import 'platform/linux/linux_platform.dart';
 import 'platform/linux/linux_update.dart';
 import 'platform/macos/mac_update.dart';
 import 'platform/macos/macos_platform.dart';
+import 'platform/windows/everything.dart';
 import 'platform/windows/icu_zones.dart';
 import 'platform/windows/windows_platform.dart';
 import 'scripts/script_runner.dart';
@@ -86,6 +87,8 @@ void main(List<String> arguments) {
           folder: Directory(at('updates')),
         ),
       ),
+      if (Platform.isWindows)
+        fileFinderProvider.overrideWithValue(EverythingFinder()),
       zoneDataProvider.overrideWithValue(
         Platform.isWindows ? IcuZoneData() : TzifZoneData(),
       ),
