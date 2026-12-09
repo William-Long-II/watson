@@ -53,7 +53,7 @@ class Rates {
         for (final MapEntry(:key, :value)
             in (json['perEuro'] as Map<String, dynamic>).entries)
           key: (value as num).toDouble(),
-      };
+      }..removeWhere((_, rate) => !(rate > 0 && rate.isFinite));
       return Rates(day: day, fetched: fetched, perEuro: perEuro);
     } on Object {
       return null;
@@ -98,6 +98,8 @@ const _symbols = {'€': 'EUR', r'$': 'USD', '£': 'GBP', '¥': 'JPY', '₹': 'I
   final from = symbol != null ? _symbols[symbol]! : code!.toUpperCase();
   final to = match.group(4)!.toUpperCase();
   final amountText = match.group(2)!.trim();
+  // A comma only between thousands: "1,5" may mean one and a half.
+  if (_notThousands.hasMatch(amountText)) return null;
   final amount = parseNumber(amountText) ?? evaluate(amountText);
   if (amount == null ||
       !currencyCodes.contains(from) ||
@@ -106,6 +108,8 @@ const _symbols = {'€': 'EUR', r'$': 'USD', '£': 'GBP', '¥': 'JPY', '₹': 'I
   }
   return (amount: amount, from: from, to: to);
 }
+
+final _notThousands = RegExp(r',(?!\d{3}(?!\d))');
 
 final _shape = RegExp(
   '^([${_symbols.keys.map(RegExp.escape).join()}])?\\s*'

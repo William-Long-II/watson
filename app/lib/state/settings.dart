@@ -29,6 +29,7 @@ class Settings {
     this.hotkey = Hotkey.altSpace,
     this.rankByUse = true,
     this.checkForUpdates = true,
+    this.currencyRates = true,
     this.scheme = 'watson',
     this.customSchemes = const [],
     this.webSearches = WebSearch.defaults,
@@ -62,6 +63,9 @@ class Settings {
 
   /// Whether Watson looks for a newer release without being asked.
   final bool checkForUpdates;
+
+  /// Whether a currency conversion may fetch the day's exchange rates.
+  final bool currencyRates;
 
   /// The sites the bar can search, in the order Settings lists them.
   final List<WebSearch> webSearches;
@@ -116,6 +120,7 @@ class Settings {
     Hotkey? hotkey,
     bool? rankByUse,
     bool? checkForUpdates,
+    bool? currencyRates,
     String? scheme,
     List<CustomScheme>? customSchemes,
     List<WebSearch>? webSearches,
@@ -139,6 +144,7 @@ class Settings {
       hotkey: hotkey ?? this.hotkey,
       rankByUse: rankByUse ?? this.rankByUse,
       checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+      currencyRates: currencyRates ?? this.currencyRates,
       scheme: scheme ?? this.scheme,
       customSchemes: customSchemes ?? this.customSchemes,
       webSearches: webSearches ?? this.webSearches,
@@ -166,6 +172,7 @@ class Settings {
     'hotkey': hotkey.toJson(),
     'rankByUse': rankByUse,
     'checkForUpdates': checkForUpdates,
+    'currencyRates': currencyRates,
     'scheme': scheme,
     'customSchemes': [for (final custom in customSchemes) custom.toJson()],
     'webSearches': [for (final search in webSearches) search.toJson()],
@@ -191,6 +198,7 @@ class Settings {
     const defaults = Settings();
     final rankByUse = json['rankByUse'];
     final checkForUpdates = json['checkForUpdates'];
+    final currencyRates = json['currencyRates'];
     final scheme = json['scheme'];
     final customSchemes = json['customSchemes'];
     final webSearches = json['webSearches'];
@@ -213,6 +221,9 @@ class Settings {
       checkForUpdates: checkForUpdates is bool
           ? checkForUpdates
           : defaults.checkForUpdates,
+      currencyRates: currencyRates is bool
+          ? currencyRates
+          : defaults.currencyRates,
       scheme: scheme is String ? scheme : defaults.scheme,
       customSchemes: customSchemes is List
           ? [for (final entry in customSchemes) ?CustomScheme.fromJson(entry)]
@@ -429,6 +440,9 @@ class SettingsController extends Notifier<Settings> {
 
   void setCheckForUpdates(bool check) =>
       _save(state.copyWith(checkForUpdates: check));
+
+  void setCurrencyRates(bool fetch) =>
+      _save(state.copyWith(currencyRates: fetch));
 
   void setRankByUse(bool rankByUse) =>
       _save(state.copyWith(rankByUse: rankByUse));

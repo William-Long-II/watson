@@ -198,7 +198,10 @@ Done:
   Central Bank's daily rates, for the 31 currencies it sets. They are
   fetched only once a conversion is typed, at most once a day, and
   kept in `rates.json`; the row says which day's rates it used. Offline
-  it answers from the last kept, and with none it says nothing.
+  it answers from the last kept, and with none it says nothing. Fetching
+  asks www.ecb.europa.eu and nothing else; Settings → Search → Currency
+  conversion turns it off, and with it the conversions. An amount with
+  a comma is taken only as thousands (`1,000`): `1,5` is not answered.
 - Web searches by keyword (`g flutter`), typed addresses, and a list of
   search sites editable in Settings
 - Clipboard history: `cb` lists copied text, pictures and files, and

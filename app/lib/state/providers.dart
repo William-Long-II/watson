@@ -225,7 +225,11 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
     ..commands = ref.watch(settingsProvider.select((s) => s.scripts));
   return SearchEngine(
     [
-      CalculatorSource(currency: ref.watch(currencyRatesProvider)),
+      CalculatorSource(
+        currency: ref.watch(settingsProvider.select((s) => s.currencyRates))
+            ? ref.watch(currencyRatesProvider)
+            : null,
+      ),
       scripts,
       if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
         ClipboardSource(

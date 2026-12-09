@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import 'calc/currency_rates.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'files/folder_watch.dart';
@@ -24,7 +25,6 @@ import 'state/providers.dart';
 import 'state/settings.dart';
 import 'timings.dart';
 import 'ui/app.dart';
-import 'calc/currency_rates.dart';
 import 'update/update_feed.dart';
 import 'version.dart';
 

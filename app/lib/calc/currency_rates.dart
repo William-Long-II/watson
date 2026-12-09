@@ -88,9 +88,15 @@ class CurrencyRates {
   bool get _due {
     final now = _now();
     final tried = _tried;
-    if (tried != null && now.difference(tried) < retry) return false;
+    // A clock set back counts as time gone by, not as time still to wait.
+    bool since(DateTime then, Duration wait) {
+      final gone = now.difference(then);
+      return gone.isNegative || gone >= wait;
+    }
+
+    if (tried != null && !since(tried, retry)) return false;
     final rates = _rates;
-    return rates == null || now.difference(rates.fetched) >= fresh;
+    return rates == null || since(rates.fetched, fresh);
   }
 
   /// Fetches the day's rates if a conversion wants them and they are

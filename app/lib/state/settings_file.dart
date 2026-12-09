@@ -54,6 +54,7 @@ abstract final class SettingsFile {
       hotkey: read.hotkey.cmd && !onMac ? current.hotkey : read.hotkey,
       rankByUse: read.rankByUse,
       checkForUpdates: read.checkForUpdates,
+      currencyRates: read.currencyRates,
       scheme: read.scheme,
       customSchemes: read.customSchemes,
       webSearches: read.webSearches,

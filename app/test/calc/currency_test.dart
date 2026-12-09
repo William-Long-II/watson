@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/calc/currency.dart';
 import 'package:watson/calc/currency_rates.dart';
+import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
 
 import '../support/fakes.dart';
 
@@ -44,6 +46,11 @@ void main() {
       expect(back.perEuro, rates.perEuro);
       expect(Rates.fromJson('{"day": 3}'), isNull);
       expect(Rates.fromJson('not json'), isNull);
+      final odd = Rates.fromJson(
+        '{"day": "2026-12-07", "fetched": "2026-12-07T18:00:00.000",'
+        ' "perEuro": {"EUR": 1, "USD": -1.2, "GBP": 0, "JPY": 160}}',
+      )!;
+      expect(odd.perEuro, {'EUR': 1.0, 'JPY': 160.0});
     });
   });
 
@@ -71,6 +78,11 @@ void main() {
       expect(readCurrency('100 usd to xyz'), isNull);
       expect(readCurrency('10 km to mi'), isNull);
       expect(readCurrency('usd to eur'), isNull);
+      // Not fifteen, and not one and a half: it is not said which.
+      expect(readCurrency('1,5 usd to eur'), isNull);
+      expect(readCurrency('1,50 usd to eur'), isNull);
+      expect(readCurrency('1,5000 usd to eur'), isNull);
+      expect(readCurrency('12,345,678.9 usd to eur')?.amount, 12345678.9);
     });
 
     test('goes through the euro', () {
@@ -138,6 +150,17 @@ void main() {
       expect(feed.asked, 1);
 
       now = fetched.add(const Duration(days: 1));
+      store.want();
+      expect(await store.fetchIfWanted(), isTrue);
+      expect(feed.asked, 2);
+    });
+
+    test('with the clock set back, are fetched again', () async {
+      final store = kept();
+      store.want();
+      await store.fetchIfWanted();
+
+      now = fetched.subtract(const Duration(days: 2));
       store.want();
       expect(await store.fetchIfWanted(), isTrue);
       expect(feed.asked, 2);
@@ -242,6 +265,26 @@ void main() {
 
       expect(container.read(barControllerProvider).results, isEmpty);
       expect(fakes.ratesFeed.asked, 1);
+    });
+
+    test('turned off in Settings, neither fetched nor answered', () async {
+      final fakes = Fakes(now: () => fetched)..ratesFeed.xml = ecb;
+      fakes.settings.write(const Settings(currencyRates: false));
+      final (container, controller) = await bar(fakes);
+
+      controller.setQuery('100 usd to gbp');
+      await pumpEventQueue();
+
+      expect([
+        for (final r in container.read(barControllerProvider).results) r.kind,
+      ], isNot(contains(ResultKind.calculator)));
+      expect(fakes.ratesFeed.asked, 0);
+      expect(Settings.fromJson(const {}).currencyRates, isTrue);
+      expect(
+        Settings.fromJson(const Settings(currencyRates: false).toJson())
+            .currencyRates,
+        isFalse,
+      );
     });
 
     test('other words never reach out for rates', () async {

@@ -351,6 +351,9 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
   Widget build(BuildContext context) {
     final atSignIn = ref.watch(signInLaunchEnabledProvider);
     final rankByUse = ref.watch(settingsProvider.select((s) => s.rankByUse));
+    final currencyRates = ref.watch(
+      settingsProvider.select((s) => s.currencyRates),
+    );
     final appCount = ref.watch(barControllerProvider.select((s) => s.appCount));
     final keepClipboard = ref.watch(
       settingsProvider.select((s) => s.clipboardHistory),
@@ -405,6 +408,17 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                 label: 'Rank by use',
                 value: rankByUse,
                 onChanged: ref.read(settingsProvider.notifier).setRankByUse,
+              ),
+            ),
+            SettingsRow(
+              title: 'Currency conversion',
+              detail:
+                  "Fetches the European Central Bank's rates once a day, "
+                  'after a conversion such as 100 USD to EUR is typed.',
+              control: SettingsSwitch(
+                label: 'Currency conversion',
+                value: currencyRates,
+                onChanged: ref.read(settingsProvider.notifier).setCurrencyRates,
               ),
             ),
             SettingsRow(
