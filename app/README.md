@@ -199,6 +199,15 @@ Done:
   as drives are sold, KiB to PiB in 1024s as Windows shows them, so
   `1 tb in gib` says why a new drive looks smaller. So `1 kb` is 1000
   bytes, where Explorer's "1 KB" is `1 kib`.
+- Dates: `today + 45d`, `2026-12-08 - 90 days`, `days until 2027-03-01`,
+  `days since 1/2/2026`, `2027-03-01 - today` and `weekday of 2027-01-01`;
+  a date alone shows its weekday. ISO dates, and numeric ones with a
+  four-figure year in the order the locale's name suggests: month first
+  for US English, year first for Chinese, Japanese, Korean, Hungarian,
+  Lithuanian, Mongolian, Swedish and Canada, day first otherwise. The
+  month is written out, so a wrong guess shows. Years run 1583 to 9999,
+  so `1500/5/3` stays a sum. Enter copies an ISO date or a number of
+  days.
 - Currency conversions (`100 USD to EUR`, `€20 in gbp`) at the European
   Central Bank's daily rates, for the 31 currencies it sets. They are
   fetched only once a conversion is typed, at most once a day, and

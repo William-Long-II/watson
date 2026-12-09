@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/calc/currency_rates.dart';
+import 'package:watson/calc/dates.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
@@ -493,6 +494,9 @@ class Fakes {
 
   /// How many screens the bar sees.
   int screens = 1;
+
+  /// How the locale the bar sees writes dates.
+  DateOrder dateOrder = DateOrder.dayMonthYear;
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -525,6 +529,7 @@ class Fakes {
     systemControlProvider.overrideWithValue(system),
     currencyRatesProvider.overrideWithValue(rates),
     screenCountProvider.overrideWithValue(() => screens),
+    dateOrderProvider.overrideWithValue(dateOrder),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),
