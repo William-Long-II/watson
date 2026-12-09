@@ -18,6 +18,20 @@ abstract interface class ZoneData {
   Future<bool> loadIfWanted();
 }
 
+/// The folders of the IANA names a city's zone has; the rest are
+/// aliases and odd ones, such as `US/Pacific` or `Japan`.
+const zoneRegions = {
+  'Africa',
+  'America',
+  'Antarctica',
+  'Asia',
+  'Atlantic',
+  'Australia',
+  'Europe',
+  'Indian',
+  'Pacific',
+};
+
 /// A time worked out from what was typed: what to show, what was asked,
 /// and what Enter copies.
 typedef TimeAnswer = ({String title, String subtitle, String copy});

@@ -66,10 +66,19 @@ class IcuZoneData implements ZoneData {
   @override
   late final List<String> zones = _list();
 
+  late final _known = zones.toSet();
+
+  /// The zones ICU knows under [zoneRegions]; none if Windows has no ICU,
+  /// as before 10 (1903).
   List<String> _list() {
-    _status.value = 0;
     final found = <String>[];
-    final all = _openZones(_status);
+    final Pointer<Void> all;
+    try {
+      _status.value = 0;
+      all = _openZones(_status);
+    } on ArgumentError {
+      return found;
+    }
     if (all == nullptr) return found;
     final length = calloc<Int32>();
     try {
@@ -78,7 +87,8 @@ class IcuZoneData implements ZoneData {
         id != nullptr;
         id = _next(all, length, _status)
       ) {
-        found.add(id.toDartString());
+        final name = id.toDartString();
+        if (zoneRegions.contains(name.split('/').first)) found.add(name);
       }
     } finally {
       calloc.free(length);
@@ -89,6 +99,7 @@ class IcuZoneData implements ZoneData {
 
   @override
   Duration? offsetAt(String zone, DateTime utc) {
+    if (!_known.contains(zone)) return null;
     final calendar = _calendars[zone] ??= _calendar(zone);
     if (calendar == nullptr) return null;
     _status.value = 0;

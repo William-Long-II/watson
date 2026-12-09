@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -229,6 +230,35 @@ void main() {
       expect(Zone.parse(Uint8List.fromList('not a zone'.codeUnits)), isNull);
       expect(Zone.parse(file().sublist(0, 60)), isNull);
     });
+
+    test('a file cut short is passed over, and the rest are read', () {
+      final folder = Directory.systemTemp.createTempSync('watson_zones');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      Directory('${folder.path}/Europe').createSync();
+      File('${folder.path}/Europe/London').writeAsBytesSync(file());
+      File('${folder.path}/Europe/Broken')
+          .writeAsBytesSync(file().sublist(0, 120));
+
+      expect(TzifZoneData.readAll(folder.path).keys, ['Europe/London']);
+    });
+
+    test('a folder that is not there is no zones, asked for once', () async {
+      final data = TzifZoneData(folder: '/no/such/zoneinfo')..want();
+      expect(await data.loadIfWanted(), isTrue);
+      data.want();
+      expect(await data.loadIfWanted(), isFalse);
+      expect(data.zones, isEmpty);
+      // Then the rest of the calculator answers what a time does not.
+      expect(
+        answerTime(
+          'now in utc',
+          zones: data,
+          now: winter,
+          order: DateOrder.dayMonthYear,
+        )!.title,
+        '15:30 in UTC',
+      );
+    });
   });
 
   test("the OS's own zones, on macOS and Linux", () {
@@ -249,6 +279,9 @@ void main() {
   test("Windows' own zones, from its ICU", () {
     final icu = IcuZoneData();
     expect(icu.zones, containsAll(['Europe/London', 'Asia/Kolkata']));
+    // The same names as macOS and Linux keep, not ICU's aliases too.
+    expect(icu.zones, isNot(contains('Japan')));
+    expect(icu.zones, isNot(contains('US/Pacific')));
     expect(
       icu.offsetAt('Europe/London', DateTime.utc(2026, 1, 15)),
       Duration.zero,
@@ -290,18 +323,37 @@ void main() {
       expect(fakes.zones.loads, 1);
     });
 
-    test('a place that is not a zone leaves the calculator be', () async {
-      final fakes = Fakes(now: () => winter);
-      fakes.zones.loaded = true;
+    test('a time is not kept waiting on rates still coming', () async {
+      final fakes = Fakes(now: () => winter)..ratesFeed.slow = Completer();
+      addTearDown(() => fakes.ratesFeed.slow!.complete());
       final container = ProviderContainer(overrides: fakes.overrides);
       addTearDown(container.dispose);
       final controller = container.read(barControllerProvider.notifier);
       await controller.start();
 
-      controller.setQuery('3pm pst in london');
+      controller.setQuery('100 usd to gbp');
+      await pumpEventQueue();
+      controller.setQuery('time in tokyo');
+      await pumpEventQueue();
+
+      expect(fakes.ratesFeed.asked, 1);
       expect(
         container.read(barControllerProvider).results.first.title,
-        '23:00 in London',
+        '00:30 tomorrow in Tokyo',
+      );
+    });
+
+    test('a fixed offset is told before any zone is read', () async {
+      final fakes = Fakes(now: () => winter);
+      final container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      final controller = container.read(barControllerProvider.notifier);
+      await controller.start();
+
+      controller.setQuery('3pm pst in utc');
+      expect(
+        container.read(barControllerProvider).results.first.title,
+        '23:00 in UTC',
       );
     });
   });

@@ -12,23 +12,11 @@ class TzifZoneData implements ZoneData {
   final String folder;
   Map<String, Zone> _zones = const {};
   bool _wanted = false;
+  bool _loaded = false;
   Future<bool>? _loading;
 
-  /// The folders a city's zone is in; the rest are aliases and odd ones.
-  static const regions = [
-    'Africa',
-    'America',
-    'Antarctica',
-    'Asia',
-    'Atlantic',
-    'Australia',
-    'Europe',
-    'Indian',
-    'Pacific',
-  ];
-
   @override
-  List<String> get zones => _zones.keys.toList();
+  List<String> zones = const [];
 
   @override
   Duration? offsetAt(String zone, DateTime utc) => _zones[zone]?.offsetAt(utc);
@@ -38,29 +26,39 @@ class TzifZoneData implements ZoneData {
 
   @override
   Future<bool> loadIfWanted() {
-    if (!_wanted || _zones.isNotEmpty) return Future.value(false);
-    return _loading ??= Isolate.run(() => readAll(folder)).then((read) {
-      _zones = read;
-      return read.isNotEmpty;
-    });
+    if (!_wanted || _loaded) return Future.value(false);
+    final folder = this.folder;
+    return _loading ??= Isolate.run(() => readAll(folder))
+        .then((read) {
+          _zones = read;
+          zones = read.keys.toList();
+          return true;
+        })
+        .whenComplete(() => _loaded = true);
   }
 
   /// Every zone under [folder]'s region folders that reads as one.
   static Map<String, Zone> readAll(String folder) {
     final zones = <String, Zone>{};
-    for (final region in regions) {
+    for (final region in zoneRegions) {
       final directory = Directory('$folder/$region');
       if (!directory.existsSync()) continue;
-      for (final file in directory.listSync(recursive: true)) {
-        if (file is! File) continue;
-        try {
-          final zone = Zone.parse(file.readAsBytesSync());
-          if (zone != null) {
-            zones[file.path.substring(folder.length + 1)] = zone;
+      // A folder that cannot be listed, or a file that is not a zone or
+      // is cut short, is passed over.
+      try {
+        for (final file in directory.listSync(recursive: true)) {
+          if (file is! File) continue;
+          try {
+            final zone = Zone.parse(file.readAsBytesSync());
+            if (zone == null) continue;
+            final name = file.path.substring(folder.length + 1);
+            zones[name.replaceAll(Platform.pathSeparator, '/')] = zone;
+          } on Object {
+            continue;
           }
-        } on FileSystemException {
-          continue;
         }
+      } on FileSystemException {
+        continue;
       }
     }
     return zones;

@@ -51,19 +51,12 @@ class CalculatorSource implements SearchSource {
     final zones = this.zones;
     if (zones != null && asksTime(text)) {
       zones.want();
-      final time = answerTime(
-        text,
-        zones: zones,
-        now: now(),
-        order: dateOrder,
-      );
-      if (time != null) {
-        return [
-          _result(title: time.title, subtitle: time.subtitle, copy: time.copy),
-        ];
-      }
-      // Zones still loading: nothing to say until they come.
-      if (zones.zones.isEmpty) return const [];
+      final time = answerTime(text, zones: zones, now: now(), order: dateOrder);
+      // A place not known, or zones still loading: nothing to say.
+      if (time == null) return const [];
+      return [
+        _result(title: time.title, subtitle: time.subtitle, copy: time.copy),
+      ];
     }
 
     final currency = this.currency;

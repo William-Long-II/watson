@@ -350,9 +350,13 @@ class FakeRatesFeed implements RatesFeed {
   String? xml;
   int asked = 0;
 
+  /// While set, the answer waits on it, as a slow network would.
+  Completer<void>? slow;
+
   @override
   Future<String> latest() async {
     asked++;
+    await slow?.future;
     return xml ?? (throw const SocketException('offline'));
   }
 }

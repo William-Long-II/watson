@@ -913,13 +913,18 @@ class BarController extends Notifier<BarState> {
 
   /// Fetches exchange rates or reads time zones the query asked for, and
   /// answers it if the same words are still typed.
+  ///
+  /// Each on its own, so a time is not kept waiting on the network.
   Future<void> _loadWanted() async {
     final query = state.query;
-    final loaded = await Future.wait([
-      ref.read(currencyRatesProvider).fetchIfWanted(),
-      ref.read(zoneDataProvider).loadIfWanted(),
+    Future<void> answer(Future<bool> loading) async {
+      if (!await loading) return;
+      if (ref.mounted && state.query == query) _search(query);
+    }
+
+    await Future.wait([
+      answer(ref.read(currencyRatesProvider).fetchIfWanted()),
+      answer(ref.read(zoneDataProvider).loadIfWanted()),
     ]);
-    if (!loaded.contains(true)) return;
-    if (ref.mounted && state.query == query) _search(query);
   }
 }
