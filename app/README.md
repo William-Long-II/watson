@@ -242,9 +242,10 @@ Done:
   never come under Recent. On Linux, Sign Out asks GNOME or Xfce to
   log out, and elsewhere ends the session without asking apps to save.
 - Snapping the window the bar was opened over: Left Half, Right Half,
-  Maximise Window, Centre Window (or "center", and "maximize" too) and, with more than one
-  screen, Next Screen. Found from the start of a word, so `left` or
-  `max` is enough. The window keeps its frame inside the half, as each
+  Maximise Window, Centre Window and, unless there is one screen, Next
+  Screen. Found from the start of a word, so `left` or `max` is
+  enough, and as the US spells them too. An app named as well comes
+  first. The window keeps its frame inside the half, as each
   OS draws it. Centre keeps the window's size; one that fills the screen
   is centred at two thirds of it. A window that cannot be resized is
   only moved. On a Mac it needs Accessibility.
