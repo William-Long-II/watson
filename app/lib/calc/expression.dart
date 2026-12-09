@@ -6,7 +6,7 @@ import 'dart:math' as math;
 /// Null when [input] is not arithmetic, is unfinished, or has no finite
 /// answer. A bare number or name is not arithmetic either: `7` and `pi`
 /// are things a user types on the way to an app's name. A number in
-/// another base, such as `0xFF`, is answered alone. `ans` is [ans].
+/// another base, such as `0xFF`, is answered alone. `ans` names [ans], when given.
 double? evaluate(String input, {double? ans}) {
   final parser = _Parser(input.toLowerCase(), ans: ans);
   try {

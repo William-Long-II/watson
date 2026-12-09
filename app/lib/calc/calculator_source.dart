@@ -24,7 +24,8 @@ class CalculatorSource implements SearchSource {
 
   /// An operator that carries on from the last answer, as `* 2` does.
   /// Not `-`, which starts a negative number.
-  static final _carriesOn = RegExp(r'^(?:[*/×÷^+]|mod)');
+  static final _carriesOn = RegExp(r'^(?:[*/×÷^+]|mod)', caseSensitive: false);
+  static final _ans = RegExp('(?<![a-z])ans(?![a-z])', caseSensitive: false);
 
   /// The world's time zones; without them no time is told.
   final ZoneData? zones;
@@ -88,13 +89,20 @@ class CalculatorSource implements SearchSource {
 
     final ans = lastAnswer?.call();
     final sum = ans != null && _carriesOn.hasMatch(text) ? 'ans $text' : text;
-    final from = ans != null && sum.toLowerCase().contains('ans')
-        ? '$sum · ans = ${formatNumber(ans, grouped: true)}'
-        : sum;
+    // Which number `ans` was, when it was used.
+    final note = ans != null && _ans.hasMatch(sum)
+        ? ' · ans = ${formatNumber(ans, grouped: true)}'
+        : '';
 
     final based = answerBase(sum, ans: ans);
     if (based != null) {
-      return [_result(title: based.title, subtitle: from, copy: based.copy)];
+      return [
+        _result(
+          title: based.title,
+          subtitle: '${based.subtitle}$note',
+          copy: based.copy,
+        ),
+      ];
     }
 
     final conversion = convert(text);
@@ -120,7 +128,7 @@ class CalculatorSource implements SearchSource {
     return [
       _result(
         title: formatNumber(value, grouped: true),
-        subtitle: from,
+        subtitle: '$sum$note',
         copy: formatNumber(value),
       ),
     ];

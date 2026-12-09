@@ -211,7 +211,8 @@ Done:
 - The last answer: `ans` is the last number copied from the calculator,
   and an expression that starts with an operator (`* 2`, `/ 4`, `^ 2`,
   `mod 5`) carries on from it. A leading `-` is still a negative number.
-  Kept while Watson runs.
+  It works in arithmetic and bases, not in unit, currency, date or time
+  conversions, and is kept while Watson runs.
 - Number bases: `0xFF`, `0b1010` and `0o17` are numbers, alone or in
   arithmetic, and `255 in hex`, `in binary`, `in octal` or `in decimal`
   give a whole number back with its prefix.

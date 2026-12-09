@@ -31,7 +31,12 @@ void main() {
       expect(rows('× 3').single.$1, '36');
       expect(rows('mod 5').single.$1, '2');
       expect(rows('mod(5)').single.$1, '2');
-      expect(rows('ans in hex'), [('0xC', 'ans in hex · ans = 12')]);
+      expect(rows('MOD 5').single.$1, '2');
+      expect(rows('ANS+1'), [('13', 'ANS+1 · ans = 12')]);
+      expect(rows('ans in hex'), [('0xC', 'ans · ans = 12')]);
+      expect(rows('255 in hex'), [('0xFF', '255')]);
+      expect(rows('255 in hex', ans: null), [('0xFF', '255')]);
+      expect(rows('2 * 3'), [('6', '2 * 3')]);
       expect(rows('* 2 in binary').single.$1, '0b11000');
     });
 
@@ -64,6 +69,13 @@ void main() {
     expect(fakes.clipboard.copied.last, '42');
     controller.setQuery('* 2');
     expect(first(), '84');
+
+    // An answer copied as 3e20 too.
+    controller.setQuery('10^20 * 3');
+    await controller.openSelected();
+    expect(fakes.clipboard.copied.last, '3e20');
+    controller.setQuery('* 2');
+    expect(first(), '6e20');
 
     // A copied base keeps its value; a copied date is not a number.
     controller.setQuery('255 in hex');
