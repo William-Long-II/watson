@@ -1,5 +1,6 @@
 import '../search/result.dart';
 import '../search/source.dart';
+import 'bases.dart';
 import 'currency.dart';
 import 'currency_rates.dart';
 import 'dates.dart';
@@ -7,8 +8,8 @@ import 'zones.dart';
 import 'expression.dart';
 import 'units.dart';
 
-/// Answers arithmetic, unit and currency conversions typed into the
-/// bar. Enter copies the answer.
+/// Answers arithmetic, dates, times, unit, currency and base
+/// conversions typed into the bar. Enter copies the answer.
 class CalculatorSource implements SearchSource {
   CalculatorSource({
     this.currency,
@@ -74,6 +75,13 @@ class CalculatorSource implements SearchSource {
               ' · rates of ${formatDay(rates.day)}',
           copy: formatMoney(money.value, grouped: false),
         ),
+      ];
+    }
+
+    final based = answerBase(text);
+    if (based != null) {
+      return [
+        _result(title: based.title, subtitle: based.subtitle, copy: based.copy),
       ];
     }
 

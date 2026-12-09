@@ -5,12 +5,14 @@ import 'dart:math' as math;
 ///
 /// Null when [input] is not arithmetic, is unfinished, or has no finite
 /// answer. A bare number or name is not arithmetic either: `7` and `pi`
-/// are things a user types on the way to an app's name.
+/// are things a user types on the way to an app's name. A number in
+/// another base, such as `0xFF`, is answered alone.
 double? evaluate(String input) {
   final parser = _Parser(input.toLowerCase());
   try {
     final value = parser.parseAll();
-    if (parser.operations == 0 || !value.isFinite) return null;
+    if (parser.operations == 0 && parser.based == 0) return null;
+    if (!value.isFinite) return null;
     return value;
   } on FormatException {
     return null;
@@ -56,6 +58,11 @@ class _Parser {
 
   /// How many constants were read.
   int names = 0;
+
+  /// How many numbers were written in another base, such as `0b1010`.
+  int based = 0;
+
+  static const _bases = {'x': 16, 'b': 2, 'o': 8};
 
   static final _digits = RegExp(r'[0-9]');
   static final _letters = RegExp(r'[a-zπ]');
@@ -178,6 +185,13 @@ class _Parser {
   }
 
   double _number() {
+    // A prefix only when a digit of its base follows: `0of5` is 0 of 5.
+    final base = _at + 2 < _text.length && _text[_at] == '0'
+        ? _bases[_text[_at + 1]]
+        : null;
+    if (base != null && int.tryParse(_text[_at + 2], radix: base) != null) {
+      return _inBase(base);
+    }
     final start = _at;
     var seenPoint = false;
     while (_at < _text.length) {
@@ -204,7 +218,28 @@ class _Parser {
     if (value == null) throw const FormatException('expected a number');
     return value;
   }
+
+  /// A whole number after its `0x`, `0b` or `0o`, no larger than a
+  /// double holds exactly.
+  double _inBase(int base) {
+    _at += 2;
+    final start = _at;
+    while (_at < _text.length &&
+        int.tryParse(_text[_at], radix: base) != null) {
+      _at++;
+    }
+    final value = int.tryParse(_text.substring(start, _at), radix: base);
+    if (value == null || value > maxExact) {
+      throw const FormatException('expected a number in base');
+    }
+    based++;
+    return value.toDouble();
+  }
 }
+
+/// The largest whole number below which every whole number is a double
+/// exactly, 2^53 - 1; at 2^53 a sum may already have been rounded.
+const maxExact = 9007199254740991;
 
 /// [value] written for a person: at most [significant] digits and
 /// twelve decimal places, no trailing zeros, and with [grouped] a comma between thousands.
