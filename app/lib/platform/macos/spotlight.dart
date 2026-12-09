@@ -6,19 +6,20 @@ import '../../files/file_catalog.dart';
 import '../../files/files_source.dart';
 
 /// Runs `mdfind` with [arguments] and gives the first [limit] paths it
-/// prints, or null if it fails or takes too long.
+/// prints that [keep] keeps, or null if it fails.
 typedef SpotlightRun = Future<List<String>?> Function(
   List<String> arguments,
   int limit,
+  bool Function(String path) keep,
 );
 
 /// Files in the user's own folder from Spotlight, through `mdfind`.
 class SpotlightFinder implements FileFinder {
   SpotlightFinder({
-    required this.home,
+    required String home,
     this.run = runMdfind,
     this.isFolder = FileSystemEntity.isDirectorySync,
-  });
+  }) : home = home.endsWith('/') ? home.substring(0, home.length - 1) : home;
 
   final String home;
   final SpotlightRun run;
@@ -31,7 +32,7 @@ class SpotlightFinder implements FileFinder {
   String get reach => 'your home folder';
 
   @override
-  late final bool ready = File(mdfind).existsSync();
+  late final bool ready = home.isNotEmpty && File(mdfind).existsSync();
 
   @override
   Future<List<FileEntry>?> find(
@@ -41,9 +42,10 @@ class SpotlightFinder implements FileFinder {
     bool folders = false,
   }) async {
     final asks = spotlightAsks(words, limit, kinds: kinds, folders: folders);
-    if (asks.isEmpty) return const [];
+    bool keep(String path) => spotlightKeeps(path, home);
     final answers = await Future.wait([
-      for (final (query, most) in asks) run(['-onlyin', home, query], most),
+      for (final (query, most) in asks)
+        run(['-onlyin', home, query], most, keep),
     ]);
     if (answers.contains(null)) return null;
     final seen = <String>{};
@@ -61,9 +63,9 @@ class SpotlightFinder implements FileFinder {
 
 const mdfind = '/usr/bin/mdfind';
 
-/// Spotlight's queries for [words] (query, how many): any that match,
-/// and those that start with the first word, which a short word's many
-/// matches might otherwise crowd out.
+/// Spotlight's queries for [words] (query, how many): names that hold
+/// every word, and those that start with the first, which a short word's
+/// many matches might otherwise crowd out.
 List<(String, int)> spotlightAsks(
   List<String> words,
   int limit, {
@@ -95,6 +97,35 @@ List<(String, int)> spotlightAsks(
   ];
 }
 
+/// Where iCloud Drive keeps its files, under the home folder.
+const _iCloud = 'Library/Mobile Documents/com~apple~CloudDocs/';
+
+/// The folders and name of [path] below [home], or null if it is not
+/// there, is in Library or a hidden folder, or has a name left out.
+List<String>? _below(String path, String home) {
+  if (!path.startsWith('$home/')) return null;
+  var rest = path.substring(home.length + 1);
+  if (rest.startsWith(_iCloud)) {
+    rest = rest.substring(_iCloud.length);
+  } else if (rest.startsWith('Library/')) {
+    return null;
+  }
+  final parts = rest.split('/');
+  for (var i = 0; i < parts.length - 1; i++) {
+    if (skippedName(parts[i], isFolder: true)) return null;
+  }
+  final name = parts.last;
+  // Left out whether it is a file or a folder: `.x`, `~x`.
+  if (name.isEmpty ||
+      skippedName(name, isFolder: false) && skippedName(name, isFolder: true)) {
+    return null;
+  }
+  return parts;
+}
+
+/// Whether [path] can be shown, as far as its name tells.
+bool spotlightKeeps(String path, String home) => _below(path, home) != null;
+
 /// [paths] as files and folders, less what the walk leaves out and what
 /// is in the hidden folders and Library under [home].
 List<FileEntry> readSpotlight(
@@ -105,12 +136,9 @@ List<FileEntry> readSpotlight(
   final folders = <String, String>{};
   final found = <FileEntry>[];
   for (final path in paths) {
-    if (!path.startsWith('$home/')) continue;
-    final parts = path.substring(home.length + 1).split('/');
-    if (parts.first == 'Library') continue;
+    final parts = _below(path, home);
+    if (parts == null) continue;
     final folder = isFolder(path);
-    final inside = parts.sublist(0, parts.length - 1);
-    if (inside.any((part) => skippedName(part, isFolder: true))) continue;
     if (skippedName(parts.last, isFolder: folder)) continue;
     final at = path.lastIndexOf('/');
     final parent = path.substring(0, at);
@@ -125,12 +153,18 @@ List<FileEntry> readSpotlight(
   return found;
 }
 
-/// `mdfind`, stopped once it has printed [limit] paths or two seconds
-/// have gone.
-Future<List<String>?> runMdfind(List<String> arguments, int limit) async {
+/// `mdfind`, stopped once it has printed [limit] paths [keep] keeps, or
+/// after two seconds with what it had. Null if it fails, or prints
+/// nothing in that time.
+Future<List<String>?> runMdfind(
+  List<String> arguments,
+  int limit,
+  bool Function(String path) keep, {
+  String command = mdfind,
+}) async {
   final Process process;
   try {
-    process = await Process.start(mdfind, arguments);
+    process = await Process.start(command, arguments);
   } on ProcessException {
     return null;
   }
@@ -143,19 +177,19 @@ Future<List<String>?> runMdfind(List<String> arguments, int limit) async {
       .transform(const LineSplitter())
       .listen(
         (line) {
-          if (line.isNotEmpty) paths.add(line);
-          if (paths.length >= limit && !done.isCompleted) done.complete(true);
+          if (paths.length < limit && keep(line)) paths.add(line);
+          if (paths.length >= limit && !done.isCompleted) done.complete(false);
         },
         onDone: () {
           if (!done.isCompleted) done.complete(true);
         },
       );
-  final finished = await done.future.timeout(
+  final ended = await done.future.timeout(
     const Duration(seconds: 2),
     onTimeout: () => false,
   );
   await lines.cancel();
+  if (ended) return await process.exitCode == 0 ? paths : null;
   process.kill();
-  if (!finished) return null;
-  return paths.length > limit ? paths.sublist(0, limit) : paths;
+  return paths.isNotEmpty ? paths : null;
 }

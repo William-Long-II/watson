@@ -76,9 +76,33 @@ void main() {
           '/Users/samantha/report.txt',
           '/Applications/Report.app',
           '/Users/sam/Documents/kept.txt',
+          '/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/a.txt',
         ]),
-        [('/Users/sam/Documents', 'kept.txt', false)],
+        [
+          ('/Users/sam/Documents', 'kept.txt', false),
+          (
+            '/Users/sam/Library/Mobile Documents/com~apple~CloudDocs',
+            'a.txt',
+            false,
+          ),
+        ],
       );
+      expect(spotlightKeeps('/Users/sam/Library/x.txt', home), isFalse);
+      expect(spotlightKeeps('/Users/sam/x/.y', home), isFalse);
+      expect(spotlightKeeps('/Users/sam/x/y', home), isTrue);
+    });
+
+    test('in a folder that is not hidden are not stat-ed', () {
+      final asked = <String>[];
+      readSpotlight(
+        ['/Users/sam/.git/x', '/Users/sam/Library/y', '/Users/sam/z'],
+        home: home,
+        isFolder: (path) {
+          asked.add(path);
+          return false;
+        },
+      );
+      expect(asked, ['/Users/sam/z']);
     });
   });
 
@@ -88,7 +112,7 @@ void main() {
       final finder = SpotlightFinder(
         home: '/Users/sam',
         isFolder: (_) => false,
-        run: (arguments, limit) async {
+        run: (arguments, limit, keep) async {
           asked.add(arguments);
           return ['/Users/sam/a/report.pdf', '/Users/sam/b/report.txt'];
         },
@@ -106,7 +130,7 @@ void main() {
     test('nothing when mdfind fails, so the walk answers', () async {
       final finder = SpotlightFinder(
         home: '/Users/sam',
-        run: (arguments, limit) async =>
+        run: (arguments, limit, keep) async =>
             arguments.last.contains('report*"') ? null : const [],
       );
       expect(await finder.find(['report'], 300), isNull);
@@ -115,18 +139,49 @@ void main() {
     test('nothing asked for nothing to look for', () async {
       final finder = SpotlightFinder(
         home: '/Users/sam',
-        run: (arguments, limit) => throw StateError('not to be asked'),
+        run: (arguments, limit, keep) => throw StateError('not to be asked'),
       );
       expect(await finder.find(['*'], 300), isEmpty);
     });
   });
 
+  test('a home folder with a slash, or none, is no matter', () {
+    expect(SpotlightFinder(home: '/Users/sam/').home, '/Users/sam');
+    expect(SpotlightFinder(home: '').ready, isFalse);
+  });
+
+  group('mdfind, played by a shell', () {
+    Future<List<String>?> shell(String script, {int limit = 9}) => runMdfind(
+      ['-c', script],
+      limit,
+      (path) => !path.contains('skip'),
+      command: '/bin/sh',
+    );
+
+    test('its paths, less those not kept, to the limit', () async {
+      expect(await shell('printf "/a\n/skip\n/b\n/c\n"', limit: 2), [
+        '/a',
+        '/b',
+      ]);
+    });
+
+    test('nothing when it fails, even having printed', () async {
+      expect(await shell('echo /a; exit 3'), isNull);
+      expect(await shell('exit 0'), isEmpty);
+    });
+
+    test('what it had when it takes too long, or nothing', () async {
+      expect(await shell('echo /a; sleep 5'), ['/a']);
+      expect(await shell('sleep 5'), isNull);
+    });
+  }, skip: Platform.isWindows ? 'no /bin/sh' : null);
+
   test('mdfind runs, where there is one', () async {
-    final found = await runMdfind([
-      '-onlyin',
-      Directory.systemTemp.path,
-      'kMDItemFSName == "*"',
-    ], 3);
+    final found = await runMdfind(
+      ['-onlyin', Directory.systemTemp.path, 'kMDItemFSName == "*"'],
+      3,
+      (_) => true,
+    );
     if (Platform.isMacOS) {
       expect(found, isNotNull);
       expect(found!.length, lessThanOrEqualTo(3));
