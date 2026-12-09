@@ -24,6 +24,7 @@ import 'state/providers.dart';
 import 'state/settings.dart';
 import 'timings.dart';
 import 'ui/app.dart';
+import 'calc/currency_rates.dart';
 import 'update/update_feed.dart';
 import 'version.dart';
 
@@ -81,6 +82,12 @@ void main(List<String> arguments) {
         HttpUpdateFeed(
           version: watsonVersion,
           folder: Directory(at('updates')),
+        ),
+      ),
+      currencyRatesProvider.overrideWithValue(
+        CurrencyRates(
+          feed: const EcbRatesFeed(version: watsonVersion),
+          file: File(at('rates.json')),
         ),
       ),
       usageStoreProvider.overrideWithValue(

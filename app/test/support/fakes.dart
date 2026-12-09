@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/misc.dart';
+import 'package:watson/calc/currency_rates.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
@@ -293,6 +294,18 @@ class FakeWindowSwitcher implements WindowSwitcher {
   }
 }
 
+/// Answers with [xml], or fails as if offline while it is null.
+class FakeRatesFeed implements RatesFeed {
+  String? xml;
+  int asked = 0;
+
+  @override
+  Future<String> latest() async {
+    asked++;
+    return xml ?? (throw const SocketException('offline'));
+  }
+}
+
 class FakeFolderPicker implements FolderPicker {
   /// What the user chooses next; null is closing the dialog.
   String? choice;
@@ -475,6 +488,8 @@ class Fakes {
   final window = FakeBarWindow();
   final opener = FakeOpener();
   final system = FakeSystemControl();
+  final ratesFeed = FakeRatesFeed();
+  late final rates = CurrencyRates(feed: ratesFeed, now: _now);
 
   /// How many screens the bar sees.
   int screens = 1;
@@ -508,6 +523,7 @@ class Fakes {
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
     systemControlProvider.overrideWithValue(system),
+    currencyRatesProvider.overrideWithValue(rates),
     screenCountProvider.overrideWithValue(() => screens),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),

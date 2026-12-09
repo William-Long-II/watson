@@ -1,11 +1,18 @@
 import '../search/result.dart';
 import '../search/source.dart';
+import 'currency.dart';
+import 'currency_rates.dart';
 import 'expression.dart';
 import 'units.dart';
 
-/// Answers arithmetic and unit conversions typed into the bar. Enter
-/// copies the answer.
+/// Answers arithmetic, unit and currency conversions typed into the
+/// bar. Enter copies the answer.
 class CalculatorSource implements SearchSource {
+  CalculatorSource({this.currency});
+
+  /// Rates for currency conversions; without them none are answered.
+  final CurrencyRates? currency;
+
   /// Above any app match, so the answer is the first row.
   static const score = 20000;
 
@@ -16,6 +23,24 @@ class CalculatorSource implements SearchSource {
   List<SearchResult> search(String query) {
     final text = query.trim();
     if (text.isEmpty) return const [];
+
+    final currency = this.currency;
+    if (currency != null && readCurrency(text) != null) {
+      currency.want();
+      final rates = currency.rates;
+      final money = rates == null ? null : convertCurrency(text, rates);
+      // With no rates yet there is nothing to say until they come.
+      if (rates == null || money == null) return const [];
+      return [
+        _result(
+          title: '${formatMoney(money.value)} ${money.code}',
+          subtitle:
+              '${formatMoney(money.fromValue)} ${money.fromCode}'
+              ' · rates of ${formatDay(rates.day)}',
+          copy: formatMoney(money.value, grouped: false),
+        ),
+      ];
+    }
 
     final conversion = convert(text);
     if (conversion != null) {
