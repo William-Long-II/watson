@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../apps/apps_source.dart';
 import '../calc/calculator_source.dart';
 import '../calc/currency_rates.dart';
+import '../calc/dates.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../files/files_source.dart';
@@ -226,6 +227,8 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
   return SearchEngine(
     [
       CalculatorSource(
+        now: ref.watch(nowProvider),
+        dateOrder: DateOrder.of(Platform.localeName),
         currency: ref.watch(settingsProvider.select((s) => s.currencyRates))
             ? ref.watch(currencyRatesProvider)
             : null,
