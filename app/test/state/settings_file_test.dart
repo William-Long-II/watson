@@ -31,6 +31,7 @@ void main() {
     scheme: 'nord',
     hotkey: const Hotkey(ctrl: true, key: 'K'),
     rankByUse: false,
+    currencyRates: false,
     webSearches: const [
       WebSearch(keyword: 'mdn', name: 'MDN', url: 'https://mdn.dev/?q={query}'),
     ],

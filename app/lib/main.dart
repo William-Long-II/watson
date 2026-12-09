@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import 'calc/currency_rates.dart';
 import 'clipboard/clipboard_history.dart';
 import 'files/file_catalog.dart';
 import 'files/folder_watch.dart';
@@ -81,6 +82,12 @@ void main(List<String> arguments) {
         HttpUpdateFeed(
           version: watsonVersion,
           folder: Directory(at('updates')),
+        ),
+      ),
+      currencyRatesProvider.overrideWithValue(
+        CurrencyRates(
+          feed: const EcbRatesFeed(version: watsonVersion),
+          file: File(at('rates.json')),
         ),
       ),
       usageStoreProvider.overrideWithValue(

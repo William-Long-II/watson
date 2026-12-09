@@ -908,5 +908,14 @@ class BarController extends Notifier<BarState> {
     );
     unawaited(_runScript());
     unawaited(_findFiles());
+    unawaited(_fetchRates());
+  }
+
+  /// Fetches exchange rates a conversion asked for, and answers it if
+  /// the same words are still typed.
+  Future<void> _fetchRates() async {
+    final query = state.query;
+    if (!await ref.read(currencyRatesProvider).fetchIfWanted()) return;
+    if (ref.mounted && state.query == query) _search(query);
   }
 }
