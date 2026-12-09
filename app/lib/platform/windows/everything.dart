@@ -19,6 +19,9 @@ class EverythingFinder implements FileFinder {
   String get name => 'Everything';
 
   @override
+  String get reach => 'every disk';
+
+  @override
   bool get ready => _window(windows) != 0;
 
   /// The newest that match, and those whose names start with the first

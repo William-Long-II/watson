@@ -308,6 +308,9 @@ class FakeFileFinder implements FileFinder {
   String get name => 'Everything';
 
   @override
+  String get reach => 'every disk';
+
+  @override
   bool get ready => running;
 
   /// The kinds and folders-only of each ask.

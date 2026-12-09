@@ -52,7 +52,8 @@ const _skippedFolders = {'node_modules', '__pycache__'};
 /// list already covers.
 const _skippedFiles = {'desktop.ini', 'thumbs.db'};
 
-bool _skipped(String name, {required bool isFolder}) {
+/// Whether a file or folder called [name] is left out of what is found.
+bool skippedName(String name, {required bool isFolder}) {
   if (name.startsWith('.') || name.startsWith(r'$') || name.startsWith('~')) {
     return true;
   }
@@ -115,7 +116,7 @@ void _walk(
       if (!isFolder && child is! File) continue;
       final path = child.path;
       final name = path.substring(path.lastIndexOf(separator) + 1);
-      if (_skipped(name, isFolder: isFolder)) continue;
+      if (skippedName(name, isFolder: isFolder)) continue;
       if (found.length >= limit) return;
       found.add(FileEntry(name: name, folder: folder, isFolder: isFolder));
       if (isFolder && depth < maxDepth) waiting.add((path, depth + 1));
@@ -139,7 +140,7 @@ int? depthUnder(String path, List<String> roots, {int maxDepth = _deepest}) {
     if (parts.length > maxDepth || parts.last.isEmpty) continue;
     var hidden = false;
     for (var i = 0; i < parts.length - 1 && !hidden; i++) {
-      hidden = parts[i].isEmpty || _skipped(parts[i], isFolder: true);
+      hidden = parts[i].isEmpty || skippedName(parts[i], isFolder: true);
     }
     if (hidden) continue;
     if (least == null || parts.length < least) least = parts.length;
@@ -166,7 +167,7 @@ List<FileEntry> lookAt(
     if (!isFolder && type != FileSystemEntityType.file) continue;
     final slash = path.lastIndexOf(separator);
     final name = path.substring(slash + 1);
-    if (_skipped(name, isFolder: isFolder)) continue;
+    if (skippedName(name, isFolder: isFolder)) continue;
     var folder = path.substring(0, slash);
     // "C:" is the drive's current folder; "C:\" is its top.
     if (!folder.contains(separator)) folder = '$folder$separator';
