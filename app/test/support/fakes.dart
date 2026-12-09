@@ -296,6 +296,27 @@ class FakeWindowSwitcher implements WindowSwitcher {
   }
 }
 
+/// Everything, or as good as: whatever [files] says, while [running].
+class FakeFileFinder implements FileFinder {
+  bool running = true;
+
+  /// Null when it has gone since it said it was ready.
+  List<FileEntry>? files = [];
+  final asked = <List<String>>[];
+
+  @override
+  String get name => 'Everything';
+
+  @override
+  bool get ready => running;
+
+  @override
+  Future<List<FileEntry>?> find(List<String> words, int limit) async {
+    asked.add(words);
+    return files;
+  }
+}
+
 /// London with British summer time, Tokyo, Kolkata and New York with
 /// US summer time; loaded only once [loadIfWanted] has been asked.
 class FakeZoneData implements ZoneData {
@@ -579,7 +600,11 @@ class Fakes {
   final ClipboardHistory history;
   final NoteStore notes;
 
+  /// What finds files across the disk, when a test has one.
+  FileFinder? finder;
+
   List<Override> get overrides => [
+    fileFinderProvider.overrideWithValue(finder),
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
     systemControlProvider.overrideWithValue(system),

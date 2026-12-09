@@ -1,0 +1,465 @@
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/files/files_source.dart';
+import 'package:watson/platform/windows/everything.dart';
+import 'package:watson/search/result.dart';
+import 'package:watson/state/bar_controller.dart';
+
+import '../support/fakes.dart';
+
+/// A reply as Everything sends one: name, folder and attributes each.
+Uint8List reply(List<(String, String, int, int)> items, {int asked = 0x103}) {
+  final head = BytesBuilder();
+  final body = BytesBuilder();
+  void u32(BytesBuilder to, int value) => to.add(
+    (ByteData(4)..setUint32(0, value, Endian.little)).buffer.asUint8List(),
+  );
+  void text(String value) {
+    u32(body, value.length);
+    for (final unit in [...value.codeUnits, 0]) {
+      body.add([unit & 0xFF, unit >> 8]);
+    }
+  }
+
+  final start = 20 + items.length * 8;
+  for (final value in [items.length, items.length, 0, asked, 14]) {
+    u32(head, value);
+  }
+  for (final (name, folder, flags, attributes) in items) {
+    u32(head, flags);
+    u32(head, start + body.length);
+    text(name);
+    text(folder);
+    u32(body, attributes);
+  }
+  return (head..add(body.toBytes())).toBytes();
+}
+
+void main() {
+  group('a query for Everything', () {
+    test('quotes each word, so none is an operator', () {
+      expect(everythingQuery(['annual', 'report']), '"annual" "report"');
+      expect(everythingQuery(['!x|y', 'a*b?']), '"!x|y" "ab"');
+      expect(everythingQuery(['"', 'pdf']), '"pdf"');
+    });
+  });
+
+  test('in the bar, what it finds is listed', () async {
+    final fakes = Fakes()
+      ..finder = (FakeFileFinder()
+        ..files = [FileEntry(name: 'report.pdf', folder: r'D:')]);
+    final container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    final controller = container.read(barControllerProvider.notifier);
+    await controller.start();
+
+    controller.setQuery('f report');
+    await pumpEventQueue();
+
+    expect(
+      [
+        for (final row in container.read(barControllerProvider).results)
+          row.title,
+      ],
+      ['report.pdf'],
+    );
+  });
+
+  group("Everything's reply", () {
+    test('is files and folders, as the walk would find them', () {
+      final found = readEverythingReply(
+        reply([
+          ('report.pdf', r'C:\Users\sam\Documents', 0, 0x20),
+          ('Projects', r'D:\work', 0x1, 0x10),
+          ('boot.ini', 'C:', 0, 0),
+        ]),
+      );
+      expect(
+        [for (final f in found) (f.path, f.isFolder)],
+        [
+          (r'C:\Users\sam\Documents\report.pdf', false),
+          (r'D:\work\Projects', true),
+          (r'C:\boot.ini', false),
+        ],
+      );
+    }, testOn: 'windows');
+
+    test('leaves out what the walk leaves out', () {
+      final found = readEverythingReply(
+        reply([
+          ('C:', '', 0x2, 0),
+          ('hidden.txt', r'C:\a', 0, 0x2),
+          ('pagefile.sys', 'C:', 0, 0x4),
+          ('Word.lnk', r'C:\a', 0, 0),
+          ('node_modules', r'C:\a', 0x1, 0),
+          ('index.js', r'C:\a\node_modules\x', 0, 0),
+          ('kept.txt', r'C:\a', 0, 0),
+          ('also kept.txt', r'C:\a\node_modules_old', 0, 0),
+        ]),
+      );
+      expect([for (final f in found) f.name], ['kept.txt', 'also kept.txt']);
+    });
+
+    test('folders beside each other share one string', () {
+      final found = readEverythingReply(
+        reply([('a', r'C:\x', 0, 0), ('b', r'C:\x', 0, 0)]),
+      );
+      expect(identical(found[0].folder, found[1].folder), isTrue);
+    });
+
+    test('a reply cut short or garbled is nothing, not an error', () {
+      Uint8List changed(int at, int value) {
+        final bytes = reply([('a', 'C:', 0, 0)]);
+        ByteData.sublistView(bytes).setUint32(at, value, Endian.little);
+        return bytes;
+      }
+
+      // More items than it holds; an item past its end; a name longer.
+      expect(readEverythingReply(changed(4, 5)), isEmpty);
+      expect(readEverythingReply(changed(24, 4000)), isEmpty);
+      expect(readEverythingReply(changed(28, 4000)), isEmpty);
+    });
+
+    test('anything else is nothing', () {
+      expect(readEverythingReply(Uint8List(4)), isEmpty);
+      expect(
+        readEverythingReply(reply([('a', 'C:', 0, 0)], asked: 0x3)),
+        isEmpty,
+      );
+      final cut = reply([('a', 'C:', 0, 0), ('b', 'C:', 0, 0)]);
+      expect(
+        [
+          for (final f in readEverythingReply(cut.sublist(0, cut.length - 6)))
+            f.name,
+        ],
+        ['a'],
+      );
+    });
+  });
+
+  group('FilesSource with a finder', () {
+    late FakeFileFinder finder;
+    late FilesSource source;
+
+    setUp(() async {
+      finder = FakeFileFinder();
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder,
+      );
+      await source.scan(const [r'C:\walked']);
+    });
+
+    List<String> titles(String query) => [
+      for (final result in source.search(query)) result.title,
+    ];
+
+    test('asks it, and ranks what it found', () async {
+      finder.files = [
+        FileEntry(name: 'old report.txt', folder: r'D:\a'),
+        FileEntry(name: 'Report.pdf', folder: r'D:\b'),
+        FileEntry(name: 'unrelated.txt', folder: r'D:\c'),
+      ];
+      // The walk's at once, while it is asked.
+      expect(titles('f report'), ['report walked.txt']);
+      expect(source.waiting, isTrue);
+      expect(await source.answer(), isTrue);
+      expect(finder.asked, [
+        ['report'],
+      ]);
+      expect(titles('f report'), [
+        'Report.pdf',
+        'report walked.txt',
+        'old report.txt',
+      ]);
+
+      // A letter more narrows what was found, until it is asked again.
+      expect(titles('f reports'), ['Asking Everything…']);
+      expect(titles('f report.p'), ['Report.pdf']);
+    });
+
+    test('under apps too, beside the walk', () async {
+      finder.files = [
+        FileEntry(name: 'report.pdf', folder: r'D:\b'),
+        // Found both ways, shown once.
+        FileEntry(name: 'report walked.txt', folder: r'C:\WALKED'),
+      ];
+      expect(titles('report'), ['report walked.txt']);
+      await source.answer();
+      expect(titles('report'), [
+        'report.pdf',
+        'report walked.txt',
+        // Linux keeps names that differ only in case apart.
+        if (Platform.isLinux) 'report walked.txt',
+      ]);
+    });
+
+    test('the walk, while it is not running', () async {
+      finder.running = false;
+      expect(titles('f report'), ['report walked.txt']);
+      expect(finder.asked, isEmpty);
+    });
+
+    test('the walk for a while, when it does not answer', () async {
+      finder.files = null;
+      titles('f report');
+      expect(await source.answer(), isTrue);
+      expect(titles('f report'), ['report walked.txt']);
+      expect(titles('f walked'), ['report walked.txt']);
+      expect(finder.asked, hasLength(1));
+    });
+
+    test('what one way found is not taken for the other', () async {
+      finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
+      titles('f report');
+      await source.answer();
+      finder.running = false;
+      expect(titles('f report'), ['report walked.txt']);
+      finder.running = true;
+      expect(titles('f report'), ['report walked.txt']);
+      expect(source.waiting, isTrue);
+    });
+
+    test('a long walk is left to it, not looked through at once', () async {
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder,
+        inOneGo: 0,
+      );
+      await source.scan(const [r'C:\walked']);
+      expect(titles('f report'), ['Asking Everything…']);
+    });
+
+    test('names that differ only in case are one file, but on Linux', () async {
+      finder.files = [
+        FileEntry(name: 'Report.txt', folder: '/d'),
+        FileEntry(name: 'report.txt', folder: '/d'),
+      ];
+      titles('f report');
+      await source.answer();
+      final cased = titles('f report').where((t) => t.endsWith('rt.txt'));
+      expect(cased, hasLength(Platform.isLinux ? 2 : 1));
+    });
+
+    test('a row from it opens the file', () async {
+      finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
+      source.search('f report');
+      await source.answer();
+      final row = source.search('f report').first;
+      expect(
+        (row.action as OpenPath).path,
+        FileEntry(name: 'report.pdf', folder: r'D:\b').path,
+      );
+    });
+  });
+
+  test('asks a window that answers as Everything does', () async {
+    const name = 'WatsonEverythingStandIn';
+    final served = Isolate.run(() => _standIn(name, 'answers'));
+    final finder = EverythingFinder(windows: const [name]);
+    for (var i = 0; i < 200 && !finder.ready; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(finder.ready, isTrue);
+
+    // Nothing left to ask for, so it is not asked.
+    expect(await finder.find(['"*'], 300), isEmpty);
+
+    final found = await finder.find(['annual', 'report'], 300);
+
+    expect(
+      [for (final f in found!) f.path],
+      [r'C:\Users\sam\Annual report.pdf'],
+    );
+    expect(await served, [
+      ('"annual" "report"', 300, 0x103, 14),
+      ('startwith:"annual" "report"', 100, 0x103, 1),
+    ]);
+    expect(
+      EverythingFinder(windows: const ['WatsonNoSuchWindow']).ready,
+      isFalse,
+    );
+  }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
+
+  test('nothing from one still reading its index', () async {
+    const name = 'WatsonEverythingLoading';
+    final served = Isolate.run(() => _standIn(name, 'loading'));
+    final finder = EverythingFinder(windows: const [name]);
+    for (var i = 0; i < 200 && !finder.ready; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(await finder.find(['report'], 300), isNull);
+    expect(await served, isNull);
+  }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
+
+  test('nothing from one that takes the query and never answers', () async {
+    const name = 'WatsonEverythingSilent';
+    final served = Isolate.run(() => _standIn(name, 'silent'));
+    final finder = EverythingFinder(windows: const [name]);
+    for (var i = 0; i < 200 && !finder.ready; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final asked = Stopwatch()..start();
+    expect(await finder.find(['report'], 300), isNull);
+    expect(asked.elapsed, lessThan(const Duration(seconds: 3)));
+    // Given up on after the first, so the second is not sent.
+    expect(await served, hasLength(1));
+  }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
+}
+
+final _user32 = DynamicLibrary.open('user32.dll');
+final _register = _user32
+    .lookupFunction<
+      Uint16 Function(Pointer<Uint8>),
+      int Function(Pointer<Uint8>)
+    >('RegisterClassExW');
+final _create = _user32
+    .lookupFunction<
+      IntPtr Function(
+        Uint32,
+        Pointer<Utf16>,
+        Pointer<Utf16>,
+        Uint32,
+        Int32,
+        Int32,
+        Int32,
+        Int32,
+        IntPtr,
+        IntPtr,
+        IntPtr,
+        Pointer<Void>,
+      ),
+      int Function(
+        int,
+        Pointer<Utf16>,
+        Pointer<Utf16>,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        Pointer<Void>,
+      )
+    >('CreateWindowExW');
+final _destroy = _user32
+    .lookupFunction<Int32 Function(IntPtr), int Function(int)>('DestroyWindow');
+final _default = _user32
+    .lookupFunction<
+      IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr),
+      int Function(int, int, int, int)
+    >('DefWindowProcW');
+final _send = _user32
+    .lookupFunction<
+      IntPtr Function(
+        IntPtr,
+        Uint32,
+        IntPtr,
+        IntPtr,
+        Uint32,
+        Uint32,
+        Pointer<IntPtr>,
+      ),
+      int Function(int, int, int, int, int, int, Pointer<IntPtr>)
+    >('SendMessageTimeoutW');
+final _peek = _user32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>, IntPtr, Uint32, Uint32, Uint32),
+      int Function(Pointer<Uint8>, int, int, int, int)
+    >('PeekMessageW');
+final _dispatch = _user32
+    .lookupFunction<
+      IntPtr Function(Pointer<Uint8>),
+      int Function(Pointer<Uint8>)
+    >('DispatchMessageW');
+
+/// What the stand-in was asked: words, limit, fields and order.
+final _asked = <(String, int, int, int)>[];
+int _firstId = 0;
+int _standInWindow = 0;
+String _mode = 'answers';
+
+int _serve(int window, int message, int wParam, int lParam) {
+  if (message == 0x400 && wParam == 401) return _mode == 'loading' ? 0 : 1;
+  if (message != 0x4A) return _default(window, message, wParam, lParam);
+  final copy = Pointer<Uint8>.fromAddress(lParam);
+  if (copy.cast<IntPtr>().value != 18) return 0;
+  final query = Pointer<Uint32>.fromAddress((copy + 16).cast<IntPtr>().value);
+  _asked.add((
+    (query + 7).cast<Utf16>().toDartString(),
+    query[4],
+    query[5],
+    query[6],
+  ));
+  if (_mode == 'silent') return 1;
+  final answer = reply([('Annual report.pdf', r'C:\Users\sam', 0, 0x20)]);
+  // A late answer to the ask before this one, which is not this one's.
+  if (_asked.length == 1) _firstId = query[1];
+  if (_asked.length == 2) {
+    _reply(query[0], _firstId, reply([('stale.txt', r'C:\old', 0, 0)]));
+  }
+  _reply(query[0], query[1], answer);
+  return 1;
+}
+
+void _reply(int to, int id, Uint8List answer) {
+  final bytes = calloc<Uint8>(answer.length)
+    ..asTypedList(answer.length).setAll(0, answer);
+  final back = calloc<Uint8>(24);
+  back.cast<IntPtr>().value = id;
+  (back + 8).cast<Uint32>().value = answer.length;
+  (back + 16).cast<IntPtr>().value = bytes.address;
+  final result = calloc<IntPtr>();
+  _send(to, 0x4A, _standInWindow, back.address, 2, 1000, result);
+  calloc
+    ..free(result)
+    ..free(back)
+    ..free(bytes);
+}
+
+/// A hidden window of class [name] that answers one query, as
+/// Everything would, and says what it was asked.
+List<(String, int, int, int)>? _standIn(String name, String mode) {
+  _mode = mode;
+  final proc =
+      NativeCallable<
+        IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr)
+      >.isolateLocal(_serve, exceptionalReturn: 0);
+  final kind = name.toNativeUtf16();
+  final type = calloc<Uint8>(80);
+  type.cast<Uint32>().value = 80;
+  (type + 8).cast<IntPtr>().value = proc.nativeFunction.address;
+  (type + 64).cast<IntPtr>().value = kind.address;
+  _register(type);
+  _standInWindow = _create(0, kind, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, nullptr);
+  final message = calloc<Uint8>(64);
+  final until = DateTime.now().add(
+    Duration(
+      seconds: switch (mode) {
+        'answers' => 5,
+        'silent' => 2,
+        _ => 1,
+      },
+    ),
+  );
+  while (_asked.length < 2 && DateTime.now().isBefore(until)) {
+    while (_peek(message, 0, 0, 0, 1) != 0) {
+      _dispatch(message);
+    }
+  }
+  _destroy(_standInWindow);
+  proc.close();
+  calloc
+    ..free(message)
+    ..free(type)
+    ..free(kind);
+  return _asked.isEmpty ? null : _asked;
+}

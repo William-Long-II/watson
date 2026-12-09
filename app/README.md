@@ -258,6 +258,13 @@ Done:
   folder. Its action list also has Open with… (not on Linux), Copy
   path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
+- On Windows, when Everything (voidtools) is running, files are found
+  through it on every disk (the newest that match, and those whose names
+  start with what is typed) beside what the folders hold;
+  hidden and system files, shortcuts and node_modules are still left
+  out. Asked through its window, so nothing more is installed. If it
+  does not answer, the folders are used for a minute. Settings → Files
+  says which is in use.
 - Tab completes: on a row that opens a list (Clipboard History, Find
   Files, a script command) it puts that keyword in the bar, and on the
   web offer it makes the search its keyword's. On a folder it puts
