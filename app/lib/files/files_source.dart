@@ -54,8 +54,14 @@ abstract interface class FileFinder {
   bool get ready;
 
   /// Up to [limit] files and folders whose names hold every one of
-  /// [words], or null when it cannot be asked after all.
-  Future<List<FileEntry>?> find(List<String> words, int limit);
+  /// [words], or null when it cannot be asked after all; only files that
+  /// end in one of [kinds] when there are any, only folders if [folders].
+  Future<List<FileEntry>?> find(
+    List<String> words,
+    int limit, {
+    Set<String> kinds = const {},
+    bool folders = false,
+  });
 }
 
 /// Files and folders, matched by name. Under an app that matches as
@@ -228,6 +234,15 @@ class FilesSource implements SearchSource {
 
   static final _spaces = RegExp(r'\s+');
 
+  /// Whether [typed] starts as a path does: at the top of a disk or
+  /// share, or at home.
+  static bool _isPath(String typed) =>
+      typed.startsWith(Platform.pathSeparator) ||
+      typed.startsWith('~') ||
+      typed.startsWith('.${Platform.pathSeparator}') ||
+      typed.startsWith('..${Platform.pathSeparator}') ||
+      RegExp('^[a-z]:').hasMatch(typed);
+
   /// As many as this are looked through in one go, at once: a
   /// millisecond or two. More are looked through [_atATime], with the
   /// window given a turn in between, and [search] answers when asked
@@ -253,11 +268,17 @@ class FilesSource implements SearchSource {
     final _Sought sought;
     if (typed.startsWith('$keyword ')) {
       final wanted = typed.substring(keyword.length).trim();
-      if (wanted.contains(Platform.pathSeparator)) {
+      final separator = Platform.pathSeparator;
+      // After a name, not a path, a separator asks for folders alone.
+      final folders = wanted.endsWith(separator) && !_isPath(wanted);
+      if (wanted.contains(separator) && !folders) {
         // As typed, for folders whose names differ only in case.
         return _walk(query.trimLeft().substring(keyword.length).trim());
       }
-      sought = _Sought(wanted, wanted.split(_spaces), listed, listing: true);
+      sought = _Sought.typed(
+        folders ? wanted.substring(0, wanted.length - 1).trim() : wanted,
+        folders: folders,
+      );
     } else {
       // One letter is in nearly every name.
       final words = typed.trim();
@@ -291,6 +312,7 @@ class FilesSource implements SearchSource {
       final narrowed =
           _answered != null &&
           _answered!.listing == sought.listing &&
+          _answered!.filters == sought.filters &&
           sought.text.startsWith(_answered!.text);
       results = _rows(
         _matched([if (narrowed) ..._found, ..._walked(sought)], sought),
@@ -393,7 +415,12 @@ class FilesSource implements SearchSource {
     final mine = _looking = Object();
     final finder = this.finder;
     if (_byFinder && finder != null) {
-      final found = await finder.find(sought.words, _askFor);
+      final found = await finder.find(
+        sought.words,
+        _askFor,
+        kinds: sought.kinds,
+        folders: sought.folders,
+      );
       if (!identical(mine, _looking)) return false;
       if (found != null) {
         return _answer(
@@ -451,6 +478,7 @@ class FilesSource implements SearchSource {
   ) {
     for (var i = from; i < to; i++) {
       final file = files[i];
+      if (!sought.fits(file)) continue;
       final match = _match(sought.words, file.key, scattered: sought.listing);
       if (match != null) best.add(file, match);
     }
@@ -469,6 +497,7 @@ class FilesSource implements SearchSource {
     final best = _Best(sought.limit);
     final seen = <String>{};
     for (final file in files) {
+      if (!sought.fits(file)) continue;
       final match = _match(sought.words, file.key, scattered: sought.listing);
       if (match != null && seen.add(_samePath(file.path))) {
         best.add(file, match);
@@ -521,6 +550,8 @@ class FilesSource implements SearchSource {
     String key, {
     required bool scattered,
   }) {
+    // Only a kind was asked for, such as `.pdf`.
+    if (words.isEmpty) return const FuzzyMatch(0, []);
     if (words.length == 1) {
       if (!scattered && !key.contains(words.single)) return null;
       return fuzzyMatch(words.single, key);
@@ -551,7 +582,64 @@ class FilesSource implements SearchSource {
 
 /// What a search of the files is for.
 class _Sought {
-  _Sought(this.text, this.words, this.limit, {required this.listing});
+  _Sought(
+    this.text,
+    this.words,
+    this.limit, {
+    required this.listing,
+    this.kinds = const {},
+    this.folders = false,
+  });
+
+  /// What follows the keyword: words, and `.pdf` or `folder:` for the
+  /// kind of thing wanted.
+  factory _Sought.typed(String text, {bool folders = false}) {
+    final words = <String>[];
+    final kinds = <String>{};
+    for (final word in text.split(_spaces)) {
+      if (word.isEmpty) continue;
+      if (_kind.hasMatch(word)) {
+        kinds.add(word.substring(1));
+      } else if (word == 'folder:') {
+        folders = true;
+      } else {
+        words.add(word);
+      }
+    }
+    final anything = words.isEmpty && kinds.isEmpty && !folders;
+    return _Sought(
+      // As before for words alone, so `f` with nothing more lists all.
+      text,
+      anything ? [''] : words,
+      FilesSource.listed,
+      listing: true,
+      kinds: kinds,
+      folders: folders,
+    );
+  }
+
+  static final _spaces = RegExp(r'\s+');
+  static final _kind = RegExp(r'^\.[a-z0-9]{1,10}$');
+
+  /// Without their dots: `pdf`, `docx`.
+  final Set<String> kinds;
+  final bool folders;
+
+  /// What [fits] asks, to compare: what was found for other filters is
+  /// no start for these, as `.p` is none for `.pdf`.
+  String get filters => '${(kinds.toList()..sort()).join(' ')}|$folders';
+
+  bool fits(FileEntry file) {
+    if (folders && !file.isFolder) return false;
+    if (kinds.isEmpty) return true;
+    // A name that is all dot and kind, as `.gitignore` or `.git` is.
+    if (file.key.startsWith('.') && kinds.contains(file.key.substring(1))) {
+      return true;
+    }
+    if (file.isFolder) return false;
+    final dot = file.key.lastIndexOf('.');
+    return dot > 0 && kinds.contains(file.key.substring(dot + 1));
+  }
 
   /// The words as typed, without the keyword.
   final String text;
@@ -565,10 +653,13 @@ class _Sought {
 
   @override
   bool operator ==(Object other) =>
-      other is _Sought && other.text == text && other.listing == listing;
+      other is _Sought &&
+      other.text == text &&
+      other.listing == listing &&
+      other.folders == folders;
 
   @override
-  int get hashCode => Object.hash(text, listing);
+  int get hashCode => Object.hash(text, listing, folders);
 }
 
 /// Keeps the best few of the matches it is given, best first: by

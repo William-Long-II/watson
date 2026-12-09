@@ -258,6 +258,9 @@ Done:
   folder. Its action list also has Open with… (not on Linux), Copy
   path, Copy file (or folder), Properties (Get Info on a Mac) and Move to Recycle
   Bin (Trash), which asks for a second Enter
+- A kind of file after `f`: `f report .pdf` or `f .pdf report` finds
+  PDFs alone, `f .pdf .docx` either; `f folder: report` or `f report\`
+  (a separator after a name, not a path) finds folders alone.
 - On Windows, when Everything (voidtools) is running, files are found
   through it on every disk (the newest that match, and those whose names
   start with what is typed) beside what the folders hold;

@@ -310,9 +310,18 @@ class FakeFileFinder implements FileFinder {
   @override
   bool get ready => running;
 
+  /// The kinds and folders-only of each ask.
+  final filters = <(Set<String>, bool)>[];
+
   @override
-  Future<List<FileEntry>?> find(List<String> words, int limit) async {
+  Future<List<FileEntry>?> find(
+    List<String> words,
+    int limit, {
+    Set<String> kinds = const {},
+    bool folders = false,
+  }) async {
     asked.add(words);
+    filters.add((kinds, folders));
     return files;
   }
 }
