@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'expression.dart';
 
 /// A converted amount, as in "10 km to mi".
@@ -23,7 +25,12 @@ class Conversion {
 /// Null when [input] is not that, or the two units measure different
 /// things.
 Conversion? convert(String input) {
-  final text = input.toLowerCase().trim().replaceAll(_spaces, ' ');
+  // The keyboard's micro sign is the Greek mu the names are written with.
+  final written = input.trim().replaceAll(_spaces, ' ').replaceAll('µ', 'μ');
+  if (_letters.allMatches(written).any((m) => _otherUnits.contains(m[0]))) {
+    return null;
+  }
+  final text = written.toLowerCase();
   // The last separator, so "10 in to cm" reads "in" as inches.
   for (final separator in const [' to ', ' in ']) {
     final at = text.lastIndexOf(separator);
@@ -53,6 +60,12 @@ Conversion? convert(String input) {
 
 final _spaces = RegExp(r'\s+');
 
+/// Written so, these are another unit than the one their letters name
+/// once case is set aside: a millijoule is not a megajoule.
+final _letters = RegExp('[A-Za-z]+');
+
+const _otherUnits = {'mJ', 'Mbar', 'Mg', 'Mm', 'Ms', 'Ml'};
+
 /// An amount, then a unit name: words such as `km`, `ft2`, `m/s` or
 /// `imperial gallons`. The amount is as short as it can be, so the
 /// `2` of `5 ft2` belongs to the unit.
@@ -60,7 +73,18 @@ final _amountAndUnit = RegExp(
   r'^(.*?[0-9)%])\s*([a-z°μ][a-z0-9°/μ²]*(?: [a-z][a-z0-9/²]*)*)$',
 );
 
-enum _Measure { length, area, mass, temperature, volume, time, data, speed }
+enum _Measure {
+  length,
+  area,
+  mass,
+  temperature,
+  volume,
+  time,
+  data,
+  speed,
+  pressure,
+  energy,
+}
 
 class _Unit {
   const _Unit(this.measure, this.symbol, this.scale, [this.offset = 0]);
@@ -77,8 +101,9 @@ class _Unit {
 }
 
 /// Every name a unit answers to. Base units: metre, gram, kelvin,
-/// litre, second, byte, metre per second, square metre. Pints, quarts,
-/// gallons and fluid ounces are US ones unless called UK or imperial.
+/// litre, second, byte, metre per second, square metre, pascal and
+/// joule. Pints, quarts, gallons and fluid ounces are US ones unless
+/// called UK or imperial.
 final _units = _build();
 
 Map<String, _Unit> _build() {
@@ -92,6 +117,7 @@ Map<String, _Unit> _build() {
   }) {
     final unit = _Unit(measure, symbol, scale, offset);
     for (final name in [symbol.toLowerCase(), ...names]) {
+      assert(!units.containsKey(name), '"$name" names two units');
       units[name] = unit;
     }
   }
@@ -213,25 +239,64 @@ Map<String, _Unit> _build() {
   add(volume, 'm³', 1000, ['m3', 'cubic meters', 'cubic metres']);
 
   const time = _Measure.time;
+  add(time, 'ns', 1e-9, ['nanosecond', 'nanoseconds']);
+  add(time, 'μs', 1e-6, ['microsecond', 'microseconds']);
   add(time, 'ms', 0.001, ['millisecond', 'milliseconds']);
   add(time, 's', 1, ['sec', 'secs', 'second', 'seconds']);
   add(time, 'min', 60, ['mins', 'minute', 'minutes']);
   add(time, 'h', 3600, ['hr', 'hrs', 'hour', 'hours']);
   add(time, 'days', 86400, ['d', 'day']);
   add(time, 'weeks', 604800, ['wk', 'week']);
+  // A Julian year of 365.25 days; a month is a twelfth of one.
+  add(time, 'months', 2629800, ['mo', 'month']);
+  add(time, 'years', 31557600, ['y', 'yr', 'yrs', 'year']);
 
-  // Powers of 1024, which is what Windows means by these.
+  // KB and the rest in powers of 1000, as drives are sold; KiB and the
+  // rest in powers of 1024, which is what Windows shows as KB.
   const data = _Measure.data;
   add(data, 'B', 1, ['byte', 'bytes']);
-  add(data, 'KB', 1024, ['kilobyte', 'kilobytes']);
-  add(data, 'MB', 1048576, ['megabyte', 'megabytes']);
-  add(data, 'GB', 1073741824, ['gigabyte', 'gigabytes']);
-  add(data, 'TB', 1099511627776, ['terabyte', 'terabytes']);
+  const prefixes = ['K', 'M', 'G', 'T', 'P'];
+  const words = ['kilo', 'mega', 'giga', 'tera', 'peta'];
+  const binary = ['kibi', 'mebi', 'gibi', 'tebi', 'pebi'];
+  for (var i = 0; i < prefixes.length; i++) {
+    final power = i + 1;
+    add(data, '${prefixes[i]}B', math.pow(1000, power).toDouble(), [
+      '${words[i]}byte',
+      '${words[i]}bytes',
+    ]);
+    add(data, '${prefixes[i]}iB', math.pow(1024, power).toDouble(), [
+      '${binary[i]}byte',
+      '${binary[i]}bytes',
+    ]);
+  }
 
   const speed = _Measure.speed;
   add(speed, 'm/s', 1, ['mps']);
   add(speed, 'km/h', 1 / 3.6, ['kmh', 'kph']);
   add(speed, 'mph', 0.44704, ['mi/h']);
   add(speed, 'kn', 0.514444444444, ['knot', 'knots']);
+
+  const pressure = _Measure.pressure;
+  add(pressure, 'Pa', 1, ['pascal', 'pascals']);
+  add(pressure, 'hPa', 100, ['hectopascal', 'hectopascals']);
+  add(pressure, 'kPa', 1000, ['kilopascal', 'kilopascals']);
+  add(pressure, 'mbar', 100, ['millibar', 'millibars']);
+  add(pressure, 'bar', 1e5, ['bars']);
+  add(pressure, 'atm', 101325, ['atmosphere', 'atmospheres']);
+  add(pressure, 'psi', 6894.757293168, ['pounds per square inch']);
+  add(pressure, 'mmHg', 133.322387415, ['torr']);
+  add(pressure, 'inHg', 3386.389, ['inches of mercury']);
+
+  // A calorie is the small one; food labels mean kcal ("food calories").
+  const energy = _Measure.energy;
+  add(energy, 'J', 1, ['joule', 'joules']);
+  add(energy, 'kJ', 1000, ['kilojoule', 'kilojoules']);
+  add(energy, 'MJ', 1e6, ['megajoule', 'megajoules']);
+  add(energy, 'cal', 4.184, ['calorie', 'calories']);
+  add(energy, 'kcal', 4184, ['kilocalorie', 'kilocalories', 'food calories']);
+  add(energy, 'Wh', 3600, ['watt hour', 'watt hours']);
+  add(energy, 'kWh', 3.6e6, ['kilowatt hour', 'kilowatt hours']);
+  add(energy, 'BTU', 1055.05585262, ['btus']);
+  add(energy, 'eV', 1.602176634e-19, ['electronvolt', 'electronvolts']);
   return units;
 }
