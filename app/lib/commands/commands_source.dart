@@ -15,22 +15,32 @@ class CommandsSource implements SearchSource {
     this.files = false,
     this.keywords = const Keywords(),
     this.update,
-    this.screens = _one,
+    this.screens = _unknown,
   });
 
-  static int _one() => 1;
+  static int _unknown() => 0;
 
-  /// How many screens there are, for a window to be moved between.
+  /// How many screens there are, for a window to be moved between; 0
+  /// when that is not known.
   final int Function() screens;
 
   /// Titles as the US spells them, so they are found that way too.
-  static const _spelt = {'centre': 'center window'};
+  static const _spelt = {
+    'centre': 'center window',
+    'maximise': 'maximize window',
+  };
 
   /// [typed] matched against [other], with no letters to mark in the
   /// title as shown.
   static FuzzyMatch? _asSpelt(String typed, String? other) {
     final match = other == null ? null : fuzzyMatch(typed, other);
     return match == null ? null : FuzzyMatch(match.score, const []);
+  }
+
+  /// Whether the first word of [typed] begins a word of [title].
+  static bool _startsAWord(String typed, String title) {
+    final first = typed.split(' ').first;
+    return title.split(' ').any((word) => word.startsWith(first));
   }
 
   /// The newer Watson that can be installed, if one was found.
@@ -107,7 +117,7 @@ class CommandsSource implements SearchSource {
         (WindowChange.rightHalf, 'Right Half'),
         (WindowChange.maximise, 'Maximise Window'),
         (WindowChange.centre, 'Centre Window'),
-        if (screens() > 1) (WindowChange.nextScreen, 'Next Screen'),
+        if (screens() != 1) (WindowChange.nextScreen, 'Next Screen'),
       ])
         (
           id: change.name,
@@ -152,9 +162,8 @@ class CommandsSource implements SearchSource {
       // A window's place is named from a word's start: "gh" is not in
       // "Right Half" as a person means it.
       if (command.action is ChangeWindow &&
-          !'$title ${_spelt[command.id] ?? ''}'
-              .split(' ')
-              .any((word) => word.startsWith(typed.split(' ').first))) {
+          !_startsAWord(typed, title) &&
+          !_startsAWord(typed, _spelt[command.id] ?? '')) {
         continue;
       }
       final match =
@@ -167,7 +176,10 @@ class CommandsSource implements SearchSource {
           subtitle: command.subtitle,
           kind: ResultKind.command,
           action: command.action,
-          score: match.score,
+          // An app named as well comes first: "left" may be Left 4 Dead.
+          score: command.action is ChangeWindow
+              ? match.score - 50
+              : match.score,
           highlights: match.positions,
           // Never under Recent, nor first for a few letters, where a
           // second Enter from habit would restart the computer.

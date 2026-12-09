@@ -391,8 +391,24 @@ void MoveToNextMonitor(HWND target) {
   SetWindowPlacement(target, &place);
 }
 
+// Whether `hwnd` is an app's own window, as a person would move it: not
+// Watson's, not a tool or a child, not the desktop or the taskbar.
+bool IsAppWindow(HWND hwnd) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  wchar_t kind[64] = L"";
+  GetClassNameW(hwnd, kind, ARRAYSIZE(kind));
+  return IsWindowVisible(hwnd) && pid != GetCurrentProcessId() &&
+         GetAncestor(hwnd, GA_ROOT) == hwnd &&
+         !(GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) &&
+         wcscmp(kind, L"Progman") != 0 && wcscmp(kind, L"WorkerW") != 0 &&
+         wcscmp(kind, L"Shell_TrayWnd") != 0 &&
+         wcscmp(kind, L"Shell_SecondaryTrayWnd") != 0;
+}
+
 // Fills the left or right half of `target`'s monitor, or puts it in the
-// middle at its size, restored first if it was maximised or minimised.
+// middle at its size (two thirds of the monitor if it fills it),
+// restored first if it was maximised or minimised.
 // Windows draws a window's frame inside an invisible border, which is
 // added back so the frames meet the screen's edges.
 void SnapWindow(HWND target, const std::string& to) {
@@ -423,8 +439,13 @@ void SnapWindow(HWND target, const std::string& to) {
   const LONG area_height = area.bottom - area.top;
   RECT want;
   if (to == "centre") {
-    const LONG width = (std::min)(frame.right - frame.left, area_width);
-    const LONG height = (std::min)(frame.bottom - frame.top, area_height);
+    const bool fills = frame.right - frame.left >= area_width &&
+                       frame.bottom - frame.top >= area_height;
+    const LONG width = fills ? area_width * 2 / 3
+                             : (std::min)(frame.right - frame.left, area_width);
+    const LONG height = fills
+                            ? area_height * 2 / 3
+                            : (std::min)(frame.bottom - frame.top, area_height);
     want.left = area.left + (area_width - width) / 2;
     want.top = area.top + (area_height - height) / 2;
     want.right = want.left + width;
@@ -839,7 +860,7 @@ bool FlutterWindow::OnCreate() {
           const HWND target = window == args->end()
                                   ? GetForegroundWindow()
                                   : WindowFromId(window->second.LongValue());
-          if (!target || target == GetHandle()) {
+          if (!target || !IsAppWindow(target)) {
             result->Success();
             return;
           }
@@ -851,7 +872,8 @@ bool FlutterWindow::OnCreate() {
             MoveToNextMonitor(target);
           } else if (*name == "maximise") {
             ShowWindowAsync(target, SW_MAXIMIZE);
-          } else {
+          } else if (*name == "leftHalf" || *name == "rightHalf" ||
+                     *name == "centre") {
             SnapWindow(target, *name);
           }
           result->Success();

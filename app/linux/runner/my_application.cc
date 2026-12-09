@@ -691,17 +691,25 @@ void move_to_next_monitor(Window target) {
   if (maximised) set_maximised(target, true, states);
 }
 
+// Both maximised states, to take away or add.
+std::pair<long, long> all_maximised() {
+  return {static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ")),
+          static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))};
+}
+
 // Fills the left or right half of a window's monitor, or puts it in the
-// middle at its size. The frame the window manager draws is left out of
-// the size asked for, so the frames meet the monitor's edges.
+// middle at its size; at two thirds of the monitor if it fills it. The
+// window manager's frame is left out of the size asked, so frames meet
+// the edges.
 void snap_window(Window target, const char* to) {
   const std::vector<GdkRectangle> areas = work_areas();
   GdkRectangle place;
   if (areas.empty() || !geometry(target, &place)) return;
   const GdkRectangle area = areas[area_holding(areas, place)];
-  set_maximised(target, false,
-                {static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ")),
-                 static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))});
+  const auto states = maximised_states(target);
+  if (states.first != 0 || states.second != 0) {
+    set_maximised(target, false, states);
+  }
   // Left, right, top and bottom.
   long frame[4] = {0, 0, 0, 0};
   unsigned long count = 0;
@@ -714,29 +722,50 @@ void snap_window(Window target, const char* to) {
   const long across = frame[0] + frame[1];
   const long down = frame[2] + frame[3];
   if (strcmp(to, "centre") == 0) {
-    const long width = std::min<long>(place.width, area.width - across);
-    const long height = std::min<long>(place.height, area.height - down);
-    place_window(target, 0xF << 8, area.x + (area.width - width - across) / 2 + frame[0],
+    const bool fills = place.width + across >= area.width &&
+                       place.height + down >= area.height;
+    const long width = fills ? area.width * 2 / 3 - across
+                             : std::min<long>(place.width, area.width - across);
+    const long height = fills
+                            ? area.height * 2 / 3 - down
+                            : std::min<long>(place.height, area.height - down);
+    place_window(target, 0xF << 8,
+                 area.x + (area.width - width - across) / 2 + frame[0],
                  area.y + (area.height - height - down) / 2 + frame[2], width,
                  height);
     return;
   }
+  const bool right = strcmp(to, "rightHalf") == 0;
   const int half = area.width / 2;
-  const long left = strcmp(to, "rightHalf") == 0 ? area.x + half : area.x;
-  const long width = strcmp(to, "rightHalf") == 0 ? area.width - half : half;
+  const long left = right ? area.x + half : area.x;
+  const long width = right ? area.width - half : half;
   place_window(target, 0xF << 8, left + frame[0], area.y + frame[2],
                width - across, area.height - down);
 }
 
-// The window with the keyboard, or 0.
+// The window with the keyboard, if it is an app's: not Watson's, the
+// desktop or a panel. The window manager gives the keyboard back after
+// the bar hides, so this waits a little for it.
 Window active_window() {
-  unsigned long count = 0;
-  unsigned char* data = property(DefaultRootWindow(xdisplay()),
-                                 atom("_NET_ACTIVE_WINDOW"), XA_WINDOW, &count);
-  if (data == nullptr) return 0;
-  const Window active = *reinterpret_cast<Window*>(data);
-  XFree(data);
-  return active;
+  const Window own = gdk_x11_window_get_xid(gdk_window());
+  for (int tries = 0; tries < 20; tries++) {
+    unsigned long count = 0;
+    unsigned char* data =
+        property(DefaultRootWindow(xdisplay()), atom("_NET_ACTIVE_WINDOW"),
+                 XA_WINDOW, &count);
+    const Window active =
+        data != nullptr ? *reinterpret_cast<Window*>(data) : 0;
+    if (data != nullptr) XFree(data);
+    if (active != 0 && active != own) {
+      const bool shell =
+          has_atom(active, "_NET_WM_WINDOW_TYPE",
+                   "_NET_WM_WINDOW_TYPE_DESKTOP") ||
+          has_atom(active, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK");
+      return shell ? 0 : active;
+    }
+    g_usleep(10000);
+  }
+  return 0;
 }
 
 // Does to a window what Watson's action list asks.
@@ -754,10 +783,10 @@ void change_window(Window target, const char* change) {
   } else if (strcmp(change, "nextScreen") == 0) {
     move_to_next_monitor(target);
   } else if (strcmp(change, "maximise") == 0) {
-    set_maximised(target, true,
-                  {static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_HORZ")),
-                   static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))});
-  } else {
+    set_maximised(target, true, all_maximised());
+  } else if (strcmp(change, "leftHalf") == 0 ||
+             strcmp(change, "rightHalf") == 0 ||
+             strcmp(change, "centre") == 0) {
     snap_window(target, change);
   }
 }

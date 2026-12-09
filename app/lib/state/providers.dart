@@ -180,10 +180,17 @@ final scriptsSourceProvider = Provider<ScriptsSource>(
   ),
 );
 
+/// How many screens there are, asked afresh each time; 0 when the
+/// platform does not say.
+final screenCountProvider = Provider<int Function()>(
+  (ref) =>
+      () => PlatformDispatcher.instance.displays.length,
+);
+
 final windowsSourceProvider = Provider<WindowsSource>(
   (ref) => WindowsSource(
     ref.watch(windowSwitcherProvider),
-    screens: () => PlatformDispatcher.instance.displays.length,
+    screens: ref.watch(screenCountProvider),
   ),
 );
 
@@ -244,7 +251,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
         files: ref.watch(settingsProvider.select((s) => s.files)),
         keywords: keywords,
-        screens: () => PlatformDispatcher.instance.displays.length,
+        screens: ref.watch(screenCountProvider),
         update: ref.watch(
           updateProvider.select(
             (state) => switch (state) {

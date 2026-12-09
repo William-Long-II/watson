@@ -475,6 +475,9 @@ class Fakes {
   final window = FakeBarWindow();
   final opener = FakeOpener();
   final system = FakeSystemControl();
+
+  /// How many screens the bar sees.
+  int screens = 1;
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -505,6 +508,7 @@ class Fakes {
     barWindowProvider.overrideWithValue(window),
     openerProvider.overrideWithValue(opener),
     systemControlProvider.overrideWithValue(system),
+    screenCountProvider.overrideWithValue(() => screens),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),

@@ -600,7 +600,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   /// Fills [window]'s screen, or its left or right half, or puts the
-  /// window in the middle of it at its size.
+  /// window in the middle of it at its size; at two thirds of the screen
+  /// if it fills it.
   private static func snap(_ window: AXUIElement, to place: String) {
     guard
       let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
@@ -619,8 +620,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       frame = CGRect(
         x: area.minX + half, y: area.minY, width: area.width - half, height: area.height)
     case "centre":
-      let width = min(size.width, area.width)
-      let height = min(size.height, area.height)
+      let fills = size.width >= area.width && size.height >= area.height
+      let width = fills ? (area.width * 2 / 3).rounded() : min(size.width, area.width)
+      let height = fills ? (area.height * 2 / 3).rounded() : min(size.height, area.height)
       frame = CGRect(
         x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
     default:
