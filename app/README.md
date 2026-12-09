@@ -208,6 +208,9 @@ Done:
   month is written out, so a wrong guess shows. Years run 1583 to 9999,
   so `1500/5/3` stays a sum. Enter copies an ISO date or a number of
   days.
+- Number bases: `0xFF`, `0b1010` and `0o17` are numbers, alone or in
+  arithmetic, and `255 in hex`, `in binary`, `in octal` or `in decimal`
+  give a whole number back with its prefix.
 - Time zones: `time in Tokyo`, `now in UTC`, `3pm PST in London`,
   `9:30am new york to london`, `noon ET in Kolkata`. Places are the cities
   of the zones the OS keeps, IANA names, UTC±hh:mm, a few abbreviations
