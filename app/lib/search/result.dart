@@ -279,6 +279,17 @@ final class PinCopy extends ResultAction {
   String get label => entry.pinned ? 'Unpin' : 'Pin';
 }
 
+/// Marks a clipboard entry to be pasted with the others marked, or
+/// unmarks it.
+final class MarkCopy extends ResultAction {
+  const MarkCopy(this.entry, {this.marked = false});
+  final ClipboardEntry entry;
+  final bool marked;
+
+  @override
+  String get label => marked ? 'Unmark' : 'Mark';
+}
+
 /// Deletes a note and its file.
 final class ForgetNote extends Forget {
   const ForgetNote(this.note);

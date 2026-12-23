@@ -83,6 +83,8 @@ final clipboardHistoryProvider = Provider<ClipboardHistory>(
   (ref) => throw UnimplementedError('clipboardHistoryProvider has no override'),
 );
 
+final clipboardMarksProvider = Provider((ref) => ClipboardMarks());
+
 final fileCatalogProvider = Provider<FileCatalog>(
   (ref) => throw UnimplementedError('fileCatalogProvider has no override'),
 );
@@ -267,6 +269,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
         ClipboardSource(
           ref.watch(clipboardHistoryProvider),
+          marks: ref.watch(clipboardMarksProvider),
           images: ref.watch(settingsProvider.select((s) => s.clipboardImages)),
           files: ref.watch(settingsProvider.select((s) => s.clipboardFiles)),
           keyword: keywords[Keyword.clipboard],

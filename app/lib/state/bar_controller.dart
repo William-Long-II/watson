@@ -658,7 +658,10 @@ class BarController extends Notifier<BarState> {
     if (result.remembered && action is! Forget) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
-    if (action is! ShowQuery && action is! Forget && action is! PinCopy) {
+    if (action is! ShowQuery &&
+        action is! Forget &&
+        action is! PinCopy &&
+        action is! MarkCopy) {
       _keepQuery(state.query);
     }
     if (result.kind == ResultKind.calculator && action is CopyText) {
@@ -681,10 +684,16 @@ class BarController extends Notifier<BarState> {
               row.more.any((more) => more is PinCopy && more.entry == pinned),
         );
         return select(at);
+      case MarkCopy(:final entry):
+        ref.read(clipboardMarksProvider).toggle(entry);
+        final at = state.selected;
+        _search(state.query);
+        return select(at);
       case Forget():
         switch (action) {
           case ForgetCopy(:final entry):
             ref.read(clipboardHistoryProvider).remove(entry);
+            ref.read(clipboardMarksProvider).unmark(entry);
           case ForgetNote(:final note):
             ref.read(noteStoreProvider).delete(note);
         }
@@ -817,6 +826,7 @@ class BarController extends Notifier<BarState> {
     _dismissing = true;
     try {
       _leaveNote();
+      ref.read(clipboardMarksProvider).clear();
       state = state.copyWith(visible: false, page: BarPage.search);
       _search('');
       await ref.read(barWindowProvider).hide();

@@ -77,8 +77,8 @@ class ClipboardEntry {
   final int width;
   final int height;
 
-  /// The same for two copies of the same thing.
-  String get _identity => switch (kind) {
+  /// The same for two copies of the same thing, pinned or not.
+  String get key => switch (kind) {
     ClipboardKind.text => 't:$text',
     ClipboardKind.files => 'f:${paths.join('|')}',
     ClipboardKind.image => 'i:$image',
@@ -244,15 +244,13 @@ class ClipboardHistory {
   /// copy of it. A pinned copy stays where it is, copied again.
   void _add(ClipboardEntry entry) {
     final pinnedAt = _entries.indexWhere(
-      (other) => other.pinned && other._identity == entry._identity,
+      (other) => other.pinned && other.key == entry.key,
     );
     if (pinnedAt >= 0) {
       _entries[pinnedAt] = _entries[pinnedAt]._with(copied: entry.copied);
     }
     if (pinnedAt < 0) {
-      _entries.removeWhere(
-        (other) => !other.pinned && other._identity == entry._identity,
-      );
+      _entries.removeWhere((other) => !other.pinned && other.key == entry.key);
       _entries.insert(_entries.where((other) => other.pinned).length, entry);
     }
     _trim();
@@ -358,15 +356,47 @@ class ClipboardHistory {
   }
 }
 
+/// Entries marked in the list to be pasted together, in the order they
+/// were marked. Held only while the bar is open.
+class ClipboardMarks {
+  final _keys = <String>[];
+
+  bool get isEmpty => _keys.isEmpty;
+
+  /// Where [entry] is among the marked, from 1; null if it is not.
+  int? numberOf(ClipboardEntry entry) {
+    final at = _keys.indexOf(entry.key);
+    return at < 0 ? null : at + 1;
+  }
+
+  void toggle(ClipboardEntry entry) {
+    if (!_keys.remove(entry.key)) _keys.add(entry.key);
+  }
+
+  void unmark(ClipboardEntry entry) => _keys.remove(entry.key);
+
+  void clear() => _keys.clear();
+
+  /// What the marked in [entries] paste as, one to a line.
+  String text(List<ClipboardEntry> entries) {
+    final byKey = {for (final entry in entries) entry.key: entry};
+    return [
+      for (final key in _keys)
+        if (byKey[key] case final entry?) entry.text ?? entry.paths.join('\n'),
+    ].join('\n');
+  }
+}
+
 /// Lists the clipboard history when the query starts with [keyword]:
 /// `cb` for all of it, `cb words` for entries containing the words.
 class ClipboardSource implements SearchSource {
   ClipboardSource(
     this._history, {
+    ClipboardMarks? marks,
     this.images = true,
     this.files = true,
     this.keyword = 'cb',
-  });
+  }) : _marks = marks ?? ClipboardMarks();
 
   final String keyword;
 
@@ -375,6 +405,7 @@ class ClipboardSource implements SearchSource {
   static const score = 12000;
 
   final ClipboardHistory _history;
+  final ClipboardMarks _marks;
 
   /// Whether pictures and files already in the history are listed.
   final bool images;
@@ -391,8 +422,14 @@ class ClipboardSource implements SearchSource {
     final wanted = lower.substring(keyword.length).trim();
 
     final now = _history.now;
+    final entries = _history.entries;
+    // With any marked, Enter on any row pastes them all.
+    final together = _marks.isEmpty
+        ? null
+        : PasteText(_marks.text(entries), label: 'Paste marked');
     final results = <SearchResult>[];
-    for (final (index, entry) in _history.entries.indexed) {
+    for (final (index, entry) in entries.indexed) {
+      final number = _marks.numberOf(entry);
       final String title;
       final String searched;
       final String? detail;
@@ -407,7 +444,12 @@ class ClipboardSource implements SearchSource {
           final lines = '\n'.allMatches(text.trim()).length + 1;
           detail = lines > 1 ? '$lines lines' : null;
           action = PasteText(text);
-          more = [CopyText(text), PinCopy(entry), ForgetCopy(entry)];
+          more = [
+            CopyText(text),
+            MarkCopy(entry, marked: number != null),
+            PinCopy(entry),
+            ForgetCopy(entry),
+          ];
         case ClipboardKind.files:
           if (!files) continue;
           final names = [for (final path in entry.paths) _name(path)];
@@ -420,6 +462,7 @@ class ClipboardSource implements SearchSource {
           more = [
             PasteText(entry.paths.join('\n'), label: 'Paste as plain text'),
             CopyFiles(entry.paths, label: 'Copy'),
+            MarkCopy(entry, marked: number != null),
             PinCopy(entry),
             ForgetCopy(entry),
           ];
@@ -447,12 +490,13 @@ class ClipboardSource implements SearchSource {
           id: 'clipboard:$index',
           title: title,
           subtitle: [
+            if (number != null) 'Marked $number',
             if (entry.pinned) 'Pinned',
             _ago(now.difference(entry.copied)),
             ?detail,
           ].join(' · '),
           kind: ResultKind.clipboard,
-          action: action,
+          action: together ?? action,
           score: score - index,
           highlights: highlights,
           picturePath: picture,

@@ -225,8 +225,12 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         if (firstPress) {
           final result = ref.read(barControllerProvider).selectedResult;
-          final second = _commandHeld ? result?.more.firstOrNull : null;
-          _openChosen(second);
+          final more = result?.more ?? const <ResultAction>[];
+          // Shift marks a clipboard entry; elsewhere it is plain Enter.
+          final mark = HardwareKeyboard.instance.isShiftPressed
+              ? more.whereType<MarkCopy>().firstOrNull
+              : null;
+          _openChosen(mark ?? (_commandHeld ? more.firstOrNull : null));
         }
       // Kept from the field even with no list to open: on a Mac, Ctrl+K
       // there would delete to the end of the line.

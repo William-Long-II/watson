@@ -94,6 +94,44 @@ void main() {
     expect(fakes.window.hides, 1);
   });
 
+  testWidgets('Shift+Enter marks clipboard entries; Enter pastes them', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    fakes.history
+      ..addText('first')
+      ..addText('second');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+
+    Future<void> shiftEnter() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    await shiftEnter();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await shiftEnter();
+    expect(fakes.window.hides, 0);
+    expect(find.textContaining('Marked 2'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(fakes.clipboard.copied, ['second\nfirst']);
+  });
+
+  testWidgets('Shift+Enter elsewhere is Enter', (tester) async {
+    final fakes = await pumpBar(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(fakes.opener.opened, ['C:\\apps\\Calc.lnk']);
+  });
+
   testWidgets('Up on an empty bar puts back what was typed before', (
     tester,
   ) async {
