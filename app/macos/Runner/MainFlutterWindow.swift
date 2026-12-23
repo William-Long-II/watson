@@ -395,17 +395,24 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     for marked in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
       if types.contains(NSPasteboard.PasteboardType(marked)) { return }
     }
+    // The pasteboard does not say who wrote to it, so the app in front is
+    // taken to have: one switched away from within the half second, or a
+    // menu-bar helper, is not seen.
+    let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
     if wantFiles,
       let urls = board.readObjects(
         forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
       !urls.isEmpty
     {
-      channel.invokeMethod("clipboardFiles", arguments: urls.map { $0.path })
+      channel.invokeMethod(
+        "clipboardFiles", arguments: ["paths": urls.map { $0.path }, "app": app] as [String: Any])
       return
     }
     // Text before a picture: a spreadsheet's cells are copied as both.
     if let text = board.string(forType: .string), !text.isEmpty {
-      if wantText { channel.invokeMethod("clipboard", arguments: text) }
+      if wantText {
+        channel.invokeMethod("clipboard", arguments: ["text": text, "app": app])
+      }
       return
     }
     if wantImages {
@@ -415,7 +422,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       }
       if let png = png {
         channel.invokeMethod(
-          "clipboardImage", arguments: ["png": FlutterStandardTypedData(bytes: png)])
+          "clipboardImage",
+          arguments: ["png": FlutterStandardTypedData(bytes: png), "app": app] as [String: Any])
       }
     }
   }

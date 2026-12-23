@@ -205,23 +205,40 @@ GdkFilterReturn on_x_event(GdkXEvent* xevent, GdkEvent*, gpointer) {
 
 GtkClipboard* clipboard() { return gtk_clipboard_get(GDK_SELECTION_CLIPBOARD); }
 
-void on_text(GtkClipboard*, const gchar* text, gpointer) {
-  if (text == nullptr || *text == '\0') return;
-  g_autoptr(FlValue) args = fl_value_new_string(text);
-  send("clipboard", args);
+std::string copying_program();
+
+// Sends what was copied, in [args], with the program it came from. Each
+// request below is handed a copy of that program's name to free.
+void send_copy(const char* method, FlValue* args, gpointer app) {
+  fl_value_set_string_take(args, "app",
+                           fl_value_new_string(static_cast<gchar*>(app)));
+  send(method, args);
 }
 
-void on_uris(GtkClipboard*, gchar** uris, gpointer) {
+void on_text(GtkClipboard*, const gchar* text, gpointer app) {
+  g_autofree gchar* from = static_cast<gchar*>(app);
+  if (text == nullptr || *text == '\0') return;
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "text", fl_value_new_string(text));
+  send_copy("clipboard", args, from);
+}
+
+void on_uris(GtkClipboard*, gchar** uris, gpointer app) {
+  g_autofree gchar* from = static_cast<gchar*>(app);
   if (uris == nullptr) return;
   g_autoptr(FlValue) paths = fl_value_new_list();
   for (gchar** uri = uris; *uri != nullptr; uri++) {
     g_autofree gchar* path = g_filename_from_uri(*uri, nullptr, nullptr);
     if (path != nullptr) fl_value_append_take(paths, fl_value_new_string(path));
   }
-  if (fl_value_get_length(paths) > 0) send("clipboardFiles", paths);
+  if (fl_value_get_length(paths) == 0) return;
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string(args, "paths", paths);
+  send_copy("clipboardFiles", args, from);
 }
 
-void on_image(GtkClipboard*, GdkPixbuf* pixbuf, gpointer) {
+void on_image(GtkClipboard*, GdkPixbuf* pixbuf, gpointer app) {
+  g_autofree gchar* from = static_cast<gchar*>(app);
   if (pixbuf == nullptr) return;
   gchar* png = nullptr;
   gsize size = 0;
@@ -234,10 +251,12 @@ void on_image(GtkClipboard*, GdkPixbuf* pixbuf, gpointer) {
       args, "png",
       fl_value_new_uint8_list(reinterpret_cast<const uint8_t*>(png), size));
   g_free(png);
-  send("clipboardImage", args);
+  send_copy("clipboardImage", args, from);
 }
 
-void on_targets(GtkClipboard* board, GdkAtom* atoms, gint count, gpointer) {
+void on_targets(GtkClipboard* board, GdkAtom* atoms, gint count,
+                gpointer app) {
+  g_autofree gchar* from = static_cast<gchar*>(app);
   if (atoms == nullptr || count <= 0) return;
   // Password managers mark what they copy, and it is not kept.
   for (gint i = 0; i < count; i++) {
@@ -247,11 +266,11 @@ void on_targets(GtkClipboard* board, GdkAtom* atoms, gint count, gpointer) {
   // A copied file also offers its path as text, so files come first;
   // text comes before pictures because some apps offer a picture of it.
   if (want_files && gtk_targets_include_uri(atoms, count)) {
-    gtk_clipboard_request_uris(board, on_uris, nullptr);
+    gtk_clipboard_request_uris(board, on_uris, g_steal_pointer(&from));
   } else if (want_text && gtk_targets_include_text(atoms, count)) {
-    gtk_clipboard_request_text(board, on_text, nullptr);
+    gtk_clipboard_request_text(board, on_text, g_steal_pointer(&from));
   } else if (want_images && gtk_targets_include_image(atoms, count, FALSE)) {
-    gtk_clipboard_request_image(board, on_image, nullptr);
+    gtk_clipboard_request_image(board, on_image, g_steal_pointer(&from));
   }
 }
 
@@ -259,7 +278,9 @@ void on_clipboard_changed(GtkClipboard* board, GdkEvent*, gpointer) {
   if (!want_text && !want_images && !want_files) return;
   // What Watson itself copied is not news.
   if (gdk_selection_owner_get(GDK_SELECTION_CLIPBOARD) != nullptr) return;
-  gtk_clipboard_request_targets(board, on_targets, nullptr);
+  // Asked now: by the time the content arrives, focus may have moved.
+  gtk_clipboard_request_targets(board, on_targets,
+                                g_strdup(copying_program().c_str()));
 }
 
 void files_get(GtkClipboard*, GtkSelectionData* selection, guint info,
@@ -488,16 +509,22 @@ std::string title_of(Window target) {
 
 // The program a window belongs to, as its class names it, and where
 // that program is when the window says which process it is.
-void program_of(Window target, std::string* name, std::string* path) {
+std::string class_of(Window target) {
+  std::string name;
   XClassHint hint = {nullptr, nullptr};
   if (XGetClassHint(xdisplay(), target, &hint) != 0) {
     if (hint.res_class != nullptr) {
       g_autofree gchar* valid = g_utf8_make_valid(hint.res_class, -1);
-      *name = valid;
+      name = valid;
     }
     if (hint.res_name != nullptr) XFree(hint.res_name);
     if (hint.res_class != nullptr) XFree(hint.res_class);
   }
+  return name;
+}
+
+void program_of(Window target, std::string* name, std::string* path) {
+  *name = class_of(target);
   unsigned long count = 0;
   unsigned char* data =
       property(target, atom("_NET_WM_PID"), XA_CARDINAL, &count);
@@ -508,6 +535,26 @@ void program_of(Window target, std::string* name, std::string* path) {
   char exe[PATH_MAX];
   const ssize_t length = readlink(link.c_str(), exe, sizeof(exe) - 1);
   if (length > 0) path->assign(exe, static_cast<size_t>(length));
+}
+
+// The program, as its window class names it, with the keyboard when
+// something is copied: the clipboard's owner is mostly a hidden window
+// with no class.
+std::string copying_program() {
+  unsigned long count = 0;
+  unsigned char* data =
+      property(DefaultRootWindow(xdisplay()), atom("_NET_ACTIVE_WINDOW"),
+               XA_WINDOW, &count);
+  if (data == nullptr) return "";
+  const Window active = *reinterpret_cast<Window*>(data);
+  XFree(data);
+  if (active == 0) return "";
+  // The window may already be gone.
+  GdkDisplay* display = gdk_display_get_default();
+  gdk_x11_display_error_trap_push(display);
+  std::string name = class_of(active);
+  gdk_x11_display_error_trap_pop_ignored(display);
+  return name;
 }
 
 // The windows a taskbar would show, the last used first.

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calc/expression.dart';
+import '../clipboard/unrecorded_apps.dart';
 import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
@@ -837,6 +838,13 @@ class BarController extends Notifier<BarState> {
 
   Future<void> quit() => ref.read(barWindowProvider).quit();
 
+  /// Whether a copy made in [app] goes in the history.
+  bool _records(String app) {
+    final settings = ref.read(settingsProvider);
+    return settings.clipboardHistory &&
+        !isUnrecorded(settings.unrecordedApps, app);
+  }
+
   void _onEvent(BarWindowEvent event) {
     switch (event) {
       case BarShown():
@@ -870,18 +878,19 @@ class BarController extends Notifier<BarState> {
         unawaited(dismiss());
       case SettingsRequested():
         openSettings();
-      case ClipboardCopied(:final text):
-        if (ref.read(settingsProvider).clipboardHistory) {
-          ref.read(clipboardHistoryProvider).addText(text);
-        }
-      case ClipboardImageCopied(:final png, :final width, :final height):
-        final settings = ref.read(settingsProvider);
-        if (settings.clipboardHistory && settings.clipboardImages) {
+      case ClipboardCopied(:final text, :final app):
+        if (_records(app)) ref.read(clipboardHistoryProvider).addText(text);
+      case ClipboardImageCopied(
+        :final png,
+        :final width,
+        :final height,
+        :final app,
+      ):
+        if (_records(app) && ref.read(settingsProvider).clipboardImages) {
           ref.read(clipboardHistoryProvider).addImage(png, width, height);
         }
-      case ClipboardFilesCopied(:final paths):
-        final settings = ref.read(settingsProvider);
-        if (settings.clipboardHistory && settings.clipboardFiles) {
+      case ClipboardFilesCopied(:final paths, :final app):
+        if (_records(app) && ref.read(settingsProvider).clipboardFiles) {
           ref.read(clipboardHistoryProvider).addFiles(paths);
         }
     }

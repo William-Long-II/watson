@@ -116,22 +116,37 @@ final class SettingsRequested extends BarWindowEvent {
 /// The user copied [text] somewhere. Not sent for copies an app marked
 /// as private, as password managers do.
 final class ClipboardCopied extends BarWindowEvent {
-  const ClipboardCopied(this.text);
+  const ClipboardCopied(this.text, {this.app = ''});
   final String text;
+
+  /// The program it was copied in, as the OS names it; empty when that
+  /// could not be told.
+  final String app;
 }
 
 /// The user copied a picture somewhere; [png] is the whole of it.
 final class ClipboardImageCopied extends BarWindowEvent {
-  const ClipboardImageCopied(this.png, this.width, this.height);
+  const ClipboardImageCopied(
+    this.png,
+    this.width,
+    this.height, {
+    this.app = '',
+  });
   final Uint8List png;
   final int width;
   final int height;
+
+  /// See [ClipboardCopied.app].
+  final String app;
 }
 
 /// The user copied files or folders in the file manager.
 final class ClipboardFilesCopied extends BarWindowEvent {
-  const ClipboardFilesCopied(this.paths);
+  const ClipboardFilesCopied(this.paths, {this.app = ''});
   final List<String> paths;
+
+  /// See [ClipboardCopied.app].
+  final String app;
 }
 
 /// The bar's native window.

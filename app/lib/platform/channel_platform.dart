@@ -43,11 +43,18 @@ class ChannelBarWindow implements BarWindow {
         _events.add(const BarHotkeyWhileOpen());
       case 'settings':
         _events.add(const SettingsRequested());
+      // Each runner sends a map: what was copied, and the app it was
+      // copied in as `app`.
       case 'clipboard':
-        _events.add(ClipboardCopied(call.arguments as String));
+        final args = call.arguments as Map;
+        _events.add(ClipboardCopied(args['text'] as String, app: _app(args)));
       case 'clipboardFiles':
+        final args = call.arguments as Map;
         _events.add(
-          ClipboardFilesCopied((call.arguments as List).cast<String>()),
+          ClipboardFilesCopied(
+            (args['paths'] as List).cast<String>(),
+            app: _app(args),
+          ),
         );
       case 'clipboardImage':
         final image = await _clipboardImage(call.arguments as Map);
@@ -182,6 +189,11 @@ Future<ui.Image> _decodeImage(Uint8List bytes) async {
   }
 }
 
+String _app(Map<Object?, Object?> args) => switch (args['app']) {
+  final String app => app,
+  _ => '',
+};
+
 /// The picture the runner found on the clipboard, as a PNG. It sends
 /// the PNG an app offered, or failing that a device-independent bitmap.
 Future<ClipboardImageCopied?> _clipboardImage(
@@ -197,6 +209,7 @@ Future<ClipboardImageCopied?> _clipboardImage(
         png,
         header.getUint32(16),
         header.getUint32(20),
+        app: _app(found),
       );
     }
     final dib = found['dib'];
@@ -209,6 +222,7 @@ Future<ClipboardImageCopied?> _clipboardImage(
             encoded.buffer.asUint8List(),
             image.width,
             image.height,
+            app: _app(found),
           );
     image.dispose();
     return copied;

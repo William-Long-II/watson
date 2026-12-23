@@ -239,7 +239,10 @@ Done:
   search sites editable in Settings
 - Clipboard history: `cb` lists copied text, pictures and files, and
   Enter pastes one into the app you came from; copies marked private
-  are never recorded. Pinned entries are listed first and kept.
+  are never recorded, nor copies made in the apps listed in Settings
+  (password managers, to begin with). Each runner names the app: on
+  Windows the program that owns the clipboard, on a Mac the app in
+  front, on Linux the window with the keyboard (X11 only). Pinned entries are listed first and kept.
   Shift+Enter marks text and files; with any marked, Enter pastes
   them all, one to a line, in the order they were marked, and
   Ctrl+Enter pastes just the chosen one. What is pasted together is

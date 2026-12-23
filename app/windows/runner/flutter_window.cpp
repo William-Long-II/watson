@@ -973,6 +973,24 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+// The file name, without ".exe", of the program that put what is on
+// the clipboard there; failing that, of the one with the keyboard.
+std::string CopyingProgram() {
+  HWND owner = GetClipboardOwner();
+  if (!owner) {
+    owner = GetForegroundWindow();
+  }
+  DWORD pid = 0;
+  GetWindowThreadProcessId(owner, &pid);
+  const std::wstring path = pid ? ProcessPath(pid) : L"";
+  std::wstring name = path.substr(path.find_last_of(L"\\/") + 1);
+  if (name.size() > 4 &&
+      _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) {
+    name.resize(name.size() - 4);
+  }
+  return Utf8(name.data(), static_cast<int>(name.size()));
+}
+
 void FlutterWindow::ReportClipboard() {
   if (!channel_ || !(watch_text_ || watch_images_ || watch_files_)) {
     return;
@@ -998,7 +1016,7 @@ void FlutterWindow::ReportClipboard() {
   // their names; text comes before a picture, as an app that offers both
   // (a spreadsheet, say) means the text.
   std::string method;
-  flutter::EncodableValue value;
+  flutter::EncodableMap value;
   if (!allowed) {
     // Marked as not for history.
   } else if (IsClipboardFormatAvailable(CF_HDROP)) {
@@ -1016,7 +1034,7 @@ void FlutterWindow::ReportClipboard() {
       }
       if (!paths.empty()) {
         method = "clipboardFiles";
-        value = std::move(paths);
+        value[flutter::EncodableValue("paths")] = std::move(paths);
       }
     }
   } else if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
@@ -1028,7 +1046,7 @@ void FlutterWindow::ReportClipboard() {
         GlobalUnlock(data);
         if (!utf8.empty()) {
           method = "clipboard";
-          value = std::move(utf8);
+          value[flutter::EncodableValue("text")] = std::move(utf8);
         }
       }
     }
@@ -1040,11 +1058,13 @@ void FlutterWindow::ReportClipboard() {
         Bytes(GetClipboardData(has_png ? png : CF_DIB));
     if (!bytes.empty()) {
       method = "clipboardImage";
-      value = flutter::EncodableMap{
-          {flutter::EncodableValue(has_png ? "png" : "dib"),
-           flutter::EncodableValue(std::move(bytes))},
-      };
+      value[flutter::EncodableValue(has_png ? "png" : "dib")] =
+          std::move(bytes);
     }
+  }
+  // Named while the clipboard is still ours, before anyone copies again.
+  if (!method.empty()) {
+    value[flutter::EncodableValue("app")] = CopyingProgram();
   }
   CloseClipboard();
   if (!method.empty()) {
