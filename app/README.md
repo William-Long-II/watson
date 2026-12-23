@@ -124,12 +124,15 @@ first word only, so what follows a keyword is never kept; 1,000 pairs
 at most). It is written beside itself and renamed, and a file that cannot
 be read is set aside as `usage.json.corrupt`.
 
-`clipboard.json` holds the last hundred things copied: text as it was,
+`clipboard.json` holds the last hundred things copied, and every
+entry pinned besides: text as it was,
 files as their paths, and pictures as the names of PNGs in the
-`clipboard` folder beside it (the last twenty). None of it is
-encrypted. Turning the history off in Settings stops recording, and
-images and files each have their own switch; "Empty" there clears the
-file and the pictures.
+`clipboard` folder beside it (the last twenty, and the pinned). None
+of it is encrypted, and only pinned entries stay past a month.
+Turning the history off in Settings stops recording and forgets
+everything, pinned too; images and files each have their own switch.
+"Empty" there clears the file and the pictures but keeps what is
+pinned.
 
 `icons.bin` beside it holds the icons from the last run, so a launch
 draws them in about a tenth of a second and then asks Windows again in
@@ -236,7 +239,11 @@ Done:
   search sites editable in Settings
 - Clipboard history: `cb` lists copied text, pictures and files, and
   Enter pastes one into the app you came from; copies marked private
-  are never recorded
+  are never recorded. Pinned entries are listed first and kept.
+  Shift+Enter marks text and files; with any marked, Enter pastes
+  them all, one to a line, in the order they were marked, and
+  Ctrl+Enter pastes just the chosen one. What is pasted together is
+  kept in the history as one entry. Marks go when the bar closes
 - Snippets: text kept in Settings, found by name or by a keyword of
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
@@ -322,7 +329,8 @@ Done:
   then; also Ctrl+Enter), Show in folder, and Delete note, which
   deletes the file for good once a second Enter confirms it
 - A clipboard entry's action list: Copy (without pasting; Ctrl+Enter
-  for text and pictures), Delete from
+  for text and pictures), Mark or Unmark (text and files; also
+  Shift+Enter), Pin or Unpin, Delete from
   history (a second Enter; a picture's PNG goes with it), and for
   copied files, Paste as plain text, which pastes their paths (and is
   their Ctrl+Enter)

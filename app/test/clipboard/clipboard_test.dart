@@ -7,6 +7,7 @@ import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 
 import '../support/fakes.dart';
@@ -240,7 +241,7 @@ void main() {
       await start();
       fakes.history.addText('copy me');
       controller().setQuery('cb');
-      expect(labels(), ['Copy', 'Pin', 'Delete from history']);
+      expect(labels(), ['Copy', 'Mark', 'Pin', 'Delete from history']);
 
       await controller().openSelected(state().selectedResult!.more.first);
 
@@ -562,7 +563,7 @@ void main() {
         controller().setQuery('cb');
         expect(
           [for (final action in chosen().more) action.label],
-          ['Paste as plain text', 'Copy', 'Pin', 'Delete from history'],
+          ['Paste as plain text', 'Copy', 'Mark', 'Pin', 'Delete from history'],
         );
 
         await controller().openSelected(chosen().more[0]);
@@ -820,7 +821,7 @@ void main() {
       expect(row.subtitle, 'Pinned · 3 h ago');
       expect(
         [for (final a in row.more) a.label],
-        ['Copy', 'Unpin', 'Delete from history'],
+        ['Copy', 'Mark', 'Unpin', 'Delete from history'],
       );
     });
 
@@ -895,6 +896,217 @@ void main() {
         await controller().openSelected(pin());
         controller().setQuery('');
         expect(controller().recallEarlier(), isFalse);
+      });
+    });
+  });
+
+  group('marked', () {
+    late ClipboardHistory history;
+    late ClipboardMarks marks;
+    late ClipboardSource source;
+
+    ClipboardEntry named(String text) =>
+        history.entries.firstWhere((entry) => entry.text == text);
+    List<String?> subtitles() => [
+      for (final row in source.search('cb')) row.subtitle,
+    ];
+    String pasted() => (source.search('cb').last.action as PasteText).text;
+
+    setUp(() {
+      history = ClipboardHistory(now: now)
+        ..addText('one')
+        ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt'])
+        ..addText('two');
+      marks = ClipboardMarks();
+      source = ClipboardSource(history, marks: marks);
+    });
+
+    test('nothing marked, each row pastes itself', () {
+      final rows = source.search('cb');
+      expect((rows.first.action as PasteText).text, 'two');
+      expect(rows[1].action, isA<PasteFiles>());
+    });
+
+    test('with any marked, every row pastes them, one to a line', () {
+      marks
+        ..toggle(named('two'))
+        ..toggle(history.entries[1])
+        ..toggle(named('one'));
+      for (final row in source.search('cb')) {
+        expect(row.action.label, 'Paste 3 marked');
+        expect(
+          (row.action as PasteText).text,
+          'two\nC:\\docs\\a.txt\nC:\\docs\\b.txt\none',
+        );
+      }
+      expect(subtitles(), [
+        'Marked 1 · just now',
+        'Marked 2 · just now · C:\\docs',
+        'Marked 3 · just now',
+      ]);
+    });
+
+    test('in the order they were marked, not the order listed', () {
+      marks
+        ..toggle(named('one'))
+        ..toggle(named('two'));
+      expect(pasted(), 'one\ntwo');
+      expect(subtitles().first, 'Marked 2 · just now');
+    });
+
+    test('marking again unmarks, and the rest close up', () {
+      marks
+        ..toggle(named('one'))
+        ..toggle(named('two'))
+        ..toggle(named('one'));
+      expect(pasted(), 'two');
+      expect(subtitles(), [
+        'Marked 1 · just now',
+        'just now · C:\\docs',
+        'just now',
+      ]);
+      marks.toggle(named('two'));
+      expect(marks.isEmpty, isTrue);
+      expect(source.search('cb').first.action, isA<PasteText>());
+      expect(source.search('cb').first.action.label, 'Paste');
+    });
+
+    test('the action says whether the row is marked', () {
+      marks.toggle(named('two'));
+      final rows = source.search('cb');
+      String label(SearchResult row) =>
+          row.more.whereType<MarkCopy>().single.label;
+      expect(label(rows.first), 'Unmark');
+      expect(label(rows[1]), 'Mark');
+      marks.toggle(history.entries[1]);
+      expect(label(source.search('cb')[1]), 'Unmark');
+    });
+
+    test('marked, a row still pastes on its own as Ctrl+Enter', () {
+      marks.toggle(named('one'));
+      final [text, files, _] = source.search('cb');
+      expect((text.more.first as PasteText).text, 'two');
+      expect(files.more.first, isA<PasteFiles>());
+    });
+
+    test('marks on entries gone, or not listed, count for nothing', () {
+      marks
+        ..toggle(history.entries[1])
+        ..toggle(named('one'));
+      final noFiles = ClipboardSource(history, marks: marks, files: false);
+      final rows = noFiles.search('cb');
+      expect(rows.first.action.label, 'Paste 1 marked');
+      expect(rows.last.subtitle, 'Marked 1 · just now');
+
+      history.clear();
+      history.addText('fresh');
+      final fresh = source.search('cb').single;
+      expect(fresh.action.label, 'Paste');
+      expect(fresh.subtitle, 'just now');
+    });
+
+    test('only the same copy shares a mark', () {
+      history
+        ..addFiles([r'C:\docs\a.txt'])
+        ..addText(r'C:\docs\a.txt');
+      // Files that start alike, and text that reads like a file.
+      expect(history.entries, hasLength(5));
+      marks.toggle(history.entries.first);
+      expect(pasted(), r'C:\docs\a.txt');
+      expect(subtitles().where((s) => s!.startsWith('Marked')), hasLength(1));
+    });
+
+    test('pictures cannot be marked', () {
+      final temp = Directory.systemTemp.createTempSync('watson_marks');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final withPicture = ClipboardHistory(images: temp, now: now)
+        ..addImage(Uint8List.fromList([137, 80, 78, 71]), 2, 2);
+      final row = ClipboardSource(
+        withPicture,
+        marks: marks,
+      ).search('cb').single;
+      expect(row.more.whereType<MarkCopy>(), isEmpty);
+    });
+
+    test('a marked entry no longer in the history is left out', () {
+      marks
+        ..toggle(named('one'))
+        ..toggle(named('two'));
+      history.remove(named('one'));
+      expect(pasted(), 'two');
+    });
+
+    test('pinning a marked entry keeps it marked', () {
+      marks.toggle(named('one'));
+      history.togglePin(named('one'));
+      expect(subtitles().first, 'Marked 1 · Pinned · just now');
+    });
+
+    group('in the bar', () {
+      late Fakes fakes;
+      late ProviderContainer container;
+
+      BarState state() => container.read(barControllerProvider);
+      BarController controller() =>
+          container.read(barControllerProvider.notifier);
+      ResultAction mark() =>
+          state().selectedResult!.more.whereType<MarkCopy>().single;
+
+      setUp(() async {
+        fakes = Fakes(apps: ['Calc'], now: now)
+          ..settings.write(Settings(webOffer: false));
+        container = ProviderContainer(overrides: fakes.overrides);
+        addTearDown(container.dispose);
+        await controller().start();
+        fakes.history
+          ..addText('oldest')
+          ..addText('middle')
+          ..addText('newest');
+      });
+
+      test('marking keeps the bar up, on the same row', () async {
+        controller()
+          ..setQuery('cb')
+          ..select(1);
+
+        await controller().openSelected(mark());
+
+        expect(fakes.window.hides, 0);
+        expect(state().query, 'cb');
+        expect(state().selected, 1);
+        expect(state().selectedResult!.subtitle, startsWith('Marked 1'));
+        controller().setQuery('');
+        expect(controller().recallEarlier(), isFalse);
+      });
+
+      test('Enter then pastes the marked together, and the marks go', () async {
+        controller().setQuery('cb');
+        await controller().openSelected(mark());
+        controller().select(2);
+        await controller().openSelected(mark());
+
+        await controller().openSelected();
+
+        expect(fakes.clipboard.copied, ['newest\noldest']);
+        expect(fakes.window.pastes, 1);
+        expect(container.read(clipboardMarksProvider).isEmpty, isTrue);
+      });
+
+      test('closing the bar forgets the marks', () async {
+        controller().setQuery('cb');
+        await controller().openSelected(mark());
+        await controller().dismiss();
+        controller().setQuery('cb');
+        expect(state().selectedResult!.action.label, 'Paste');
+      });
+
+      test('deleting a marked entry unmarks it', () async {
+        controller().setQuery('cb');
+        await controller().openSelected(mark());
+        final forget = state().selectedResult!.more.whereType<ForgetCopy>();
+        await controller().openSelected(forget.single);
+        expect(container.read(clipboardMarksProvider).isEmpty, isTrue);
+        expect(state().selectedResult!.action.label, 'Paste');
       });
     });
   });

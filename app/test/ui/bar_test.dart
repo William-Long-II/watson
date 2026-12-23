@@ -94,6 +94,93 @@ void main() {
     expect(fakes.window.hides, 1);
   });
 
+  testWidgets('Shift+Enter marks clipboard entries; Enter pastes them', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    fakes.history
+      ..addText('first')
+      ..addText('second');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+
+    Future<void> shiftEnter() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    await shiftEnter();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await shiftEnter();
+    expect(fakes.window.hides, 0);
+    expect(find.textContaining('Marked 2'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(fakes.clipboard.copied, ['second\nfirst']);
+  });
+
+  testWidgets('with Ctrl held too, Shift+Enter still marks', (tester) async {
+    final fakes = await pumpBar(tester);
+    fakes.history.addText('only');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(find.textContaining('Marked 1'), findsOneWidget);
+    expect(fakes.clipboard.copied, isEmpty);
+  });
+
+  testWidgets('marking says so, by Shift+Enter or the action list', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final fakes = await pumpBar(tester);
+    fakes.history.addText('only');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+    tester.takeAnnouncements();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect([for (final a in tester.takeAnnouncements()) a.message], ['Marked']);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'unmark');
+    await tester.pump();
+    tester.takeAnnouncements();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      [for (final a in tester.takeAnnouncements()) a.message],
+      ['Unmarked'],
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('Shift+Enter elsewhere is Enter', (tester) async {
+    final fakes = await pumpBar(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(fakes.opener.opened, ['C:\\apps\\Calc.lnk']);
+  });
+
   testWidgets('Up on an empty bar puts back what was typed before', (
     tester,
   ) async {
