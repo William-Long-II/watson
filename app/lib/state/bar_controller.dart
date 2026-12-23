@@ -673,11 +673,9 @@ class BarController extends Notifier<BarState> {
       case ShowQuery(:final query):
         return _search(query);
       case PinCopy(:final entry):
-        final pinned = ref
-            .read(clipboardHistoryProvider)
-            .pin(entry, pinned: !entry.pinned);
+        final pinned = ref.read(clipboardHistoryProvider).togglePin(entry);
         _search(state.query);
-        // The highlight follows the entry to where it now is.
+        // The bar stays open, and the highlight follows the entry.
         final at = state.results.indexWhere(
           (row) =>
               row.more.any((more) => more is PinCopy && more.entry == pinned),

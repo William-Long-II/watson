@@ -637,13 +637,13 @@ void main() {
         ..addText('one')
         ..addText('two')
         ..addText('three');
-      final pinned = history.pin(named(history, 'one'))!;
+      final pinned = history.togglePin(named(history, 'one'))!;
       expect(pinned.pinned, isTrue);
       history.addText('four');
       expect(texts(history), ['one', 'four', 'three', 'two']);
 
       // The last pinned is the first.
-      history.pin(named(history, 'three'));
+      history.togglePin(named(history, 'three'));
       expect(texts(history), ['three', 'one', 'four', 'two']);
     });
 
@@ -654,33 +654,95 @@ void main() {
       clock = clock.add(const Duration(minutes: 1));
       history
         ..addText('new')
-        ..pin(named(history, 'middle'));
+        ..togglePin(named(history, 'middle'));
       expect(texts(history), ['middle', 'new', 'old']);
 
-      final unpinned = history.pin(named(history, 'middle'), pinned: false)!;
+      final unpinned = history.togglePin(named(history, 'middle'))!;
       expect(unpinned.pinned, isFalse);
       expect(texts(history), ['new', 'middle', 'old']);
 
-      history.pin(named(history, 'new'));
-      history.pin(named(history, 'old'));
-      history.pin(named(history, 'old'), pinned: false);
+      history
+        ..togglePin(named(history, 'new'))
+        ..togglePin(named(history, 'old'))
+        ..togglePin(named(history, 'old'));
       expect(texts(history), ['new', 'middle', 'old']);
     });
 
-    test('pinning what is gone, or what is pinned already, does nothing', () {
+    test('files and pictures keep all they hold, pinned and reopened', () {
+      final history = open()
+        ..addFiles([r'C:\docs\a.txt', r'C:\docs\b.txt'])
+        ..addImage(Uint8List.fromList([137, 80, 78, 71, 1]), 640, 480);
+      history
+        ..togglePin(history.entries.last)
+        ..togglePin(history.entries.last);
+      for (final reopened in [history, open()]) {
+        final [picture, files] = reopened.entries;
+        expect(files.pinned && picture.pinned, isTrue);
+        expect(files.paths, [r'C:\docs\a.txt', r'C:\docs\b.txt']);
+        expect((picture.width, picture.height), (640, 480));
+        for (final row in ClipboardSource(reopened).search('cb')) {
+          expect(row.more.whereType<PinCopy>().single.label, 'Unpin');
+        }
+      }
+    });
+
+    test('unpinned, it goes below what is still pinned', () {
+      final history = open()..addText('older');
+      clock = clock.add(const Duration(minutes: 1));
+      history
+        ..addText('newer')
+        ..togglePin(named(history, 'older'))
+        ..togglePin(named(history, 'newer'))
+        ..togglePin(named(history, 'newer'));
+      expect(texts(history), ['older', 'newer']);
+      expect(named(history, 'older').pinned, isTrue);
+    });
+
+    test('an entry no longer in the history is left alone', () {
       final history = open()..addText('one');
       final entry = history.entries.single;
-      final pinned = history.pin(entry)!;
-      expect(history.pin(pinned), isNull);
-      expect(history.pin(entry, pinned: false), isNull);
+      history.togglePin(entry);
+      expect(history.togglePin(entry), isNull);
       expect(history.entries.single.pinned, isTrue);
+    });
+
+    test('unpinned, it counts against the limits again', () {
+      final history = open()..addText('first');
+      history.togglePin(history.entries.single);
+      for (var i = 0; i < ClipboardHistory.limit; i++) {
+        history.addText('copy $i');
+      }
+      history.togglePin(history.entries.first);
+      expect(history.entries, hasLength(ClipboardHistory.limit));
+      expect(texts(open()).last, 'copy 0');
+    });
+
+    test('unpinned after a month, it goes', () {
+      final history = open()..addText('old');
+      history.togglePin(history.entries.single);
+      clock = clock.add(const Duration(days: 31));
+      history.togglePin(history.entries.single);
+      expect(history.entries, isEmpty);
+      expect(open().entries, isEmpty);
+    });
+
+    test('emptying can keep what is pinned, or not', () {
+      final history = open()
+        ..addText('pinned')
+        ..addText('passing');
+      history
+        ..togglePin(named(history, 'pinned'))
+        ..clear(keepPinned: true);
+      expect(texts(open()), ['pinned']);
+      history.clear();
+      expect(open().entries, isEmpty);
     });
 
     test('is still pinned, and first, after a restart', () {
       final history = open()
         ..addText('pinned')
         ..addText('newer');
-      history.pin(named(history, 'pinned'));
+      history.togglePin(named(history, 'pinned'));
       final loaded = open();
       expect(texts(loaded), ['pinned', 'newer']);
       expect(loaded.entries.first.pinned, isTrue);
@@ -698,7 +760,7 @@ void main() {
 
     test('never drops out of the hundred kept', () {
       final history = open()..addText('keep me');
-      history.pin(history.entries.single);
+      history.togglePin(history.entries.single);
       for (var i = 0; i < ClipboardHistory.limit + 5; i++) {
         history.addText('copy $i');
       }
@@ -711,7 +773,7 @@ void main() {
       final history = open()
         ..addText('keep me')
         ..addText('let go');
-      history.pin(named(history, 'keep me'));
+      history.togglePin(named(history, 'keep me'));
       clock = clock.add(const Duration(days: 31));
       expect(texts(open()), ['keep me']);
       open().addText('new');
@@ -721,13 +783,18 @@ void main() {
     test('pinned pictures leave room for the newest', () {
       final history = open()
         ..addImage(Uint8List.fromList([137, 80, 78, 71, 255]), 10, 10);
-      history.pin(history.entries.single);
+      history.togglePin(history.entries.single);
       for (var i = 0; i < ClipboardHistory.imageLimit + 3; i++) {
         history.addImage(Uint8List.fromList([137, 80, 78, 71, i]), 10, 10);
       }
       expect(history.entries, hasLength(ClipboardHistory.imageLimit + 1));
       expect(history.entries.first.pinned, isTrue);
       expect(images.listSync(), hasLength(ClipboardHistory.imageLimit + 1));
+
+      // Unpinned, the oldest picture goes, and its file with it.
+      history.togglePin(history.entries.first);
+      expect(history.entries, hasLength(ClipboardHistory.imageLimit));
+      expect(images.listSync(), hasLength(ClipboardHistory.imageLimit));
     });
 
     test('copied again, it stays pinned where it is', () {
@@ -736,8 +803,8 @@ void main() {
         ..addText('b')
         ..addText('c');
       history
-        ..pin(named(history, 'a'))
-        ..pin(named(history, 'b'));
+        ..togglePin(named(history, 'a'))
+        ..togglePin(named(history, 'b'));
       clock = clock.add(const Duration(hours: 2));
       history.addText('a');
       expect(texts(history), ['b', 'a', 'c']);
@@ -748,7 +815,7 @@ void main() {
     test('rows say it is pinned, and offer to unpin', () {
       final history = open()..addText('pinned');
       clock = clock.add(const Duration(hours: 3));
-      history.pin(history.entries.single);
+      history.togglePin(history.entries.single);
       final row = ClipboardSource(history).search('cb').single;
       expect(row.subtitle, 'Pinned · 3 h ago');
       expect(
@@ -799,7 +866,7 @@ void main() {
       });
 
       test('unpinning follows the entry back down', () async {
-        fakes.history.pin(fakes.history.entries.last);
+        fakes.history.togglePin(fakes.history.entries.last);
         controller().setQuery('cb');
         expect(pin().label, 'Unpin');
 
@@ -808,6 +875,12 @@ void main() {
         expect(state().selectedResult!.title, 'oldest');
         expect(state().selected, 2);
         expect(fakes.history.entries.every((e) => !e.pinned), isTrue);
+      });
+
+      test('turning the history off forgets the pinned too', () async {
+        fakes.history.togglePin(fakes.history.entries.first);
+        container.read(settingsProvider.notifier).setClipboardHistory(false);
+        expect(fakes.history.entries, isEmpty);
       });
 
       test('a filtered list stays filtered', () async {

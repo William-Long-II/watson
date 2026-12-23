@@ -270,8 +270,7 @@ final class ForgetCopy extends Forget {
   String get label => 'Delete from history';
 }
 
-/// Pins a clipboard entry to the top of the history, or unpins it. The
-/// bar stays open, on the entry.
+/// Pins a clipboard entry to the top of the history, or unpins it.
 final class PinCopy extends ResultAction {
   const PinCopy(this.entry);
   final ClipboardEntry entry;

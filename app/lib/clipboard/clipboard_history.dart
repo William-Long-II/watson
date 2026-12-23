@@ -36,27 +36,27 @@ class ClipboardEntry {
        text = null,
        paths = const [];
 
-  const ClipboardEntry._(
-    this.kind,
-    this.copied,
-    this.text,
-    this.paths,
-    this.image,
-    this.width,
-    this.height,
-    this.pinned,
-  );
+  const ClipboardEntry._({
+    required this.kind,
+    required this.copied,
+    required this.text,
+    required this.paths,
+    required this.image,
+    required this.width,
+    required this.height,
+    required this.pinned,
+  });
 
   /// This entry, pinned or not as [pinned] says, copied at [copied].
   ClipboardEntry _with({bool? pinned, DateTime? copied}) => ClipboardEntry._(
-    kind,
-    copied ?? this.copied,
-    text,
-    paths,
-    image,
-    width,
-    height,
-    pinned ?? this.pinned,
+    kind: kind,
+    copied: copied ?? this.copied,
+    text: text,
+    paths: paths,
+    image: image,
+    width: width,
+    height: height,
+    pinned: pinned ?? this.pinned,
   );
 
   final ClipboardKind kind;
@@ -215,23 +215,27 @@ class ClipboardHistory {
     if (entry.kind == ClipboardKind.image) _deleteUnusedImages();
   }
 
-  /// Pins [entry], to the top, or unpins it back among the rest by when
+  /// Pins [entry] to the top, or unpins it back among the rest by when
   /// it was copied. Returns it as it now is, or null if it is not here.
-  ClipboardEntry? pin(ClipboardEntry entry, {bool pinned = true}) {
-    if (entry.pinned == pinned || !_entries.remove(entry)) return null;
-    final changed = entry._with(pinned: pinned);
-    final at = pinned
+  ClipboardEntry? togglePin(ClipboardEntry entry) {
+    if (!_entries.remove(entry)) return null;
+    final changed = entry._with(pinned: !entry.pinned);
+    final at = changed.pinned
         ? 0
         : _entries.indexWhere(
             (other) => !other.pinned && other.copied.isBefore(entry.copied),
           );
     _entries.insert(at < 0 ? _entries.length : at, changed);
+    // Unpinned, it counts against the limits again.
+    _trim();
     _save();
+    _deleteUnusedImages();
     return changed;
   }
 
-  void clear() {
-    _entries.clear();
+  /// Empties the history, or all but the pinned with [keepPinned].
+  void clear({bool keepPinned = false}) {
+    _entries.removeWhere((entry) => !keepPinned || !entry.pinned);
     _save();
     _deleteUnusedImages();
   }
@@ -239,32 +243,36 @@ class ClipboardHistory {
   /// Puts [entry] at the front of the unpinned, in place of any earlier
   /// copy of it. A pinned copy stays where it is, copied again.
   void _add(ClipboardEntry entry) {
-    final now = _now();
     final pinnedAt = _entries.indexWhere(
       (other) => other.pinned && other._identity == entry._identity,
     );
     if (pinnedAt >= 0) {
       _entries[pinnedAt] = _entries[pinnedAt]._with(copied: entry.copied);
     }
-    _entries.removeWhere(
-      (other) =>
-          !other.pinned &&
-          (other._identity == entry._identity ||
-              now.difference(other.copied) > keptFor),
-    );
-    final pinned = _entries.where((other) => other.pinned).length;
-    if (pinnedAt < 0) _entries.insert(pinned, entry);
-    var pictures = 0;
-    _entries.removeWhere(
-      (other) =>
-          !other.pinned &&
-          other.kind == ClipboardKind.image &&
-          ++pictures > imageLimit,
-    );
-    final end = pinned + limit;
-    if (_entries.length > end) _entries.removeRange(end, _entries.length);
+    if (pinnedAt < 0) {
+      _entries.removeWhere(
+        (other) => !other.pinned && other._identity == entry._identity,
+      );
+      _entries.insert(_entries.where((other) => other.pinned).length, entry);
+    }
+    _trim();
     _save();
     _deleteUnusedImages();
+  }
+
+  /// Drops, of the unpinned, what is too old, the oldest pictures past
+  /// [imageLimit] and the oldest entries past [limit].
+  void _trim() {
+    final now = _now();
+    var pictures = 0;
+    var kept = 0;
+    _entries.removeWhere(
+      (entry) =>
+          !entry.pinned &&
+          (now.difference(entry.copied) > keptFor ||
+              (entry.kind == ClipboardKind.image && ++pictures > imageLimit) ||
+              ++kept > limit),
+    );
   }
 
   void _deleteUnusedImages() {
