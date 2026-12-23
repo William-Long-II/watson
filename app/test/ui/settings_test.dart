@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watson/clipboard/unrecorded_apps.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
@@ -52,13 +53,18 @@ void main() {
   ) async {
     await pumpSettings(tester);
     expect(find.text('Start at sign-in'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
+    // The bar's search field is gone while Settings shows.
+    final search = find.descendant(
+      of: find.byType(BareField),
+      matching: find.byType(TextField),
+    );
+    expect(search, findsNothing);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    expect(find.byType(TextField), findsOneWidget);
-    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(search, findsOneWidget);
+    final field = tester.widget<TextField>(search);
     expect(field.focusNode!.hasFocus, isTrue);
   });
 
@@ -432,6 +438,39 @@ void main() {
 
     expect(fakes.usage.isEmpty, isTrue);
     expect(find.text('Cleared'), findsOneWidget);
+  });
+
+  testWidgets('apps never recorded from can be removed, added and restored', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    List<String> apps() => fakes.settings.read().unrecordedApps;
+    final remove = find.bySemanticsLabel('Remove KeePassXC');
+
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(apps(), isNot(contains('KeePassXC')));
+
+    final field = find.widgetWithText(TextField, 'App name');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '  Vault  ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(apps().last, 'Vault');
+
+    // One already listed, by another spelling, is not added twice.
+    await tester.enterText(field, 'bit warden');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(apps().where((app) => app.contains('it')), ['Bitwarden']);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    await tester.ensureVisible(find.text('Restore').last);
+    await tester.tap(find.text('Restore').last);
+    await tester.pumpAndSettle();
+    expect(apps(), usualUnrecordedApps);
   });
 
   testWidgets('Empty forgets what was copied, but not what is pinned', (

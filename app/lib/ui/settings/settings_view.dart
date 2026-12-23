@@ -24,6 +24,7 @@ import 'scenes_page.dart';
 import 'scripts_page.dart';
 import '../../state/update_controller.dart';
 import 'snippets_page.dart';
+import 'unrecorded_apps_group.dart';
 import 'web_page.dart';
 
 enum SettingsSection {
@@ -532,7 +533,8 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                   'Remembers the last ${ClipboardHistory.limit} things you '
                   'copy; type ${keywords[Keyword.clipboard]} to find them. '
                   'Copies an app marks as private, as password managers '
-                  'do, are skipped.',
+                  'do, are skipped, and so are copies made in the apps '
+                  'listed below.',
               control: SettingsSwitch(
                 label: 'Keep clipboard history',
                 value: keepClipboard,
@@ -588,6 +590,7 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
             ),
           ],
         ),
+        if (keepClipboard) const UnrecordedAppsGroup(),
       ],
     );
   }

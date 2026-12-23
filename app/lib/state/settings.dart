@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../clipboard/unrecorded_apps.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
 import '../scenes/scene.dart';
@@ -37,6 +38,7 @@ class Settings {
     this.clipboardHistory = true,
     this.clipboardImages = true,
     this.clipboardFiles = true,
+    this.unrecordedApps = usualUnrecordedApps,
     this.snippets = const [],
     this.scenes = const [],
     this.scripts = const [],
@@ -80,6 +82,9 @@ class Settings {
   /// manager. Neither matters while [clipboardHistory] is off.
   final bool clipboardImages;
   final bool clipboardFiles;
+
+  /// Apps whose copies are never recorded; see `isUnrecorded`.
+  final List<String> unrecordedApps;
 
   /// Text kept to paste again, in the order Settings lists it.
   final List<Snippet> snippets;
@@ -128,6 +133,7 @@ class Settings {
     bool? clipboardHistory,
     bool? clipboardImages,
     bool? clipboardFiles,
+    List<String>? unrecordedApps,
     List<Snippet>? snippets,
     List<Scene>? scenes,
     List<ScriptCommand>? scripts,
@@ -152,6 +158,7 @@ class Settings {
       clipboardHistory: clipboardHistory ?? this.clipboardHistory,
       clipboardImages: clipboardImages ?? this.clipboardImages,
       clipboardFiles: clipboardFiles ?? this.clipboardFiles,
+      unrecordedApps: unrecordedApps ?? this.unrecordedApps,
       snippets: snippets ?? this.snippets,
       scenes: scenes ?? this.scenes,
       scripts: scripts ?? this.scripts,
@@ -180,6 +187,7 @@ class Settings {
     'clipboardHistory': clipboardHistory,
     'clipboardImages': clipboardImages,
     'clipboardFiles': clipboardFiles,
+    'unrecordedApps': unrecordedApps,
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'scenes': [for (final scene in scenes) scene.toJson()],
     'scripts': [for (final script in scripts) script.toJson()],
@@ -206,6 +214,7 @@ class Settings {
     final clipboardHistory = json['clipboardHistory'];
     final clipboardImages = json['clipboardImages'];
     final clipboardFiles = json['clipboardFiles'];
+    final unrecordedApps = json['unrecordedApps'];
     final snippets = json['snippets'];
     final scenes = json['scenes'];
     final scripts = json['scripts'];
@@ -242,6 +251,9 @@ class Settings {
       clipboardFiles: clipboardFiles is bool
           ? clipboardFiles
           : defaults.clipboardFiles,
+      unrecordedApps: unrecordedApps is List
+          ? unrecordedApps.whereType<String>().toList()
+          : defaults.unrecordedApps,
       snippets: snippets is List
           ? [for (final entry in snippets) ?Snippet.fromJson(entry)]
           : defaults.snippets,
@@ -408,6 +420,9 @@ class SettingsController extends Notifier<Settings> {
 
   void setClipboardFiles(bool keep) =>
       _save(state.copyWith(clipboardFiles: keep));
+
+  void setUnrecordedApps(List<String> apps) =>
+      _save(state.copyWith(unrecordedApps: apps));
 
   void setSnippets(List<Snippet> snippets) =>
       _save(state.copyWith(snippets: snippets));
