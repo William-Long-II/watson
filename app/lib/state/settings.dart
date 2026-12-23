@@ -187,7 +187,16 @@ class Settings {
     'clipboardHistory': clipboardHistory,
     'clipboardImages': clipboardImages,
     'clipboardFiles': clipboardFiles,
-    'unrecordedApps': unrecordedApps,
+    // Only what differs from the usual list, so apps added to it in a
+    // later version reach everyone who has not removed them.
+    'unrecordedAdded': [
+      for (final app in unrecordedApps)
+        if (!isUnrecorded(usualUnrecordedApps, app)) app,
+    ],
+    'unrecordedRemoved': [
+      for (final app in usualUnrecordedApps)
+        if (!isUnrecorded(unrecordedApps, app)) app,
+    ],
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'scenes': [for (final scene in scenes) scene.toJson()],
     'scripts': [for (final script in scripts) script.toJson()],
@@ -214,7 +223,9 @@ class Settings {
     final clipboardHistory = json['clipboardHistory'];
     final clipboardImages = json['clipboardImages'];
     final clipboardFiles = json['clipboardFiles'];
-    final unrecordedApps = json['unrecordedApps'];
+    List<String> names(Object? list) =>
+        list is List ? list.whereType<String>().toList() : const [];
+    final removed = names(json['unrecordedRemoved']);
     final snippets = json['snippets'];
     final scenes = json['scenes'];
     final scripts = json['scripts'];
@@ -251,9 +262,11 @@ class Settings {
       clipboardFiles: clipboardFiles is bool
           ? clipboardFiles
           : defaults.clipboardFiles,
-      unrecordedApps: unrecordedApps is List
-          ? unrecordedApps.whereType<String>().toList()
-          : defaults.unrecordedApps,
+      unrecordedApps: distinctApps([
+        for (final app in usualUnrecordedApps)
+          if (!isUnrecorded(removed, app)) app,
+        ...names(json['unrecordedAdded']),
+      ]),
       snippets: snippets is List
           ? [for (final entry in snippets) ?Snippet.fromJson(entry)]
           : defaults.snippets,

@@ -1062,9 +1062,12 @@ void FlutterWindow::ReportClipboard() {
           std::move(bytes);
     }
   }
-  CloseClipboard();
+  // Named while the clipboard is still ours, before anyone copies again.
   if (!method.empty()) {
     value[flutter::EncodableValue("app")] = CopyingProgram();
+  }
+  CloseClipboard();
+  if (!method.empty()) {
     channel_->InvokeMethod(
         method, std::make_unique<flutter::EncodableValue>(std::move(value)));
   }

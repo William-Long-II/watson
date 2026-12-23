@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +24,11 @@ void main() {
         'keeperpasswordmanager',
         'Keeper Password Manager',
         '1Password 7',
+        '1Password 8.10.4',
         '1Password',
+        'keeper-password-manager',
+        'Keeper_Password_Manager',
+        'org.keepassxc.KeePassXC',
       ]) {
         expect(isUnrecorded(usualUnrecordedApps, app), isTrue, reason: app);
       }
@@ -46,23 +51,81 @@ void main() {
     });
   });
 
+  test('the usual list names the password managers it is meant to', () {
+    expect(usualUnrecordedApps, [
+      '1Password',
+      'Bitwarden',
+      'Dashlane',
+      'Enpass',
+      'KeePass',
+      'KeePassium',
+      'KeePassXC',
+      'Keeper Password Manager',
+      'Keychain Access',
+      'LastPass',
+      'MacPass',
+      'NordPass',
+      'Passwords',
+      'Proton Pass',
+      'RoboForm',
+      'RoboTaskBarIcon',
+      'Seahorse',
+      'Strongbox',
+    ]);
+  });
+
+  test('distinctApps drops names already covered, and blanks', () {
+    expect(distinctApps(['KeePassXC', 'keepassxc', ' ', 'Vault', 'vault 2']), [
+      'KeePassXC',
+      'Vault',
+    ]);
+  });
+
   group('the setting', () {
+    Settings saved(List<String> apps) => Settings.fromJson(
+      const Settings().copyWith(unrecordedApps: apps).toJson(),
+    );
+
     test('starts with the password managers, and is saved', () {
       expect(const Settings().unrecordedApps, usualUnrecordedApps);
-      final mine = const Settings().copyWith(unrecordedApps: ['Vault']);
-      expect(Settings.fromJson(mine.toJson()).unrecordedApps, ['Vault']);
+      expect(saved(['Vault']).unrecordedApps, ['Vault']);
+      expect(saved([]).unrecordedApps, isEmpty);
+      expect(Settings.fromJson({}).unrecordedApps, usualUnrecordedApps);
     });
 
-    test('an emptied list stays empty; a missing one is the usual', () {
-      final none = const Settings().copyWith(unrecordedApps: []).toJson();
-      expect(Settings.fromJson(none).unrecordedApps, isEmpty);
-      expect(Settings.fromJson({}).unrecordedApps, usualUnrecordedApps);
-      expect(
-        Settings.fromJson({
-          'unrecordedApps': ['Vault', 3],
-        }).unrecordedApps,
-        ['Vault'],
-      );
+    test('only what differs from the usual list is written', () {
+      final json = const Settings()
+          .copyWith(
+            unrecordedApps: [
+              ...usualUnrecordedApps.where((app) => app != 'KeePass'),
+              'Vault',
+            ],
+          )
+          .toJson();
+      expect(json['unrecordedAdded'], ['Vault']);
+      expect(json['unrecordedRemoved'], ['KeePass']);
+      expect(const Settings().toJson()['unrecordedAdded'], isEmpty);
+      expect(const Settings().toJson()['unrecordedRemoved'], isEmpty);
+    });
+
+    test('apps new to the usual list reach a saved file', () {
+      // As a file from an older version, which had never heard of
+      // Strongbox, reads now.
+      final loaded = Settings.fromJson({
+        'unrecordedAdded': ['Vault', 3],
+        'unrecordedRemoved': ['KeePass'],
+      }).unrecordedApps;
+      expect(loaded, contains('Strongbox'));
+      expect(loaded, isNot(contains('KeePass')));
+      expect(loaded.last, 'Vault');
+    });
+
+    test('a name listed twice, by any spelling, loads once', () {
+      final loaded = Settings.fromJson({
+        'unrecordedAdded': ['Vault', 'vault', 'bit-warden'],
+      }).unrecordedApps;
+      expect(loaded.where((app) => isUnrecorded([app], 'vault')), ['Vault']);
+      expect(loaded.length, usualUnrecordedApps.length + 1);
     });
   });
 
@@ -149,6 +212,24 @@ void main() {
       });
       final picture = image.single as ClipboardImageCopied;
       expect((picture.width, picture.height, picture.app), (3, 2, 'Preview'));
+    });
+
+    test('a bitmap picture keeps its app too', () async {
+      // One pixel, 24 bits, after a 40-byte header.
+      final dib = Uint8List(44);
+      ByteData.sublistView(dib)
+        ..setUint32(0, 40, Endian.little)
+        ..setInt32(4, 1, Endian.little)
+        ..setInt32(8, 1, Endian.little)
+        ..setUint16(12, 1, Endian.little)
+        ..setUint16(14, 24, Endian.little)
+        ..setUint32(20, 4, Endian.little);
+      final image = await receive('clipboardImage', {
+        'dib': dib,
+        'app': 'Paint',
+      });
+      final picture = image.single as ClipboardImageCopied;
+      expect((picture.width, picture.height, picture.app), (1, 1, 'Paint'));
     });
 
     test('with no app said, the app is empty', () async {

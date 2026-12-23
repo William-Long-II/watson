@@ -395,7 +395,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     for marked in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
       if types.contains(NSPasteboard.PasteboardType(marked)) { return }
     }
-    // The pasteboard does not say who wrote to it: the app in front did.
+    // The pasteboard does not say who wrote to it, so the app in front is
+    // taken to have: one switched away from within the half second, or a
+    // menu-bar helper, is not seen.
     let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
     if wantFiles,
       let urls = board.readObjects(

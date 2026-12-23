@@ -13,6 +13,7 @@ import 'package:watson/state/settings.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/schemes.dart';
 import 'package:watson/ui/settings/controls.dart';
+import 'package:watson/ui/settings/unrecorded_apps_group.dart';
 import 'package:watson/ui/theme.dart';
 import 'package:watson/web/web_search.dart';
 
@@ -462,15 +463,44 @@ void main() {
 
     // One already listed, by another spelling, is not added twice.
     await tester.enterText(field, 'bit warden');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     expect(apps().where((app) => app.contains('it')), ['Bitwarden']);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    // The Add button adds as Enter does.
+    await tester.enterText(field, 'Strongbox Beta');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(apps().last, 'Strongbox Beta');
 
     await tester.ensureVisible(find.text('Restore').last);
     await tester.tap(find.text('Restore').last);
     await tester.pumpAndSettle();
     expect(apps(), usualUnrecordedApps);
+  });
+
+  testWidgets('the list says when it has nothing, and when it is as usual', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    SettingsButton restore() => tester.widget<SettingsButton>(
+      find.widgetWithText(SettingsButton, 'Restore').last,
+    );
+    expect(find.textContaining('apps listed below'), findsOneWidget);
+    expect(find.byType(UnrecordedAppsGroup), findsOneWidget);
+    expect(restore().onPressed, isNull);
+
+    container.read(settingsProvider.notifier).setUnrecordedApps([]);
+    await tester.pumpAndSettle();
+    expect(find.text('No apps'), findsOneWidget);
+    expect(restore().onPressed, isNotNull);
+
+    // With no history kept, there is nothing to keep apps out of.
+    container.read(settingsProvider.notifier).setClipboardHistory(false);
+    await tester.pumpAndSettle();
+    expect(find.byType(UnrecordedAppsGroup), findsNothing);
+    expect(fakes.settings.read().clipboardHistory, isFalse);
   });
 
   testWidgets('Empty forgets what was copied, but not what is pinned', (

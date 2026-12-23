@@ -207,8 +207,8 @@ GtkClipboard* clipboard() { return gtk_clipboard_get(GDK_SELECTION_CLIPBOARD); }
 
 std::string copying_program();
 
-// Sends what was copied, in [args], with the program it came from; each
-// request below is handed that program's name, and frees it.
+// Sends what was copied, in [args], with the program it came from. Each
+// request below is handed a copy of that program's name to free.
 void send_copy(const char* method, FlValue* args, gpointer app) {
   fl_value_set_string_take(args, "app",
                            fl_value_new_string(static_cast<gchar*>(app)));
@@ -509,16 +509,22 @@ std::string title_of(Window target) {
 
 // The program a window belongs to, as its class names it, and where
 // that program is when the window says which process it is.
-void program_of(Window target, std::string* name, std::string* path) {
+std::string class_of(Window target) {
+  std::string name;
   XClassHint hint = {nullptr, nullptr};
   if (XGetClassHint(xdisplay(), target, &hint) != 0) {
     if (hint.res_class != nullptr) {
       g_autofree gchar* valid = g_utf8_make_valid(hint.res_class, -1);
-      *name = valid;
+      name = valid;
     }
     if (hint.res_name != nullptr) XFree(hint.res_name);
     if (hint.res_class != nullptr) XFree(hint.res_class);
   }
+  return name;
+}
+
+void program_of(Window target, std::string* name, std::string* path) {
+  *name = class_of(target);
   unsigned long count = 0;
   unsigned char* data =
       property(target, atom("_NET_WM_PID"), XA_CARDINAL, &count);
@@ -532,7 +538,8 @@ void program_of(Window target, std::string* name, std::string* path) {
 }
 
 // The program, as its window class names it, with the keyboard when
-// something is copied; X11 does not say who owns the clipboard's data.
+// something is copied: the clipboard's owner is mostly a hidden window
+// with no class.
 std::string copying_program() {
   unsigned long count = 0;
   unsigned char* data =
@@ -541,12 +548,11 @@ std::string copying_program() {
   if (data == nullptr) return "";
   const Window active = *reinterpret_cast<Window*>(data);
   XFree(data);
-  std::string name, path;
-  if (active == 0) return name;
+  if (active == 0) return "";
   // The window may already be gone.
   GdkDisplay* display = gdk_display_get_default();
   gdk_x11_display_error_trap_push(display);
-  program_of(active, &name, &path);
+  std::string name = class_of(active);
   gdk_x11_display_error_trap_pop_ignored(display);
   return name;
 }

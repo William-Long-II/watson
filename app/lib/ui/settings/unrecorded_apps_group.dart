@@ -62,18 +62,28 @@ class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
         SettingsRow(
           title: 'Add an app',
           detail: 'As its window or program is named, such as "KeePassXC".',
-          control: SizedBox(
-            width: 160,
-            child: SettingsInput(
-              controller: _name,
-              hint: 'App name',
-              onSubmitted: () => _add(apps),
-            ),
+          control: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 150,
+                child: SettingsInput(
+                  controller: _name,
+                  hint: 'App name',
+                  onSubmitted: () => _add(apps),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SettingsButton(label: 'Add', onPressed: () => _add(apps)),
+            ],
           ),
         ),
         SettingsRow(
           title: 'The usual apps',
-          detail: 'Password managers.',
+          detail:
+              'Password managers. A copy made in a browser extension '
+              'counts as the browser\'s, so it is kept unless the '
+              'extension marks it private.',
           control: SettingsButton(
             label: 'Restore',
             onPressed: listEquals(apps, usualUnrecordedApps)
