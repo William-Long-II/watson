@@ -123,6 +123,55 @@ void main() {
     expect(fakes.clipboard.copied, ['second\nfirst']);
   });
 
+  testWidgets('with Ctrl held too, Shift+Enter still marks', (tester) async {
+    final fakes = await pumpBar(tester);
+    fakes.history.addText('only');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(find.textContaining('Marked 1'), findsOneWidget);
+    expect(fakes.clipboard.copied, isEmpty);
+  });
+
+  testWidgets('marking says so, by Shift+Enter or the action list', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final fakes = await pumpBar(tester);
+    fakes.history.addText('only');
+    await tester.enterText(find.byType(TextField), 'cb');
+    await tester.pump();
+    tester.takeAnnouncements();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect([for (final a in tester.takeAnnouncements()) a.message], ['Marked']);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'unmark');
+    await tester.pump();
+    tester.takeAnnouncements();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      [for (final a in tester.takeAnnouncements()) a.message],
+      ['Unmarked'],
+    );
+    semantics.dispose();
+  });
+
   testWidgets('Shift+Enter elsewhere is Enter', (tester) async {
     final fakes = await pumpBar(tester);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);

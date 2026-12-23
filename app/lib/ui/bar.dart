@@ -177,12 +177,19 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   void _runAction(ResultAction action) {
     final result = _actionsOf;
     if (result == null) return;
-    // The row is about to go: naming it would only mislead.
-    final gone = action is Forget;
-    _closeActions(say: !gone);
-    if (gone) announce(context, 'Deleted');
+    final said = _said(action);
+    _closeActions(say: said == null);
+    if (said != null) announce(context, said);
     unawaited(_controller.run(result, action));
   }
+
+  /// What is said for [action] in place of the row's name: a deleted
+  /// row is about to go, and a marked one has not changed its name.
+  static String? _said(ResultAction action) => switch (action) {
+    Forget() => 'Deleted',
+    MarkCopy(:final marked) => marked ? 'Unmarked' : 'Marked',
+    _ => null,
+  };
 
   /// Opens the chosen row with [other], or its own action; one that
   /// asks first is done only when asked again.
@@ -197,6 +204,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       return;
     }
     _stopAsking();
+    if (other is MarkCopy) announce(context, _said(other)!);
     unawaited(_controller.openSelected(other));
   }
 

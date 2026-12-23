@@ -933,7 +933,7 @@ void main() {
         ..toggle(history.entries[1])
         ..toggle(named('one'));
       for (final row in source.search('cb')) {
-        expect(row.action.label, 'Paste marked');
+        expect(row.action.label, 'Paste 3 marked');
         expect(
           (row.action as PasteText).text,
           'two\nC:\\docs\\a.txt\nC:\\docs\\b.txt\none',
@@ -978,6 +978,42 @@ void main() {
           row.more.whereType<MarkCopy>().single.label;
       expect(label(rows.first), 'Unmark');
       expect(label(rows[1]), 'Mark');
+      marks.toggle(history.entries[1]);
+      expect(label(source.search('cb')[1]), 'Unmark');
+    });
+
+    test('marked, a row still pastes on its own as Ctrl+Enter', () {
+      marks.toggle(named('one'));
+      final [text, files, _] = source.search('cb');
+      expect((text.more.first as PasteText).text, 'two');
+      expect(files.more.first, isA<PasteFiles>());
+    });
+
+    test('marks on entries gone, or not listed, count for nothing', () {
+      marks
+        ..toggle(history.entries[1])
+        ..toggle(named('one'));
+      final noFiles = ClipboardSource(history, marks: marks, files: false);
+      final rows = noFiles.search('cb');
+      expect(rows.first.action.label, 'Paste 1 marked');
+      expect(rows.last.subtitle, 'Marked 1 · just now');
+
+      history.clear();
+      history.addText('fresh');
+      final fresh = source.search('cb').single;
+      expect(fresh.action.label, 'Paste');
+      expect(fresh.subtitle, 'just now');
+    });
+
+    test('only the same copy shares a mark', () {
+      history
+        ..addFiles([r'C:\docs\a.txt'])
+        ..addText(r'C:\docs\a.txt');
+      // Files that start alike, and text that reads like a file.
+      expect(history.entries, hasLength(5));
+      marks.toggle(history.entries.first);
+      expect(pasted(), r'C:\docs\a.txt');
+      expect(subtitles().where((s) => s!.startsWith('Marked')), hasLength(1));
     });
 
     test('pictures cannot be marked', () {

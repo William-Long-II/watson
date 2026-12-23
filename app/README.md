@@ -241,8 +241,9 @@ Done:
   Enter pastes one into the app you came from; copies marked private
   are never recorded. Pinned entries are listed first and kept.
   Shift+Enter marks text and files; with any marked, Enter pastes
-  them all, one to a line, in the order they were marked. Marks go
-  when the bar closes
+  them all, one to a line, in the order they were marked, and
+  Ctrl+Enter pastes just the chosen one. What is pasted together is
+  kept in the history as one entry. Marks go when the bar closes
 - Snippets: text kept in Settings, found by name or by a keyword of
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a

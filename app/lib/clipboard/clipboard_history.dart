@@ -363,12 +363,6 @@ class ClipboardMarks {
 
   bool get isEmpty => _keys.isEmpty;
 
-  /// Where [entry] is among the marked, from 1; null if it is not.
-  int? numberOf(ClipboardEntry entry) {
-    final at = _keys.indexOf(entry.key);
-    return at < 0 ? null : at + 1;
-  }
-
   void toggle(ClipboardEntry entry) {
     if (!_keys.remove(entry.key)) _keys.add(entry.key);
   }
@@ -377,13 +371,10 @@ class ClipboardMarks {
 
   void clear() => _keys.clear();
 
-  /// What the marked in [entries] paste as, one to a line.
-  String text(List<ClipboardEntry> entries) {
+  /// The marked among [entries], in the order they were marked.
+  List<ClipboardEntry> of(Iterable<ClipboardEntry> entries) {
     final byKey = {for (final entry in entries) entry.key: entry};
-    return [
-      for (final key in _keys)
-        if (byKey[key] case final entry?) entry.text ?? entry.paths.join('\n'),
-    ].join('\n');
+    return [for (final key in _keys) ?byKey[key]];
   }
 }
 
@@ -423,13 +414,20 @@ class ClipboardSource implements SearchSource {
 
     final now = _history.now;
     final entries = _history.entries;
+    final marked = _marks.of(
+      entries.where((entry) => files || entry.kind != ClipboardKind.files),
+    );
     // With any marked, Enter on any row pastes them all.
-    final together = _marks.isEmpty
+    final together = marked.isEmpty
         ? null
-        : PasteText(_marks.text(entries), label: 'Paste marked');
+        : PasteText(
+            [for (final e in marked) e.text ?? e.paths.join('\n')].join('\n'),
+            label: 'Paste ${marked.length} marked',
+          );
     final results = <SearchResult>[];
     for (final (index, entry) in entries.indexed) {
-      final number = _marks.numberOf(entry);
+      final at = marked.indexOf(entry);
+      final number = at < 0 ? null : at + 1;
       final String title;
       final String searched;
       final String? detail;
@@ -502,7 +500,8 @@ class ClipboardSource implements SearchSource {
           picturePath: picture,
           remembered: false,
           exclusive: true,
-          more: more,
+          // Its own paste stays at hand, as Ctrl+Enter.
+          more: together == null ? more : [action, ...more],
         ),
       );
     }
