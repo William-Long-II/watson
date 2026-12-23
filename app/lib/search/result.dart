@@ -270,6 +270,15 @@ final class ForgetCopy extends Forget {
   String get label => 'Delete from history';
 }
 
+/// Pins a clipboard entry to the top of the history, or unpins it.
+final class PinCopy extends ResultAction {
+  const PinCopy(this.entry);
+  final ClipboardEntry entry;
+
+  @override
+  String get label => entry.pinned ? 'Unpin' : 'Pin';
+}
+
 /// Deletes a note and its file.
 final class ForgetNote extends Forget {
   const ForgetNote(this.note);

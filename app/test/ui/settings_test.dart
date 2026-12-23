@@ -434,6 +434,24 @@ void main() {
     expect(find.text('Cleared'), findsOneWidget);
   });
 
+  testWidgets('Empty forgets what was copied, but not what is pinned', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    fakes.history
+      ..addText('pinned')
+      ..addText('passing');
+    fakes.history.togglePin(fakes.history.entries.last);
+
+    await tester.ensureVisible(find.text('Empty'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Empty'));
+    await tester.pump();
+
+    expect([for (final e in fakes.history.entries) e.text], ['pinned']);
+    expect(find.text('Emptied'), findsOneWidget);
+  });
+
   testWidgets('About opens the data folder', (tester) async {
     final fakes = await pumpSettings(tester);
 

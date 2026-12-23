@@ -573,13 +573,15 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
               title: 'Saved copies',
               detail:
                   'Kept on this computer, unencrypted, in the data '
-                  'folder.',
+                  'folder. Emptying keeps what is pinned.',
               control: SettingsButton(
                 label: _emptied ? 'Emptied' : 'Empty',
                 onPressed: _emptied
                     ? null
                     : () {
-                        ref.read(clipboardHistoryProvider).clear();
+                        ref
+                            .read(clipboardHistoryProvider)
+                            .clear(keepPinned: true);
                         setState(() => _emptied = true);
                       },
               ),

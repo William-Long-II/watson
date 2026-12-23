@@ -658,7 +658,9 @@ class BarController extends Notifier<BarState> {
     if (result.remembered && action is! Forget) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
-    if (action is! ShowQuery && action is! Forget) _keepQuery(state.query);
+    if (action is! ShowQuery && action is! Forget && action is! PinCopy) {
+      _keepQuery(state.query);
+    }
     if (result.kind == ResultKind.calculator && action is CopyText) {
       // A number, in any form the calculator copies; a date or a time
       // is not one.
@@ -670,6 +672,15 @@ class BarController extends Notifier<BarState> {
         return;
       case ShowQuery(:final query):
         return _search(query);
+      case PinCopy(:final entry):
+        final pinned = ref.read(clipboardHistoryProvider).togglePin(entry);
+        _search(state.query);
+        // The bar stays open, and the highlight follows the entry.
+        final at = state.results.indexWhere(
+          (row) =>
+              row.more.any((more) => more is PinCopy && more.entry == pinned),
+        );
+        return select(at);
       case Forget():
         switch (action) {
           case ForgetCopy(:final entry):
