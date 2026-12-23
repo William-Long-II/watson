@@ -240,7 +240,7 @@ void main() {
       await start();
       fakes.history.addText('copy me');
       controller().setQuery('cb');
-      expect(labels(), ['Copy', 'Delete from history']);
+      expect(labels(), ['Copy', 'Pin', 'Delete from history']);
 
       await controller().openSelected(state().selectedResult!.more.first);
 
@@ -562,7 +562,7 @@ void main() {
         controller().setQuery('cb');
         expect(
           [for (final action in chosen().more) action.label],
-          ['Paste as plain text', 'Copy', 'Delete from history'],
+          ['Paste as plain text', 'Copy', 'Pin', 'Delete from history'],
         );
 
         await controller().openSelected(chosen().more[0]);
@@ -607,6 +607,221 @@ void main() {
           fakes.history.imagePath(fakes.history.entries.single),
         ]);
         expect(fakes.window.pastes, 1);
+      });
+    });
+  });
+
+  group('pinned', () {
+    late Directory temp;
+    late File file;
+    late Directory images;
+
+    ClipboardHistory open() =>
+        ClipboardHistory(file: file, images: images, now: now);
+    List<String?> texts(ClipboardHistory history) => [
+      for (final entry in history.entries) entry.text,
+    ];
+    ClipboardEntry named(ClipboardHistory history, String text) =>
+        history.entries.firstWhere((entry) => entry.text == text);
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('watson_clipboard_test');
+      file = File('${temp.path}/clipboard.json');
+      images = Directory('${temp.path}/clipboard');
+    });
+
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    test('a pinned entry goes to the top and stays above newer copies', () {
+      final history = open()
+        ..addText('one')
+        ..addText('two')
+        ..addText('three');
+      final pinned = history.pin(named(history, 'one'))!;
+      expect(pinned.pinned, isTrue);
+      history.addText('four');
+      expect(texts(history), ['one', 'four', 'three', 'two']);
+
+      // The last pinned is the first.
+      history.pin(named(history, 'three'));
+      expect(texts(history), ['three', 'one', 'four', 'two']);
+    });
+
+    test('unpinned, it goes back among the rest by when it was copied', () {
+      final history = open()..addText('old');
+      clock = clock.add(const Duration(minutes: 1));
+      history.addText('middle');
+      clock = clock.add(const Duration(minutes: 1));
+      history
+        ..addText('new')
+        ..pin(named(history, 'middle'));
+      expect(texts(history), ['middle', 'new', 'old']);
+
+      final unpinned = history.pin(named(history, 'middle'), pinned: false)!;
+      expect(unpinned.pinned, isFalse);
+      expect(texts(history), ['new', 'middle', 'old']);
+
+      history.pin(named(history, 'new'));
+      history.pin(named(history, 'old'));
+      history.pin(named(history, 'old'), pinned: false);
+      expect(texts(history), ['new', 'middle', 'old']);
+    });
+
+    test('pinning what is gone, or what is pinned already, does nothing', () {
+      final history = open()..addText('one');
+      final entry = history.entries.single;
+      final pinned = history.pin(entry)!;
+      expect(history.pin(pinned), isNull);
+      expect(history.pin(entry, pinned: false), isNull);
+      expect(history.entries.single.pinned, isTrue);
+    });
+
+    test('is still pinned, and first, after a restart', () {
+      final history = open()
+        ..addText('pinned')
+        ..addText('newer');
+      history.pin(named(history, 'pinned'));
+      final loaded = open();
+      expect(texts(loaded), ['pinned', 'newer']);
+      expect(loaded.entries.first.pinned, isTrue);
+      expect(loaded.entries.last.pinned, isFalse);
+    });
+
+    test('a file listing a pinned entry after the rest puts it first', () {
+      final at = clock.millisecondsSinceEpoch;
+      file.writeAsStringSync(
+        '{"entries":[{"text":"rest","copied":$at},'
+        '{"text":"pin","copied":$at,"pinned":true}]}',
+      );
+      expect(texts(open()), ['pin', 'rest']);
+    });
+
+    test('never drops out of the hundred kept', () {
+      final history = open()..addText('keep me');
+      history.pin(history.entries.single);
+      for (var i = 0; i < ClipboardHistory.limit + 5; i++) {
+        history.addText('copy $i');
+      }
+      expect(history.entries, hasLength(ClipboardHistory.limit + 1));
+      expect(history.entries.first.text, 'keep me');
+      expect(history.entries.last.text, 'copy 5');
+    });
+
+    test('is kept past a month', () {
+      final history = open()
+        ..addText('keep me')
+        ..addText('let go');
+      history.pin(named(history, 'keep me'));
+      clock = clock.add(const Duration(days: 31));
+      expect(texts(open()), ['keep me']);
+      open().addText('new');
+      expect(texts(open()), ['keep me', 'new']);
+    });
+
+    test('pinned pictures leave room for the newest', () {
+      final history = open()
+        ..addImage(Uint8List.fromList([137, 80, 78, 71, 255]), 10, 10);
+      history.pin(history.entries.single);
+      for (var i = 0; i < ClipboardHistory.imageLimit + 3; i++) {
+        history.addImage(Uint8List.fromList([137, 80, 78, 71, i]), 10, 10);
+      }
+      expect(history.entries, hasLength(ClipboardHistory.imageLimit + 1));
+      expect(history.entries.first.pinned, isTrue);
+      expect(images.listSync(), hasLength(ClipboardHistory.imageLimit + 1));
+    });
+
+    test('copied again, it stays pinned where it is', () {
+      final history = open()
+        ..addText('a')
+        ..addText('b')
+        ..addText('c');
+      history
+        ..pin(named(history, 'a'))
+        ..pin(named(history, 'b'));
+      clock = clock.add(const Duration(hours: 2));
+      history.addText('a');
+      expect(texts(history), ['b', 'a', 'c']);
+      expect(named(history, 'a').pinned, isTrue);
+      expect(named(history, 'a').copied, clock);
+    });
+
+    test('rows say it is pinned, and offer to unpin', () {
+      final history = open()..addText('pinned');
+      clock = clock.add(const Duration(hours: 3));
+      history.pin(history.entries.single);
+      final row = ClipboardSource(history).search('cb').single;
+      expect(row.subtitle, 'Pinned · 3 h ago');
+      expect(
+        [for (final a in row.more) a.label],
+        ['Copy', 'Unpin', 'Delete from history'],
+      );
+    });
+
+    group('in the bar', () {
+      late Fakes fakes;
+      late ProviderContainer container;
+
+      BarState state() => container.read(barControllerProvider);
+      BarController controller() =>
+          container.read(barControllerProvider.notifier);
+      ResultAction pin() => state().selectedResult!.more.firstWhere(
+        (action) => action is PinCopy,
+      );
+
+      setUp(() async {
+        fakes = Fakes(apps: ['Calc'], now: now)
+          ..settings.write(Settings(webOffer: false));
+        container = ProviderContainer(overrides: fakes.overrides);
+        addTearDown(container.dispose);
+        await controller().start();
+        fakes.history
+          ..addText('oldest')
+          ..addText('middle')
+          ..addText('newest');
+      });
+
+      test('pinning keeps the bar up, highlighting the entry', () async {
+        controller()
+          ..setQuery('cb')
+          ..select(2);
+
+        await controller().openSelected(pin());
+
+        expect(fakes.window.hides, 0);
+        expect(state().query, 'cb');
+        expect(
+          [for (final r in state().results) r.title],
+          ['oldest', 'newest', 'middle'],
+        );
+        expect(state().selected, 0);
+        expect(state().selectedResult!.subtitle, startsWith('Pinned'));
+        expect(fakes.usage.isEmpty, isTrue);
+      });
+
+      test('unpinning follows the entry back down', () async {
+        fakes.history.pin(fakes.history.entries.last);
+        controller().setQuery('cb');
+        expect(pin().label, 'Unpin');
+
+        await controller().openSelected(pin());
+
+        expect(state().selectedResult!.title, 'oldest');
+        expect(state().selected, 2);
+        expect(fakes.history.entries.every((e) => !e.pinned), isTrue);
+      });
+
+      test('a filtered list stays filtered', () async {
+        controller().setQuery('cb mid');
+        await controller().openSelected(pin());
+        expect(state().query, 'cb mid');
+        expect(state().selectedResult!.title, 'middle');
+      });
+
+      test('Up does not bring back a query that only pinned', () async {
+        controller().setQuery('cb mid');
+        await controller().openSelected(pin());
+        controller().setQuery('');
+        expect(controller().recallEarlier(), isFalse);
       });
     });
   });

@@ -9,14 +9,17 @@ enum ClipboardKind { text, image, files }
 
 /// Something that was copied: text, a picture, or files.
 class ClipboardEntry {
-  const ClipboardEntry.text(String this.text, this.copied)
-    : kind = ClipboardKind.text,
-      paths = const [],
-      image = null,
-      width = 0,
-      height = 0;
+  const ClipboardEntry.text(
+    String this.text,
+    this.copied, {
+    this.pinned = false,
+  }) : kind = ClipboardKind.text,
+       paths = const [],
+       image = null,
+       width = 0,
+       height = 0;
 
-  const ClipboardEntry.files(this.paths, this.copied)
+  const ClipboardEntry.files(this.paths, this.copied, {this.pinned = false})
     : kind = ClipboardKind.files,
       text = null,
       image = null,
@@ -27,13 +30,40 @@ class ClipboardEntry {
     String this.image,
     this.width,
     this.height,
+    this.copied, {
+    this.pinned = false,
+  }) : kind = ClipboardKind.image,
+       text = null,
+       paths = const [];
+
+  const ClipboardEntry._(
+    this.kind,
     this.copied,
-  ) : kind = ClipboardKind.image,
-      text = null,
-      paths = const [];
+    this.text,
+    this.paths,
+    this.image,
+    this.width,
+    this.height,
+    this.pinned,
+  );
+
+  /// This entry, pinned or not as [pinned] says, copied at [copied].
+  ClipboardEntry _with({bool? pinned, DateTime? copied}) => ClipboardEntry._(
+    kind,
+    copied ?? this.copied,
+    text,
+    paths,
+    image,
+    width,
+    height,
+    pinned ?? this.pinned,
+  );
 
   final ClipboardKind kind;
   final DateTime copied;
+
+  /// Kept at the top, however old, until unpinned.
+  final bool pinned;
 
   /// The copied text, for [ClipboardKind.text].
   final String? text;
@@ -57,6 +87,7 @@ class ClipboardEntry {
   Map<String, Object> _toJson() => {
     'kind': kind.name,
     'copied': copied.millisecondsSinceEpoch,
+    if (pinned) 'pinned': true,
     'text': ?text,
     if (kind == ClipboardKind.files) 'paths': paths,
     if (kind == ClipboardKind.image) ...{
@@ -71,16 +102,19 @@ class ClipboardEntry {
     final at = json['copied'];
     if (at is! int) return null;
     final copied = DateTime.fromMillisecondsSinceEpoch(at);
+    final pinned = json['pinned'] == true;
     // Files written before there were kinds held only text.
     switch (json['kind'] ?? 'text') {
       case 'text':
         final text = json['text'];
-        return text is String ? ClipboardEntry.text(text, copied) : null;
+        if (text is! String) return null;
+        return ClipboardEntry.text(text, copied, pinned: pinned);
       case 'files':
         final paths = json['paths'];
         if (paths is! List) return null;
         final names = paths.whereType<String>().toList();
-        return names.isEmpty ? null : ClipboardEntry.files(names, copied);
+        if (names.isEmpty) return null;
+        return ClipboardEntry.files(names, copied, pinned: pinned);
       case 'image':
         final image = json['image'];
         final width = json['width'];
@@ -88,7 +122,13 @@ class ClipboardEntry {
         if (image is! String || width is! int || height is! int) return null;
         // Only ever a bare file name, never a path out of the folder.
         if (!_imageName.hasMatch(image)) return null;
-        return ClipboardEntry.image(image, width, height, copied);
+        return ClipboardEntry.image(
+          image,
+          width,
+          height,
+          copied,
+          pinned: pinned,
+        );
     }
     return null;
   }
@@ -96,7 +136,8 @@ class ClipboardEntry {
   static final _imageName = RegExp(r'^[0-9a-f]{16}\.png$');
 }
 
-/// The last things the user copied, newest first.
+/// The last things the user copied: the pinned first, then the rest,
+/// newest first.
 ///
 /// The list is one JSON file and each picture a PNG in [images], all
 /// unencrypted like the rest of the data folder. With no [file] the
@@ -108,14 +149,14 @@ class ClipboardHistory {
     _load();
   }
 
-  /// How many entries are kept; the oldest go first.
+  /// How many entries are kept besides the pinned; the oldest go first.
   static const limit = 100;
 
-  /// How long an entry is kept. What was copied may be private, and is
-  /// not left on disk for good.
+  /// How long an entry is kept unless pinned. What was copied may be
+  /// private, and is not left on disk for good unless asked.
   static const keptFor = Duration(days: 30);
 
-  /// How many of those may be pictures, which are far larger.
+  /// How many of the unpinned may be pictures, which are far larger.
   static const imageLimit = 20;
 
   /// Longer text is not kept: it is a document, not something to paste
@@ -174,26 +215,54 @@ class ClipboardHistory {
     if (entry.kind == ClipboardKind.image) _deleteUnusedImages();
   }
 
+  /// Pins [entry], to the top, or unpins it back among the rest by when
+  /// it was copied. Returns it as it now is, or null if it is not here.
+  ClipboardEntry? pin(ClipboardEntry entry, {bool pinned = true}) {
+    if (entry.pinned == pinned || !_entries.remove(entry)) return null;
+    final changed = entry._with(pinned: pinned);
+    final at = pinned
+        ? 0
+        : _entries.indexWhere(
+            (other) => !other.pinned && other.copied.isBefore(entry.copied),
+          );
+    _entries.insert(at < 0 ? _entries.length : at, changed);
+    _save();
+    return changed;
+  }
+
   void clear() {
     _entries.clear();
     _save();
     _deleteUnusedImages();
   }
 
-  /// Puts [entry] at the front, in place of any earlier copy of it.
+  /// Puts [entry] at the front of the unpinned, in place of any earlier
+  /// copy of it. A pinned copy stays where it is, copied again.
   void _add(ClipboardEntry entry) {
     final now = _now();
+    final pinnedAt = _entries.indexWhere(
+      (other) => other.pinned && other._identity == entry._identity,
+    );
+    if (pinnedAt >= 0) {
+      _entries[pinnedAt] = _entries[pinnedAt]._with(copied: entry.copied);
+    }
     _entries.removeWhere(
       (other) =>
-          other._identity == entry._identity ||
-          now.difference(other.copied) > keptFor,
+          !other.pinned &&
+          (other._identity == entry._identity ||
+              now.difference(other.copied) > keptFor),
     );
-    _entries.insert(0, entry);
+    final pinned = _entries.where((other) => other.pinned).length;
+    if (pinnedAt < 0) _entries.insert(pinned, entry);
     var pictures = 0;
     _entries.removeWhere(
-      (other) => other.kind == ClipboardKind.image && ++pictures > imageLimit,
+      (other) =>
+          !other.pinned &&
+          other.kind == ClipboardKind.image &&
+          ++pictures > imageLimit,
     );
-    if (_entries.length > limit) _entries.removeRange(limit, _entries.length);
+    final end = pinned + limit;
+    if (_entries.length > end) _entries.removeRange(end, _entries.length);
     _save();
     _deleteUnusedImages();
   }
@@ -238,12 +307,17 @@ class ClipboardHistory {
             (images == null || !File(imagePath(entry)).existsSync())) {
           continue;
         }
-        if (_now().difference(entry.copied) > keptFor) {
+        if (!entry.pinned && _now().difference(entry.copied) > keptFor) {
           aged = true;
           continue;
         }
         _entries.add(entry);
       }
+      // Pinned first, whatever order the file was in.
+      final pinned = _entries.where((entry) => entry.pinned).toList();
+      _entries
+        ..removeWhere((entry) => entry.pinned)
+        ..insertAll(0, pinned);
       if (aged) {
         _save();
         _deleteUnusedImages();
@@ -325,7 +399,7 @@ class ClipboardSource implements SearchSource {
           final lines = '\n'.allMatches(text.trim()).length + 1;
           detail = lines > 1 ? '$lines lines' : null;
           action = PasteText(text);
-          more = [CopyText(text), ForgetCopy(entry)];
+          more = [CopyText(text), PinCopy(entry), ForgetCopy(entry)];
         case ClipboardKind.files:
           if (!files) continue;
           final names = [for (final path in entry.paths) _name(path)];
@@ -338,6 +412,7 @@ class ClipboardSource implements SearchSource {
           more = [
             PasteText(entry.paths.join('\n'), label: 'Paste as plain text'),
             CopyFiles(entry.paths, label: 'Copy'),
+            PinCopy(entry),
             ForgetCopy(entry),
           ];
         case ClipboardKind.image:
@@ -347,7 +422,7 @@ class ClipboardSource implements SearchSource {
           detail = '${entry.width} × ${entry.height}';
           picture = _history.imagePath(entry);
           action = PasteImage(picture);
-          more = [CopyImage(picture), ForgetCopy(entry)];
+          more = [CopyImage(picture), PinCopy(entry), ForgetCopy(entry)];
       }
 
       var highlights = const <int>[];
@@ -363,7 +438,11 @@ class ClipboardSource implements SearchSource {
           // The position, not the content, so nothing copied reaches logs.
           id: 'clipboard:$index',
           title: title,
-          subtitle: [_ago(now.difference(entry.copied)), ?detail].join(' · '),
+          subtitle: [
+            if (entry.pinned) 'Pinned',
+            _ago(now.difference(entry.copied)),
+            ?detail,
+          ].join(' · '),
           kind: ResultKind.clipboard,
           action: action,
           score: score - index,
