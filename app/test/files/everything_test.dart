@@ -244,6 +244,37 @@ void main() {
       expect(titles('f report.p'), ['Report.pdf']);
     });
 
+    test('the same words asked again a moment later are not asked of it '
+        'again', () async {
+      finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
+      titles('f report');
+      await source.answer();
+      expect(titles('f report'), ['report.pdf', 'report walked.txt']);
+      expect(source.waiting, isFalse);
+      expect(finder.asked, hasLength(1));
+    });
+
+    test('the same words asked again later show what it found, then what '
+        'it finds now', () async {
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder,
+        freshFor: Duration.zero,
+      );
+      await source.scan(const [r'C:\walked']);
+      finder.files = [FileEntry(name: 'report.pdf', folder: r'D:\b')];
+      titles('f report');
+      await source.answer();
+
+      // One binned, one new, and the walk's list as it was.
+      finder.files = [FileEntry(name: 'report new.pdf', folder: r'D:\b')];
+      expect(titles('f report'), ['report.pdf', 'report walked.txt']);
+      expect(source.waiting, isTrue);
+      expect(await source.answer(), isTrue);
+      expect(finder.asked, hasLength(2));
+      expect(titles('f report'), ['report new.pdf', 'report walked.txt']);
+    });
+
     test('under apps too, beside the walk', () async {
       finder.files = [
         FileEntry(name: 'report.pdf', folder: r'D:\b'),

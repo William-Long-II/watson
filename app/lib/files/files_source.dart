@@ -78,17 +78,24 @@ class FilesSource implements SearchSource {
     this.inOneGo = 20000,
     this.finder,
     this.recents,
-    this.recentFor = const Duration(seconds: 10),
+    this.freshFor = const Duration(seconds: 10),
   });
 
   /// What [keyword] with nothing after it lists.
   final RecentFiles? recents;
   List<FileEntry>? _recent;
 
-  /// Since [_recent] was read; it is read again when older than
-  /// [recentFor], and shown as it was until then.
+  /// Since [_recent] was read.
   final _recentAge = Stopwatch();
-  final Duration recentFor;
+
+  /// How long an answer read elsewhere, the files opened lately or
+  /// what [finder] found, stands; it is shown as it was after that,
+  /// and asked again.
+  final Duration freshFor;
+
+  /// Whether the answer [age] has timed is older than [freshFor], or
+  /// there is none yet.
+  bool _stale(Stopwatch age) => !age.isRunning || age.elapsed > freshFor;
 
   /// Asked beside the walk while it is [FileFinder.ready].
   final FileFinder? finder;
@@ -98,6 +105,10 @@ class FilesSource implements SearchSource {
 
   /// Whether [finder] had a part in [_answered].
   bool _byFinder = false;
+
+  /// Since [_answered] was found; the files [finder] knows change
+  /// without the walk's list changing.
+  final _answerAge = Stopwatch();
 
   /// Whether [finder] is asked now: it is there and has not just failed.
   bool get finding =>
@@ -320,12 +331,16 @@ class FilesSource implements SearchSource {
 
     final List<SearchResult> results;
     var looked = true;
+    var again = false;
     if (!asking && _files.length <= inOneGo) {
       final best = _Best(sought.limit);
       _look(best, _files, 0, _files.length, sought);
       results = _rows(best.hits, sought);
     } else if (sought == _answered) {
       results = _rows(_matched(_found, sought), sought);
+      // What it knows may have changed since: shown as it was, and
+      // asked again.
+      again = asking && _stale(_answerAge);
     } else {
       // Until the whole list has been looked through: what the last
       // look found that these words also fit, which is all there is of
@@ -341,7 +356,7 @@ class FilesSource implements SearchSource {
         sought,
       );
     }
-    _wanted = looked ? null : sought;
+    _wanted = looked && !again ? null : sought;
     if (sought.listing && results.isEmpty) {
       results.add(
         _none(
@@ -360,7 +375,7 @@ class FilesSource implements SearchSource {
   /// The files opened lately, as last read; [answer] reads them again.
   List<SearchResult> _recentRows(_Sought sought) {
     final recent = _recent;
-    _wanted = recent == null || _recentAge.elapsed > recentFor ? sought : null;
+    _wanted = _stale(_recentAge) ? sought : null;
     final results = _rows([
       for (final (i, file) in (recent ?? const <FileEntry>[]).indexed)
         (file, FuzzyMatch(recent!.length - i, const [])),
@@ -514,6 +529,9 @@ class FilesSource implements SearchSource {
 
   bool _answer(_Sought sought, List<(FileEntry, FuzzyMatch)> hits) {
     _answered = sought;
+    _answerAge
+      ..reset()
+      ..start();
     _found = [for (final (file, _) in hits) file];
     _learnIcons(_found);
     if (_wanted == sought) _wanted = null;
