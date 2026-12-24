@@ -611,6 +611,18 @@ void main() {
       addTearDown(() async {
         stop.writeAsStringSync('');
         await until(gone.existsSync);
+        // cmd can still have the folder's files open for a few
+        // milliseconds after `gone` appears, so wait until the folder
+        // can really be deleted.
+        await until(() {
+          try {
+            folder.deleteSync(recursive: true);
+            folder.createSync(); // the group's tearDown deletes it
+            return true;
+          } on FileSystemException {
+            return false;
+          }
+        });
       });
 
       final printed = await run('start /b helper.bat\r\necho done');
