@@ -316,6 +316,9 @@ class FakeFileFinder implements FileFinder {
   /// The kinds and folders-only of each ask.
   final filters = <(Set<String>, bool)>[];
 
+  /// An ask waits for this, when a test wants one under way.
+  Completer<void>? hold;
+
   @override
   Future<List<FileEntry>?> find(
     List<String> words,
@@ -325,6 +328,7 @@ class FakeFileFinder implements FileFinder {
   }) async {
     asked.add(words);
     filters.add((kinds, folders));
+    await hold?.future;
     return files;
   }
 }

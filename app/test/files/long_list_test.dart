@@ -158,6 +158,25 @@ void main() {
     expect(long, hasLength(FilesSource.listed));
   });
 
+  test('a long look notes the path only of files good enough to list, '
+      'so it stays quick', () async {
+    final entries = [
+      for (var i = 0; i < 20000; i++)
+        _CountedEntry(name: 'report ${i.toString().padLeft(5, '0')}.txt'),
+    ];
+    source = FilesSource(_Listed(entries), inOneGo: 0);
+    await source.scan(const [docs]);
+    _CountedEntry.paths = 0;
+
+    source.search('f report');
+    expect(await source.answer(), isTrue);
+
+    expect(source.search('f report'), hasLength(FilesSource.listed));
+    // Every name fits; reading each one's path made a long look ten
+    // times slower.
+    expect(_CountedEntry.paths, lessThan(1000));
+  });
+
   group('in the bar', () {
     late Fakes fakes;
     late ProviderContainer container;
@@ -211,4 +230,39 @@ void main() {
       expect(container.read(filesSourceProvider).waiting, isFalse);
     });
   });
+}
+
+/// Counts how often a path is made, which is the cost of comparing one.
+class _CountedEntry extends FileEntry {
+  _CountedEntry({required super.name}) : super(folder: r'C:\docs');
+
+  static var paths = 0;
+
+  @override
+  String get path {
+    paths++;
+    return super.path;
+  }
+}
+
+/// Gives back the very entries it was made with.
+class _Listed implements FileCatalog {
+  _Listed(this.entries);
+
+  final List<FileEntry> entries;
+
+  @override
+  Future<List<FileEntry>> scan(List<String> folders) async => entries;
+
+  @override
+  Future<List<FileEntry>> look(
+    List<String> paths,
+    List<String> folders,
+  ) async => const [];
+
+  @override
+  Future<List<FileEntry>?> recall(List<String> folders) async => null;
+
+  @override
+  void forget() {}
 }

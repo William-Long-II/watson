@@ -90,13 +90,13 @@ class FilesSource implements SearchSource {
   final _recentAge = Stopwatch();
   final Duration recentFor;
 
-  /// Asked in place of the walk while it is [FileFinder.ready].
+  /// Asked beside the walk while it is [FileFinder.ready].
   final FileFinder? finder;
 
   /// How many [finder] is asked for, to rank here as the walk's are.
   static const _askFor = 300;
 
-  /// Whether [_answered] came from [finder].
+  /// Whether [finder] had a part in [_answered].
   bool _byFinder = false;
 
   /// Whether [finder] is asked now: it is there and has not just failed.
@@ -470,8 +470,6 @@ class FilesSource implements SearchSource {
       return true;
     }
     final best = _Best(sought.limit);
-    // The same file found both ways is shown once.
-    final seen = <String>{};
     final finder = this.finder;
     if (_byFinder && finder != null) {
       final found = await finder.find(
@@ -483,7 +481,7 @@ class FilesSource implements SearchSource {
       if (!identical(mine, _looking)) return false;
       if (found != null) {
         // The walk is looked through too, for folders it does not know.
-        _look(best, found, 0, found.length, sought, seen);
+        _look(best, found, 0, found.length, sought);
       } else {
         // Gone, or not answering, since it was ready: the walk answers.
         _byFinder = false;
@@ -497,7 +495,7 @@ class FilesSource implements SearchSource {
       final to = from + _atATime < files.length
           ? from + _atATime
           : files.length;
-      _look(best, files, from, to, sought, seen);
+      _look(best, files, from, to, sought);
       // Keys and frames waiting are seen to before the next part.
       await Future<void>.delayed(Duration.zero);
       if (!identical(mine, _looking) || !identical(files, _files)) {
@@ -535,16 +533,13 @@ class FilesSource implements SearchSource {
     List<FileEntry> files,
     int from,
     int to,
-    _Sought sought, [
-    Set<String>? seen,
-  ]) {
+    _Sought sought,
+  ) {
     for (var i = from; i < to; i++) {
       final file = files[i];
       if (!sought.fits(file)) continue;
       final match = _match(sought.words, file.key, scattered: sought.listing);
-      if (match != null && (seen?.add(_samePath(file.path)) ?? true)) {
-        best.add(file, match);
-      }
+      if (match != null) best.add(file, match);
     }
   }
 
@@ -559,7 +554,7 @@ class FilesSource implements SearchSource {
     _Sought sought,
   ) {
     final best = _Best(sought.limit);
-    _look(best, files, 0, files.length, sought, {});
+    _look(best, files, 0, files.length, sought);
     return best.hits;
   }
 
@@ -724,12 +719,18 @@ class _Sought {
 }
 
 /// Keeps the best few of the matches it is given, best first: by
-/// score, and by name where scores are level.
+/// score, and by name where scores are level. The same file found
+/// twice, by the finder and the walk, is kept once.
 class _Best {
   _Best(this.limit);
 
   final int limit;
   final hits = <(FileEntry, FuzzyMatch)>[];
+
+  /// The paths kept so far, as [FilesSource._samePath] gives them. Two
+  /// copies of a file have the same key and score, so one turned away
+  /// as too low means the other is too: only those let in are noted.
+  final _seen = <String>{};
 
   static bool _before((FileEntry, FuzzyMatch) a, (FileEntry, FuzzyMatch) b) {
     final byScore = a.$2.score.compareTo(b.$2.score);
@@ -739,6 +740,7 @@ class _Best {
   void add(FileEntry file, FuzzyMatch match) {
     final hit = (file, match);
     if (hits.length == limit && !_before(hit, hits.last)) return;
+    if (!_seen.add(FilesSource._samePath(file.path))) return;
     var at = hits.length;
     while (at > 0 && _before(hit, hits[at - 1])) {
       at--;
