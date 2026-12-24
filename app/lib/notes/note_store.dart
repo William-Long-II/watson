@@ -30,7 +30,10 @@ class Note {
   }
 
   /// What follows the title, on one line and short enough for a row.
-  String get preview {
+  /// Worked out once, as a note can be long.
+  late final String preview = _preview();
+
+  String _preview() {
     final lines = text.split('\n');
     final first = lines.indexWhere((line) => line.trim().isNotEmpty);
     if (first < 0) return '';
@@ -39,7 +42,71 @@ class Note {
         .join(' ')
         .trim()
         .replaceAll(_spaces, ' ');
-    return rest.length <= 80 ? rest : '${rest.substring(0, 79)}…';
+    return _short(rest);
+  }
+
+  /// The most a row shows of a line.
+  static const _wide = 80;
+
+  static String _short(String line) =>
+      line.length <= _wide ? line : '${line.substring(0, _wide - 1)}…';
+
+  /// Where the text after the title's line starts in [key].
+  late final int _body = _bodyOf(key);
+
+  static int _bodyOf(String text) {
+    var start = 0;
+    while (start < text.length) {
+      var end = text.indexOf('\n', start);
+      if (end < 0) end = text.length;
+      if (text.substring(start, end).trim().isNotEmpty) return end;
+      start = end + 1;
+    }
+    return text.length;
+  }
+
+  /// The first line after the title with one of [words] (in lower case)
+  /// on it, on one line and short enough for a row, from near the word
+  /// when the line is long. [preview] when none is there.
+  ///
+  /// Finds the words with [String.indexOf] and reads only that line, so
+  /// a long note costs no more than a scan.
+  String lineWith(Iterable<String> words) {
+    var at = -1;
+    for (final word in words) {
+      if (word.isEmpty) continue;
+      final found = key.indexOf(word, _body);
+      if (found >= 0 && (at < 0 || found < at)) at = found;
+    }
+    if (at < 0) return preview;
+    // Lower case can change a letter's length, but never adds or takes
+    // away a line, so the line is found by its number in [text].
+    var start = 0;
+    var line = 0;
+    if (key.length == text.length) {
+      start = key.lastIndexOf('\n', at) + 1;
+    } else {
+      for (
+        var i = key.indexOf('\n');
+        i >= 0 && i < at;
+        i = key.indexOf('\n', i + 1)
+      ) {
+        line++;
+      }
+      for (var i = 0; i < line; i++) {
+        start = text.indexOf('\n', start) + 1;
+      }
+    }
+    var end = text.indexOf('\n', start);
+    if (end < 0) end = text.length;
+    var shown = text.substring(start, end);
+    final from = (at - start).clamp(0, shown.length);
+    // From a little before the word, so the row shows it.
+    if (shown.length > _wide && from > _wide ~/ 2) {
+      final space = shown.lastIndexOf(' ', from - 20);
+      shown = '…${shown.substring(space < 0 ? from - 20 : space + 1)}';
+    }
+    return _short(shown.trim().replaceAll(_spaces, ' '));
   }
 }
 

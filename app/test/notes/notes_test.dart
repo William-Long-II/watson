@@ -274,6 +274,65 @@ void main() {
       expect(titles('n zebra'), ['New note: “zebra”']);
       expect(source.search('n list').last.highlights, [9, 10, 11, 12]);
     });
+
+    test('n words finds what a note says, and shows the line that matched', () {
+      final result = source.search('n flights').last;
+
+      expect(result.title, 'Trip to Lisbon');
+      expect(result.subtitle, 'book flights');
+      expect(result.highlights, isEmpty);
+      now = now.add(const Duration(minutes: 1));
+      store.save(null, 'Packing\nsocks\nhats\n  more   eggs please\nend');
+      expect(source.search('n EGGS')[1].subtitle, 'more eggs please');
+      // Words in the title show the note as it always is.
+      expect(source.search('n trip').last.subtitle, 'book flights');
+    });
+
+    test('notes with the words in their title come before the rest', () {
+      now = now.add(const Duration(minutes: 1));
+      // Newer, but it has "shopping" only in what it says.
+      store.save(null, 'Errands\npost office\nshopping at noon');
+
+      final results = source.search('n shopping');
+
+      expect(
+        [for (final r in results) r.title],
+        ['New note: “shopping”', 'Shopping list', 'Errands'],
+      );
+      expect(results[1].subtitle, 'milk and eggs');
+      expect(results[2].subtitle, 'shopping at noon');
+      expect(results[1].score, greaterThan(results[2].score));
+    });
+
+    test('words split between title and text show the line of the rest', () {
+      expect(source.search('n lisbon book').last.subtitle, 'book flights');
+      expect(source.search('n lisbon book').last.highlights, [
+        for (var i = 8; i < 14; i++) i,
+      ]);
+    });
+
+    test('a long line is shown from near the word', () {
+      store.save(null, 'Long\n${'blah ' * 40}needle here ${'tail ' * 40}');
+
+      final line = source.search('n needle').last.subtitle!;
+
+      expect(line, startsWith('…'));
+      expect(line, contains('needle here'));
+      expect(line, hasLength(80));
+    });
+
+    test('the matched line is right where lower case changes the length', () {
+      // "İ" is two letters in lower case.
+      store.save(null, 'İstanbul\nİzmir İnn\nbuy Milk');
+
+      expect(source.search('n milk')[1].subtitle, 'buy Milk');
+    });
+
+    test('a long note is found by its last line', () {
+      store.save(null, 'Big\n${'filler line\n' * 50000}the answer is here');
+
+      expect(source.search('n answer').last.subtitle, 'the answer is here');
+    });
   });
 
   group('in the bar', () {

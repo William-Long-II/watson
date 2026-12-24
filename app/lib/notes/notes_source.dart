@@ -5,7 +5,9 @@ import 'note_store.dart';
 
 /// Notes, matched by title. `n` and a space offers a new one and lists
 /// the rest, the last changed first; `n words` starts a note with the
-/// words and lists the notes that have them anywhere.
+/// words and lists the notes that have them anywhere: those with all of
+/// them in the title first, then the rest, each showing the line that
+/// matched.
 class NotesSource implements SearchSource {
   NotesSource(this._store, {this.keyword = 'n'});
 
@@ -71,8 +73,10 @@ class NotesSource implements SearchSource {
         exclusive: true,
       ),
     ];
-    var index = 0;
+    final inTitles = <SearchResult>[];
+    final inText = <SearchResult>[];
     for (final note in _store.notes) {
+      if (inTitles.length >= listed) break;
       if (!words.every(note.key.contains)) continue;
       final title = note.title.toLowerCase();
       final lit = <int>{};
@@ -82,16 +86,33 @@ class NotesSource implements SearchSource {
           lit.add(at + i);
         }
       }
-      results.add(
-        _result(
-          note,
-          _listScore - index,
-          highlights: lit.toList()..sort(),
-          exclusive: true,
-        ),
-      );
-      if (++index >= listed) break;
+      final rest = [
+        for (final word in words)
+          if (!title.contains(word)) word,
+      ];
+      if (rest.isEmpty) {
+        inTitles.add(
+          _result(
+            note,
+            _listScore - inTitles.length,
+            highlights: lit.toList()..sort(),
+            exclusive: true,
+          ),
+        );
+      } else if (inText.length < listed) {
+        inText.add(
+          _result(
+            note,
+            _listScore - listed - inText.length,
+            highlights: lit.toList()..sort(),
+            exclusive: true,
+            subtitle: note.lineWith(rest),
+          ),
+        );
+      }
     }
+    results.addAll(inTitles);
+    results.addAll(inText.take(listed - inTitles.length));
     return results;
   }
 
@@ -100,11 +121,12 @@ class NotesSource implements SearchSource {
     int score, {
     List<int> highlights = const [],
     bool exclusive = false,
+    String? subtitle,
   }) {
     return SearchResult(
       id: 'note:${note.file.toLowerCase()}',
       title: note.title,
-      subtitle: note.preview,
+      subtitle: subtitle ?? note.preview,
       kind: ResultKind.note,
       action: EditNote(note: note),
       score: score,
