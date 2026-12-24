@@ -36,6 +36,7 @@ void main() {
       WebSearch(keyword: 'mdn', name: 'MDN', url: 'https://mdn.dev/?q={query}'),
     ],
     snippets: const [Snippet(name: 'Sign-off', text: 'Regards')],
+    unrecordedApps: const ['Bitwarden', 'Signal'],
     keywords: const Keywords().change(Keyword.clipboard, 'clip'),
     fileFolders: const [r'D:\Work', r'D:\Gone'],
     notesFolder: r'D:\Notes',
@@ -74,6 +75,18 @@ void main() {
       final back = read(SettingsFile.write(theirs), here: {r'D:\Work'});
 
       expect(back.fileFolders, [r'D:\Work']);
+      expect(back.notesFolder, isNull);
+    });
+
+    test('the apps never recorded from come across', () {
+      final back = read(SettingsFile.write(theirs));
+      expect(back.unrecordedApps, ['Bitwarden', 'Signal']);
+    });
+
+    test('with none of its folders here, the usual ones stay', () {
+      final back = read(SettingsFile.write(theirs));
+
+      expect(back.fileFolders, isNull);
       expect(back.notesFolder, isNull);
     });
 
