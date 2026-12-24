@@ -11,7 +11,9 @@ import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
+import '../version.dart';
 import 'action_runner.dart';
+import 'diagnostics.dart';
 import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
@@ -776,15 +778,55 @@ class BarController extends Notifier<BarState> {
 
   /// Writes the settings to a file in [folder] and answers its path.
   /// A file already there is left alone and another name is used.
-  String exportSettings(String folder) {
-    final dot = SettingsFile.name.lastIndexOf('.');
-    final stem = SettingsFile.name.substring(0, dot);
-    final ext = SettingsFile.name.substring(dot);
-    var file = File('$folder${Platform.pathSeparator}${SettingsFile.name}');
+  String exportSettings(String folder) => _writeNew(
+    folder,
+    SettingsFile.name,
+    SettingsFile.write(ref.read(settingsProvider)),
+  );
+
+  /// Writes [Diagnostics] to a file in [folder] and answers its path,
+  /// named as [exportSettings] names its file.
+  String exportDiagnostics(String folder) {
+    final update = ref.read(updateProvider);
+    final finder = ref.read(fileFinderProvider);
+    final settings = ref.read(settingsProvider);
+    return _writeNew(
+      folder,
+      Diagnostics.name,
+      Diagnostics.write(
+        version: watsonVersion,
+        os: Platform.operatingSystem,
+        osVersion: Platform.operatingSystemVersion,
+        locale: Platform.localeName,
+        settings: settings,
+        problems: {
+          'settingsSetAside': ?ref.read(settingsStoreProvider).setAside,
+          'clipboardSetAside': ?ref.read(clipboardHistoryProvider).setAside,
+          'usageSetAside': ?ref.read(usageStoreProvider).setAside,
+          if (update is UpdateFailed) 'updateFailed': update.message,
+          if (state.hotkeyTaken) 'hotkeyTaken': state.hotkey.label,
+          if (settings.files && finder != null)
+            'fileFinder': ref.read(filesSourceProvider).finding
+                ? '${finder.name} is answering'
+                : finder.ready
+                ? '${finder.name} is not answering'
+                : '${finder.name} is not running',
+        },
+      ),
+    );
+  }
+
+  /// Writes [text] to [name] in [folder], or, when that is taken, to
+  /// the first free `name (2)`, `name (3)`…, and answers the path.
+  String _writeNew(String folder, String name, String text) {
+    final dot = name.lastIndexOf('.');
+    final stem = name.substring(0, dot);
+    final ext = name.substring(dot);
+    var file = File('$folder${Platform.pathSeparator}$name');
     for (var n = 2; file.existsSync(); n++) {
       file = File('$folder${Platform.pathSeparator}$stem ($n)$ext');
     }
-    file.writeAsStringSync(SettingsFile.write(ref.read(settingsProvider)));
+    file.writeAsStringSync(text);
     return file.path;
   }
 

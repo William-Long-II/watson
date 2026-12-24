@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnostics for a bug report (#197)** - About in Settings writes
+  `watson-diagnostics.json` to a folder you choose: the version, the
+  system, what Watson already says is wrong (a file it could not read,
+  an update that failed, a hotkey another app holds, a file finder not
+  answering) and the settings, less scripts, snippets' text and the
+  apps never recorded from. It is plain text, to read before it goes
+  anywhere; Watson sends nothing.
+
 ### Fixed
 
 - **A clipboard history that cannot be read is set aside, not written
