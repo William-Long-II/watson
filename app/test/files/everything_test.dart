@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -7,9 +8,11 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/files/files_source.dart';
+import 'package:watson/platform/platform.dart';
 import 'package:watson/platform/windows/everything.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 
 import '../support/fakes.dart';
 
@@ -69,6 +72,49 @@ void main() {
       ],
       ['report.pdf'],
     );
+  });
+
+  test('in the bar, a rescan that ends during a long look still lists '
+      'what it finds', () async {
+    final finder = FakeFileFinder()
+      ..files = [FileEntry(name: 'report.pdf', folder: r'D:')];
+    final fakes = Fakes()
+      ..finder = finder
+      ..files.files = [r'C:\Users\sam\Documents\notes.txt'];
+    final container = ProviderContainer(
+      overrides: [
+        ...fakes.overrides,
+        filesSourceProvider.overrideWith(
+          (ref) => FilesSource(fakes.files, inOneGo: 0, finder: finder),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(barControllerProvider.notifier);
+    await controller.start();
+    fakes.window.emit(const BarShown(nativeMs: 3, tookFocus: true));
+    List<String> shown() => [
+      for (final row in container.read(barControllerProvider).results)
+        row.title,
+    ];
+
+    final asking = finder.hold = Completer<void>();
+    final scanning = fakes.files.hold = Completer<void>();
+    controller.setQuery('f report');
+    await pumpEventQueue();
+    expect(shown(), ['Asking Everything…']);
+    final rescan = controller.scanFiles();
+    await pumpEventQueue();
+
+    // The list is replaced after the finder answers, before the walk
+    // has been looked through.
+    finder.hold = fakes.files.hold = null;
+    asking.complete();
+    scanning.complete();
+    await rescan;
+    await pumpEventQueue();
+
+    expect(shown(), ['report.pdf']);
   });
 
   test('a kind of file, or folders alone, is asked for too', () {
@@ -248,6 +294,20 @@ void main() {
       );
       await source.scan(const [r'C:\walked']);
       expect(titles('f report'), ['Asking Everything…']);
+    });
+
+    test('a long walk is looked through once it has answered', () async {
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder
+          ..files = [FileEntry(name: 'report.pdf', folder: r'D:\b')],
+        inOneGo: 0,
+      );
+      await source.scan(const [r'C:\walked']);
+      titles('f report');
+      expect(await source.answer(), isTrue);
+      // On a share it does not index, say: the walk still knows it.
+      expect(titles('f report'), ['report.pdf', 'report walked.txt']);
     });
 
     test('names that differ only in case are one file, but on Linux', () async {

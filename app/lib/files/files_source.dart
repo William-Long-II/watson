@@ -90,13 +90,13 @@ class FilesSource implements SearchSource {
   final _recentAge = Stopwatch();
   final Duration recentFor;
 
-  /// Asked in place of the walk while it is [FileFinder.ready].
+  /// Asked beside the walk while it is [FileFinder.ready].
   final FileFinder? finder;
 
   /// How many [finder] is asked for, to rank here as the walk's are.
   static const _askFor = 300;
 
-  /// Whether [_answered] came from [finder].
+  /// Whether [finder] had a part in [_answered].
   bool _byFinder = false;
 
   /// Whether [finder] is asked now: it is there and has not just failed.
@@ -469,6 +469,7 @@ class FilesSource implements SearchSource {
       if (_wanted == sought) _wanted = null;
       return true;
     }
+    final best = _Best(sought.limit);
     final finder = this.finder;
     if (_byFinder && finder != null) {
       final found = await finder.find(
@@ -479,19 +480,17 @@ class FilesSource implements SearchSource {
       );
       if (!identical(mine, _looking)) return false;
       if (found != null) {
-        return _answer(
-          sought,
-          _matched([...found, ..._walked(sought)], sought),
-        );
+        // The walk is looked through too, for folders it does not know.
+        _look(best, found, 0, found.length, sought);
+      } else {
+        // Gone, or not answering, since it was ready: the walk answers.
+        _byFinder = false;
+        _sinceFailed
+          ..reset()
+          ..start();
       }
-      // Gone, or not answering, since it was ready: the walk answers.
-      _byFinder = false;
-      _sinceFailed
-        ..reset()
-        ..start();
     }
     final files = _files;
-    final best = _Best(sought.limit);
     for (var from = 0; from < files.length; from += _atATime) {
       final to = from + _atATime < files.length
           ? from + _atATime
@@ -506,9 +505,8 @@ class FilesSource implements SearchSource {
     return _answer(sought, best.hits);
   }
 
-  /// What the walk knows that [sought] fits, beside what [finder] found,
-  /// for folders it does not know: a short list only, looked through at
-  /// once. The same file twice is shown once.
+  /// What the walk knows that [sought] fits, shown beside what [finder]
+  /// found until it answers: a short list only, looked through at once.
   List<FileEntry> _walked(_Sought sought) {
     if (!_byFinder || _files.length > inOneGo) return const [];
     return [for (final (file, _) in _matched(_files, sought)) file];
@@ -556,14 +554,7 @@ class FilesSource implements SearchSource {
     _Sought sought,
   ) {
     final best = _Best(sought.limit);
-    final seen = <String>{};
-    for (final file in files) {
-      if (!sought.fits(file)) continue;
-      final match = _match(sought.words, file.key, scattered: sought.listing);
-      if (match != null && seen.add(_samePath(file.path))) {
-        best.add(file, match);
-      }
-    }
+    _look(best, files, 0, files.length, sought);
     return best.hits;
   }
 
@@ -728,12 +719,18 @@ class _Sought {
 }
 
 /// Keeps the best few of the matches it is given, best first: by
-/// score, and by name where scores are level.
+/// score, and by name where scores are level. The same file found
+/// twice, by the finder and the walk, is kept once.
 class _Best {
   _Best(this.limit);
 
   final int limit;
   final hits = <(FileEntry, FuzzyMatch)>[];
+
+  /// The paths kept so far, as [FilesSource._samePath] gives them. Two
+  /// copies of a file have the same key and score, so one turned away
+  /// as too low means the other is too: only those let in are noted.
+  final _seen = <String>{};
 
   static bool _before((FileEntry, FuzzyMatch) a, (FileEntry, FuzzyMatch) b) {
     final byScore = a.$2.score.compareTo(b.$2.score);
@@ -743,6 +740,7 @@ class _Best {
   void add(FileEntry file, FuzzyMatch match) {
     final hit = (file, match);
     if (hits.length == limit && !_before(hit, hits.last)) return;
+    if (!_seen.add(FilesSource._samePath(file.path))) return;
     var at = hits.length;
     while (at > 0 && _before(hit, hits[at - 1])) {
       at--;
