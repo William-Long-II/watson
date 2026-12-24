@@ -12,6 +12,7 @@ import 'package:watson/state/diagnostics.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/version.dart';
+import 'package:watson/web/web_search.dart';
 
 import '../support/fakes.dart';
 
@@ -106,12 +107,72 @@ void main() {
     expect(text, isNot(contains('Slack')));
   });
 
+  test('keeps of each web search only its keyword, its host and whether it '
+      'takes words', () {
+    final json = written(
+      const Settings(
+        webSearches: [
+          WebSearch(
+            keyword: 'g',
+            name: 'Google',
+            url: 'https://www.google.com/search?q={query}',
+          ),
+          WebSearch(
+            keyword: 'jira',
+            name: 'Jira',
+            url:
+                'https://me:PASSWORD@jira.corp.internal/find'
+                '?token=QUERYSECRET&q={query}',
+          ),
+          WebSearch(
+            keyword: 'docs',
+            name: 'Docs',
+            url: 'https://docs.corp.internal/s/PATHSECRET/search/{query}',
+          ),
+          // A quicklink: no {query}, so the keyword alone opens it.
+          WebSearch(
+            keyword: 'pay',
+            name: 'Payroll',
+            url: 'https://pay.corp.internal/u/LINKSECRET?sid=SIDSECRET',
+          ),
+        ],
+      ),
+    );
+    final settings = json['settings']! as Map<String, Object?>;
+    final text = jsonEncode(json);
+
+    expect(settings['webSearches'], [
+      {'keyword': 'g', 'host': 'www.google.com', 'takesQuery': true},
+      {'keyword': 'jira', 'host': 'jira.corp.internal', 'takesQuery': true},
+      {'keyword': 'docs', 'host': 'docs.corp.internal', 'takesQuery': true},
+      {'keyword': 'pay', 'host': 'pay.corp.internal', 'takesQuery': false},
+    ]);
+    for (final secret in [
+      'PASSWORD',
+      'QUERYSECRET',
+      'PATHSECRET',
+      'LINKSECRET',
+      'SIDSECRET',
+      '/find',
+      'search?q',
+    ]) {
+      expect(text, isNot(contains(secret)), reason: secret);
+    }
+  });
+
   // A setting added later is left out or written by choice, not by
   // default: adding one to the settings file fails this until it is
   // listed here.
   test('writes exactly these settings', () {
+    // With the settings written only when set, so those are seen too.
     final settings =
-        written(const Settings())['settings']! as Map<String, Object?>;
+        written(
+              const Settings(
+                fileFolders: ['C:\\Projects'],
+                notesFolder: 'C:\\Notes',
+              ),
+            )['settings']!
+            as Map<String, Object?>;
 
     expect(settings.keys.toSet(), {
       'theme',
@@ -133,6 +194,8 @@ void main() {
       'browserTabs',
       'keywords',
       'welcomed',
+      'fileFolders',
+      'notesFolder',
     });
   });
 

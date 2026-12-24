@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../scenes/scene.dart';
+import '../web/web_search.dart';
 import 'settings.dart';
 import 'settings_file.dart';
 
@@ -13,8 +14,11 @@ abstract final class Diagnostics {
   /// The settings are those [SettingsFile] writes, less what is the
   /// user's own rather than Watson's: scripts (paths and commands), the
   /// apps never recorded from (which name their password managers), the
-  /// text of each snippet and what each scene opens, of which only the
-  /// kind is kept.
+  /// text of each snippet, what each scene opens, of which only the
+  /// kind is kept, and each web search's address, of which only the
+  /// host is kept, with whether it takes words: a path, query string or
+  /// user name can name a private page or carry a key. Quicklinks are
+  /// web searches and go by the same rule.
   ///
   /// [problems] holds only what is wrong now, by what it is about.
   /// [fileFinder], when there is one in use, says how it is.
@@ -37,6 +41,14 @@ abstract final class Diagnostics {
     shared['snippets'] = [
       for (final snippet in settings.snippets)
         {'name': snippet.name, 'keyword': snippet.keyword},
+    ];
+    shared['webSearches'] = [
+      for (final search in settings.webSearches)
+        {
+          'keyword': search.keyword,
+          'host': Uri.tryParse(search.url)?.host ?? '',
+          'takesQuery': search.url.contains(WebSearch.placeholder),
+        },
     ];
     shared['scenes'] = [
       for (final scene in settings.scenes)

@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   system, what Watson already says is wrong (a file it could not read,
   an update that failed, a hotkey another app holds), whether the file
   finder is answering, and the settings, less scripts, snippets' text,
-  what scenes open (only whether each is a file, a link or an app) and
-  the apps never recorded from. It is plain text, to read before it
+  what scenes open (only whether each is a file, a link or an app),
+  web searches' addresses (only the host, and whether it takes words)
+  and the apps never recorded from. It is plain text, to read before it
   goes anywhere; Watson sends nothing.
 
 ## [2.5.0] - 2026-12-24
