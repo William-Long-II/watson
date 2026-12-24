@@ -17,9 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   go to `usage.json.unreadable`, no longer `.corrupt`.
 - **Wikipedia's keyword is `wiki` (#225)** - It was `w`, which lists
   open windows, so Wikipedia could not be searched by its keyword.
-  Searches already saved are kept as they are: to move Wikipedia to
-  `wiki`, press Restore beside Watson's own list in Settings, Web searches,
-  or remove it and add it again.
+  Searches already saved are kept as they are. If yours still has `w`,
+  move Wikipedia to `wiki` in Settings, Web searches: remove it, and add
+  it again with the keyword `wiki` and the address
+  `https://en.wikipedia.org/w/index.php?search={query}`. Restore is not
+  the way, since it also takes away the searches you added.
 
 ## [2.4.5] - 2026-12-07
 
