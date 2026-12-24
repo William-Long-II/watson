@@ -48,7 +48,13 @@ void main() {
       expect(entry(keyword: 'g').problem([google]), contains('already'));
       expect(entry(name: '').problem([]), contains('name'));
       expect(entry(url: 'x.test/?q={query}').problem([]), contains('https://'));
-      expect(entry(url: 'https://x.test/').problem([]), contains('{query}'));
+      // No words to put in: a quicklink, opened as it is.
+      expect(entry(url: 'https://x.test/').problem([]), isNull);
+      expect(entry(url: 'https://x.test/').takesWords, isFalse);
+      expect(
+        entry(keyword: 'g', url: 'https://x.test/').problem([google]),
+        contains('already'),
+      );
     });
 
     test('comes back from its own JSON, and bad JSON is refused', () {
@@ -148,6 +154,64 @@ void main() {
       }
     });
 
+    group('a quicklink', () {
+      const mail = WebSearch(
+        keyword: 'mail',
+        name: 'Mail',
+        url: 'https://mail.example.com/inbox',
+      );
+      final quick = WebSource(
+        searches: const [mail, ...WebSearch.defaults],
+        offerForAnything: true,
+      );
+
+      test('opens by its keyword alone, above any app', () {
+        final result = quick.search('Mail').single;
+        expect(result.title, 'Open Mail');
+        expect(result.subtitle, 'mail.example.com');
+        expect(url(result), 'https://mail.example.com/inbox');
+        expect(result.action.label, 'Open');
+        expect(result.score, WebSource.meantScore);
+        expect(result.exclusive, isFalse);
+        expect(result.remembered, isFalse);
+      });
+
+      test('with its space, it is all that is shown', () {
+        expect(quick.search('mail ').single.exclusive, isTrue);
+      });
+
+      test('takes no words, so words after it are just words', () {
+        expect(
+          quick.search('mail from Ann').single.title,
+          'Search Google for “mail from Ann”',
+        );
+      });
+
+      test('first in the list, it leaves the offer to the next', () {
+        expect(
+          quick.search('everest').single.title,
+          'Search Google for “everest”',
+        );
+        expect(WebSearch.offered(const [mail]), isNull);
+        expect(
+          WebSource(
+            searches: const [mail],
+            offerForAnything: true,
+          ).search('everest'),
+          isEmpty,
+        );
+      });
+
+      test('gives way to a list of Watson\'s own', () {
+        final shared = WebSource(
+          searches: const [mail],
+          offerForAnything: false,
+          lists: const {'mail'},
+        );
+        expect(shared.search('mail'), isEmpty);
+      });
+    });
+
     test('has nothing for an empty query', () {
       expect(source().search('  '), isEmpty);
     });
@@ -203,6 +267,29 @@ void main() {
 
       expect(fakes.opener.opened, ['https://github.com']);
     });
+
+    test(
+      'a saved quicklink opens when Enter is pressed on its keyword',
+      () async {
+        const mail = WebSearch(
+          keyword: 'mail',
+          name: 'Mail',
+          url: 'https://mail.example.com/inbox',
+        );
+        final saved = Settings.fromJson(
+          const Settings(webSearches: [mail]).toJson(),
+        );
+        expect(saved.webSearches, [mail]);
+        await start(saved);
+
+        controller().setQuery('mail');
+        expect(state().results.first.title, 'Open Mail');
+        await controller().openSelected();
+
+        expect(fakes.opener.opened, ['https://mail.example.com/inbox']);
+        expect(fakes.usage.isEmpty, isTrue);
+      },
+    );
 
     test('nothing is offered before the user types', () async {
       await start(const Settings());

@@ -5,7 +5,8 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 
 - Apps, files and folders by name
 - Open windows and browser tabs
-- Web searches by keyword, such as `g flutter`
+- Web searches by keyword, such as `g flutter`, and quicklinks: a
+  keyword that opens a page of yours, such as `mail`
 - Clipboard history, snippets and notes
 - Arithmetic and unit conversion as you type
 - Scenes that open the apps, folders and pages for a piece of work

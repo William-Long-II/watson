@@ -56,7 +56,7 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
     final searches = ref.watch(settingsProvider.select((s) => s.webSearches));
     final offer = ref.watch(settingsProvider.select((s) => s.webOffer));
     final settings = ref.read(settingsProvider.notifier);
-    final first = searches.isEmpty ? null : searches.first;
+    final first = WebSearch.offered(searches);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,9 +163,9 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
             SettingsRow(
               title: 'Offer a web search for anything typed',
               detail: first == null
-                  ? 'Needs at least one search above.'
+                  ? 'Needs a search above with {query} in its address.'
                   : 'The last row searches ${first.name}, the first '
-                        'in the list.',
+                        'in the list that takes words.',
               control: SettingsSwitch(
                 label: 'Offer a web search for anything typed',
                 value: offer,

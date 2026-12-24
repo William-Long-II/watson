@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Quicklinks (#188)** - A web search may now be an address with no
+  `{query}` in it, such as your inbox. Its keyword alone opens the
+  page. Add one in Settings, Web searches, as any other search.
+
 ### Fixed
 
 - **A clipboard history that cannot be read is set aside, not written
