@@ -805,13 +805,14 @@ class BarController extends Notifier<BarState> {
           'usageSetAside': ?ref.read(usageStoreProvider).setAside,
           if (update is UpdateFailed) 'updateFailed': update.message,
           if (state.hotkeyTaken) 'hotkeyTaken': state.hotkey.label,
-          if (settings.files && finder != null)
-            'fileFinder': ref.read(filesSourceProvider).finding
-                ? '${finder.name} is answering'
-                : finder.ready
-                ? '${finder.name} is not answering'
-                : '${finder.name} is not running',
         },
+        fileFinder: !settings.files || finder == null
+            ? null
+            : ref.read(filesSourceProvider).finding
+            ? '${finder.name} is answering'
+            : finder.ready
+            ? '${finder.name} is not answering'
+            : '${finder.name} is not running',
       ),
     );
   }

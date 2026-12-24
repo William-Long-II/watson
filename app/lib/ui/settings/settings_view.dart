@@ -993,7 +993,8 @@ class _DiagnosticsRowState extends ConsumerState<_DiagnosticsRow> {
         _saved ??
         'A file to attach to a bug report: the version, the system, '
             'what is wrong, and the settings without scripts, snippets\' '
-            'text or the apps never recorded from. Nothing is sent.',
+            'text, what scenes open or the apps never recorded from. '
+            'Nothing is sent.',
     note: _problem,
     control: SettingsButton(label: 'Choose folder…', onPressed: _export),
   );

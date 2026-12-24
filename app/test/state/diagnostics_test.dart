@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/clipboard/unrecorded_apps.dart';
+import 'package:watson/scenes/scene.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/diagnostics.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/version.dart';
 
@@ -44,13 +47,19 @@ void main() {
   test('leaves out scripts, the apps never recorded from and snippets\' '
       'text', () {
     final json = written(
-      const Settings(
+      Settings(
         scheme: 'nord',
-        scripts: [
+        scripts: const [
           ScriptCommand(name: 'Mine', keyword: 'm', script: 'C:\\me\\m.py'),
         ],
-        unrecordedApps: ['Bitwarden', 'MyBank'],
-        snippets: [
+        // Without 1Password, which the file would otherwise name as
+        // taken off the usual list.
+        unrecordedApps: [
+          for (final app in usualUnrecordedApps)
+            if (app != '1Password') app,
+          'MyBank',
+        ],
+        snippets: const [
           Snippet(name: 'Address', keyword: 'addr', text: '1 High St'),
         ],
       ),
@@ -62,10 +71,87 @@ void main() {
     expect(settings.containsKey('scripts'), isFalse);
     expect(text, isNot(contains('m.py')));
     expect(text, isNot(contains('MyBank')));
+    expect(text, isNot(contains('1Password')));
     expect(settings['snippets'], [
       {'name': 'Address', 'keyword': 'addr'},
     ]);
     expect(text, isNot(contains('High St')));
+  });
+
+  test('keeps of each scene only its name, keyword and the kind of each '
+      'step', () {
+    final json = written(
+      const Settings(
+        scenes: [
+          Scene(
+            name: 'Work',
+            keyword: 'wk',
+            steps: ['C:\\me\\m.py', 'https://x.test/doc?token=SECRET', 'Slack'],
+          ),
+        ],
+      ),
+    );
+    final settings = json['settings']! as Map<String, Object?>;
+    final text = jsonEncode(json);
+
+    expect(settings['scenes'], [
+      {
+        'name': 'Work',
+        'keyword': 'wk',
+        'steps': ['file', 'link', 'app'],
+      },
+    ]);
+    expect(text, isNot(contains('m.py')));
+    expect(text, isNot(contains('SECRET')));
+    expect(text, isNot(contains('Slack')));
+  });
+
+  // A setting added later is left out or written by choice, not by
+  // default: adding one to the settings file fails this until it is
+  // listed here.
+  test('writes exactly these settings', () {
+    final settings =
+        written(const Settings())['settings']! as Map<String, Object?>;
+
+    expect(settings.keys.toSet(), {
+      'theme',
+      'hotkey',
+      'rankByUse',
+      'checkForUpdates',
+      'currencyRates',
+      'scheme',
+      'customSchemes',
+      'webSearches',
+      'webOffer',
+      'clipboardHistory',
+      'clipboardImages',
+      'clipboardFiles',
+      'snippets',
+      'scenes',
+      'files',
+      'openWindows',
+      'browserTabs',
+      'keywords',
+      'welcomed',
+    });
+  });
+
+  test('says how the file finder is apart from what is wrong', () {
+    final json = jsonDecode(
+      Diagnostics.write(
+        version: '9.9.9',
+        os: 'windows',
+        osVersion: '10.0',
+        locale: 'en_GB',
+        settings: const Settings(),
+        problems: const {},
+        fileFinder: 'Everything is answering',
+      ),
+    ) as Map<String, Object?>;
+
+    expect(json['problems'], isEmpty);
+    expect(json['fileFinder'], 'Everything is answering');
+    expect(written(const Settings()).containsKey('fileFinder'), isFalse);
   });
 
   group('in the app', () {
@@ -86,6 +172,53 @@ void main() {
 
     BarController controller() =>
         container.read(barControllerProvider.notifier);
+
+    Map<String, Object?> exported() => jsonDecode(
+      File(controller().exportDiagnostics(temp.path)).readAsStringSync(),
+    ) as Map<String, Object?>;
+
+    test('says whether the file finder is answering', () async {
+      final finder = FakeFileFinder();
+      container.dispose();
+      container = ProviderContainer(
+        overrides: (fakes..finder = finder).overrides,
+      );
+      await controller().start();
+      expect(exported()['fileFinder'], 'Everything is answering');
+      expect(exported()['problems'], {'hotkeyTaken': isNotNull});
+
+      // Asked, and no answer.
+      finder.files = null;
+      final files = container.read(filesSourceProvider)..search('f report');
+      await files.answer();
+      expect(exported()['fileFinder'], 'Everything is not answering');
+
+      finder.running = false;
+      expect(exported()['fileFinder'], 'Everything is not running');
+    });
+
+    test('names the files that could not be read and were set aside', () async {
+      File at(String name) =>
+          File('${temp.path}${Platform.pathSeparator}$name')
+            ..writeAsStringSync('not what was written');
+      final settingsFile = at('settings.json');
+      final clipboardFile = at('clipboard.json');
+      final usageFile = at('usage.json');
+      container.dispose();
+      container = ProviderContainer(
+        overrides: Fakes(
+          settingsFile: settingsFile,
+          clipboardFile: clipboardFile,
+          usageFile: usageFile,
+        ).overrides,
+      );
+      await controller().start();
+
+      final problems = exported()['problems']! as Map<String, Object?>;
+      expect(problems['settingsSetAside'], '${settingsFile.path}.unreadable');
+      expect(problems['clipboardSetAside'], '${clipboardFile.path}.unreadable');
+      expect(problems['usageSetAside'], '${usageFile.path}.unreadable');
+    });
 
     test('export writes this copy\'s file, and never over one there', () async {
       await controller().start();
