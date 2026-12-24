@@ -62,9 +62,14 @@ class WebSearch {
 
   /// What is wrong with this entry, in words for the user; null when it
   /// can be used. [others] are the entries it must not clash with.
+  ///
+  /// [bare] are the keywords that answer alone, as scenes' and
+  /// snippets' do. A quicklink answers alone too, so it must not take
+  /// one; a search answers only with a space after it, so it may.
   String? problem(
     Iterable<WebSearch> others, {
     Set<String> reserved = const {},
+    Set<String> bare = const {},
   }) {
     if (keyword.isEmpty) return 'Give it a keyword to type, such as g.';
     if (keyword.contains(' ')) return 'A keyword cannot contain a space.';
@@ -74,6 +79,9 @@ class WebSearch {
     }
     if (others.any((other) => other.keyword == keyword)) {
       return '“$keyword” is already the keyword for another search.';
+    }
+    if (!takesWords && bare.contains(keyword)) {
+      return '“$keyword” is already the keyword for a scene or snippet.';
     }
     if (name.isEmpty) return 'Give it a name, such as Google.';
     final address = Uri.tryParse(url);

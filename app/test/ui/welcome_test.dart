@@ -8,6 +8,7 @@ import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/settings/controls.dart';
+import 'package:watson/web/web_search.dart';
 
 import '../support/fakes.dart';
 
@@ -83,6 +84,32 @@ void main() {
     await press(tester, 'Done');
     expect(find.byType(TextField), findsOneWidget);
     expect(container.read(barControllerProvider).page, BarPage.search);
+  });
+
+  testWidgets('a quicklink is shown as opened by its keyword alone', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      Settings(
+        webOffer: false,
+        welcomed: false,
+        webSearches: [
+          const WebSearch(
+            keyword: 'mail',
+            name: 'Mail',
+            url: 'https://mail.example.com/inbox',
+          ),
+          ...WebSearch.defaults,
+        ],
+      ),
+    );
+    await press(tester, 'Next');
+
+    expect(find.text('Open Mail'), findsOneWidget);
+    expect(find.text('The keyword alone opens it.'), findsOneWidget);
+    expect(find.text('Search Mail'), findsNothing);
+    expect(find.text('Search Google'), findsOneWidget);
   });
 
   testWidgets('Skip and Esc both leave for the bar', (tester) async {

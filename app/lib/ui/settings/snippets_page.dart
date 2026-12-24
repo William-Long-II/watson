@@ -59,6 +59,9 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
         for (final scene in ref.read(settingsProvider).scenes)
           if (scene.keyword.isNotEmpty) scene.keyword,
         for (final script in ref.read(settingsProvider).scripts) script.keyword,
+        // A quicklink answers to its keyword alone, as a snippet does.
+        for (final search in ref.read(settingsProvider).webSearches)
+          if (!search.takesWords) search.keyword,
       },
     );
     if (problem != null) return setState(() => _problem = problem);

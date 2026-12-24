@@ -57,6 +57,29 @@ void main() {
       );
     });
 
+    test('a quicklink may not take a scene\'s or snippet\'s keyword, '
+        'and a search may', () {
+      const quicklink = WebSearch(
+        keyword: 'mail',
+        name: 'Mail',
+        url: 'https://mail.example.com/inbox',
+      );
+      const search = WebSearch(
+        keyword: 'mail',
+        name: 'Mail',
+        url: 'https://mail.example.com/search?q={query}',
+      );
+
+      expect(
+        quicklink.problem([], bare: {'mail'}),
+        '“mail” is already the keyword for a scene or snippet.',
+      );
+      expect(quicklink.problem([], bare: {'notes'}), isNull);
+      // A search answers only with a space after its keyword, so the
+      // scene keeps the keyword alone.
+      expect(search.problem([], bare: {'mail'}), isNull);
+    });
+
     test('comes back from its own JSON, and bad JSON is refused', () {
       expect(WebSearch.fromJson(google.toJson()), google);
       expect(WebSearch.fromJson({'keyword': 'g'}), isNull);

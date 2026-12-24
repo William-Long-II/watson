@@ -41,6 +41,11 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
         ...ref.read(settingsProvider).keywords.all,
         for (final script in ref.read(settingsProvider).scripts) script.keyword,
       },
+      bare: {
+        for (final scene in ref.read(settingsProvider).scenes) scene.keyword,
+        for (final snippet in ref.read(settingsProvider).snippets)
+          snippet.keyword,
+      }..remove(''),
     );
     setState(() => _problem = problem);
     if (problem != null) return;
@@ -146,13 +151,16 @@ class _WebSearchesPageState extends ConsumerState<WebSearchesPage> {
                     SettingsButton(label: 'Add', onPressed: _add),
                   ],
                 ),
-                if (_problem != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _problem!,
-                    style: TextStyle(fontSize: 11.5, color: palette.warnText),
+                const SizedBox(height: 8),
+                Text(
+                  _problem ??
+                      'Put {query} where the words go, or leave it out to '
+                          'open the page by its keyword alone.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: _problem != null ? palette.warnText : palette.dim,
                   ),
-                ],
+                ),
               ],
             ),
           ],

@@ -99,6 +99,9 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
         for (final snippet in settings.snippets)
           if (snippet.keyword.isNotEmpty) snippet.keyword,
         for (final script in settings.scripts) script.keyword,
+        // A quicklink answers to its keyword alone, as a scene does.
+        for (final search in settings.webSearches)
+          if (!search.takesWords) search.keyword,
       },
       knowsApp: (name) => ref.read(appsSourceProvider).find(name) != null,
       exists: (path) => ref.read(pathKindProvider)(path) != PathKind.missing,
