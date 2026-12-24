@@ -31,7 +31,7 @@ class WebSearch {
       url: 'https://github.com/search?q={query}',
     ),
     WebSearch(
-      keyword: 'w',
+      keyword: 'wiki',
       name: 'Wikipedia',
       url: 'https://en.wikipedia.org/w/index.php?search={query}',
     ),

@@ -565,6 +565,17 @@ void main() {
       );
     }
 
+    /// Waits for [happened], failing if it has not after 30 seconds.
+    Future<void> until(bool Function() happened) async {
+      final clock = Stopwatch()..start();
+      while (!happened()) {
+        if (clock.elapsed > const Duration(seconds: 30)) {
+          fail('It did not happen within 30 seconds.');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
     test('is given the query, and run in its own folder', () async {
       final printed = await run('echo %WATSON_QUERY%/%CD%', query: 'word');
       expect(printed.trim(), 'word/${folder.path}');
@@ -579,16 +590,46 @@ void main() {
     });
 
     test('that leaves something running behind it is not waited on', () async {
-      final clock = Stopwatch()..start();
-      // The ping has the script's output for as long as it runs.
-      final printed = await run(
-        'start /b ping -n 4 127.0.0.1 >nul\r\necho done',
+      // The helper has the script's output for as long as it runs, and
+      // runs until it is told to stop, so the script returning at all
+      // shows the runner did not wait for it: no clock is needed.
+      final started = File('${folder.path}\\started');
+      final stop = File('${folder.path}\\stop');
+      final gone = File('${folder.path}\\gone');
+      File('${folder.path}\\helper.bat').writeAsStringSync(
+        '@echo off\r\n'
+        // Out of the folder, so it can be taken away afterwards.
+        'cd /d "%TEMP%"\r\n'
+        'echo.>"${started.path}"\r\n'
+        ':wait\r\n'
+        'if exist "${stop.path}" goto end\r\n'
+        'ping -n 2 127.0.0.1 >nul\r\n'
+        'goto wait\r\n'
+        ':end\r\n'
+        'echo.>"${gone.path}"\r\n',
       );
+      addTearDown(() async {
+        stop.writeAsStringSync('');
+        await until(gone.existsSync);
+        // cmd can still have the folder's files open for a few
+        // milliseconds after `gone` appears, so wait until the folder
+        // can really be deleted.
+        await until(() {
+          try {
+            folder.deleteSync(recursive: true);
+            folder.createSync(); // the group's tearDown deletes it
+            return true;
+          } on FileSystemException {
+            return false;
+          }
+        });
+      });
+
+      final printed = await run('start /b helper.bat\r\necho done');
 
       expect(printed, contains('done'));
-      expect(clock.elapsed, lessThan(const Duration(milliseconds: 2500)));
-      // Gone before its folder is taken away.
-      await Future<void>.delayed(const Duration(seconds: 3));
+      // It did start, so it was still holding the output then.
+      await until(started.existsSync);
     });
 
     test('that fails gives its status and what it said', () async {
