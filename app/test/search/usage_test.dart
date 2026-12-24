@@ -96,7 +96,7 @@ void main() {
     );
     final usage = open();
 
-    expect(File('${file.path}.corrupt').existsSync(), isTrue);
+    expect(File('${file.path}.unreadable').existsSync(), isTrue);
     expect(usage.weight('app:a'), 0);
     expect(usage.weightsAfter('a'), isNull);
   });
@@ -112,7 +112,7 @@ void main() {
     final usage = open();
 
     expect(usage.weight('app:a'), 0);
-    expect(File('${file.path}.corrupt').readAsStringSync(), '{not json');
+    expect(File('${file.path}.unreadable').readAsStringSync(), '{not json');
     usage.record('app:a');
     expect(open().weight('app:a'), 1);
   });

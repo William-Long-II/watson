@@ -83,9 +83,14 @@ void main() {
       expect(ClipboardHistory(file: file, now: now).entries, isEmpty);
     });
 
-    test('a damaged file starts empty', () {
+    test('a damaged file starts empty, and is set aside', () {
       file.writeAsStringSync('{ nope');
-      expect(ClipboardHistory(file: file, now: now).entries, isEmpty);
+      final history = ClipboardHistory(file: file, now: now);
+      expect(history.entries, isEmpty);
+
+      history.addText('new');
+      expect(File('${file.path}.unreadable').readAsStringSync(), '{ nope');
+      expect(texts(ClipboardHistory(file: file, now: now)), ['new']);
     });
   });
 
@@ -409,6 +414,48 @@ void main() {
         '"width":1,"height":1}]}',
       );
       expect(open().entries, isEmpty);
+    });
+
+    test('a damaged file is set aside with its pins and their pictures', () {
+      final history = open()
+        ..addText('pinned text')
+        ..addImage(png(1), 10, 10);
+      for (final entry in history.entries.toList()) {
+        history.togglePin(entry);
+      }
+      final picture = File(
+        history.imagePath(
+          history.entries.singleWhere((e) => e.kind == ClipboardKind.image),
+        ),
+      );
+      final whole = file.readAsStringSync();
+      final damaged = whole.substring(0, whole.length - 3);
+      file.writeAsStringSync(damaged);
+      final aside = File('${file.path}.unreadable');
+      // As it would be if written a while ago, as the picture was.
+      final before = DateTime.now().subtract(const Duration(hours: 1));
+      file.setLastModifiedSync(before);
+      picture.setLastModifiedSync(before.subtract(const Duration(minutes: 1)));
+
+      final reopened = open();
+      expect(reopened.entries, isEmpty);
+      expect(aside.readAsStringSync(), damaged);
+
+      // Copying more, and past the picture limit, saves a new list and
+      // cleans up its own pictures, but not those the old one names.
+      for (var i = 0; i < ClipboardHistory.imageLimit + 2; i++) {
+        reopened.addImage(png(10 + i), 4, 4);
+      }
+      reopened.clear(keepPinned: true);
+      expect(saved(), [picture.uri.pathSegments.last]);
+      expect(open().entries, isEmpty);
+      expect(picture.existsSync(), isTrue);
+      expect(aside.readAsStringSync(), damaged);
+
+      // Pinned entries go only when the history is forgotten outright.
+      open().clear();
+      expect(aside.existsSync(), isFalse);
+      expect(saved(), isEmpty);
     });
 
     test('with nowhere to put pictures, none are kept', () {

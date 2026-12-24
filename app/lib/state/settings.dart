@@ -10,6 +10,7 @@ import '../scenes/scene.dart';
 import '../scripts/script_command.dart';
 import '../snippets/snippet.dart';
 import '../web/web_search.dart';
+import 'kept_file.dart';
 import 'custom_scheme.dart';
 import 'providers.dart';
 
@@ -298,19 +299,14 @@ class Settings {
 /// Settings as one small JSON file. With no [file] they last only as
 /// long as this object, which is what tests want.
 class SettingsStore {
-  SettingsStore({this.file});
+  SettingsStore({File? file}) : _kept = file == null ? null : KeptFile(file);
 
-  final File? file;
+  final KeptFile? _kept;
   Settings _unsaved = const Settings();
-
-  /// Whether the file is there but could not be read, so that what it
-  /// holds is not known and must not be written over.
-  bool _unread = false;
 
   /// Where settings that could not be read were put, for the user to
   /// look at or put back; null when there were none.
-  String? get setAside => _setAside;
-  String? _setAside;
+  String? get setAside => _kept?.setAside;
 
   /// The saved settings, or the defaults when there are none to read.
   /// With no file at all this is a new installation, which is yet to
@@ -320,61 +316,25 @@ class SettingsStore {
   /// cannot be opened is left alone: either way the defaults are used
   /// and what was there is kept.
   Settings read() {
-    final file = this.file;
-    if (file == null) return _unsaved;
-    if (!file.existsSync()) return const Settings(welcomed: false);
-    try {
-      final json = jsonDecode(file.readAsStringSync());
-      if (json is Map<String, Object?>) {
-        _unread = false;
-        return Settings.fromJson(json);
-      }
-    } on FormatException {
-      // Set aside below.
-    } on FileSystemException {
-      // Held by another program, perhaps only for now.
-      _unread = true;
-      return const Settings();
-    }
-    _unread = !_moveAside(file);
-    return const Settings();
+    final kept = _kept;
+    if (kept == null) return _unsaved;
+    if (!kept.exists) return const Settings(welcomed: false);
+    return kept.read((text) {
+          final json = jsonDecode(text);
+          return json is Map<String, Object?> ? Settings.fromJson(json) : null;
+        }) ??
+        const Settings();
   }
 
-  /// Moves [file] to a name beside it. False when it is still there.
-  bool _moveAside(File file) {
-    final aside = '${file.path}.unreadable';
-    try {
-      file.renameSync(aside);
-      _setAside = aside;
-      return true;
-    } on FileSystemException {
-      return !file.existsSync();
-    }
-  }
-
+  /// While settings nobody has read will not go aside, the change lasts
+  /// only until the app closes.
   void write(Settings settings) {
-    final file = this.file;
-    if (file == null) {
+    final kept = _kept;
+    if (kept == null) {
       _unsaved = settings;
       return;
     }
-    // Not over settings nobody has read: they go aside first, and
-    // while they will not, the change lasts only until the app closes.
-    if (_unread && file.existsSync() && !_moveAside(file)) return;
-    _unread = false;
-    try {
-      file.parent.createSync(recursive: true);
-      // Written beside the file and renamed, so a crash part-way leaves
-      // the old one whole.
-      final temp = File('${file.path}.tmp');
-      temp.writeAsStringSync(
-        const JsonEncoder.withIndent('  ').convert(settings.toJson()),
-        flush: true,
-      );
-      temp.renameSync(file.path);
-    } on FileSystemException {
-      // The choice still holds until the app closes.
-    }
+    kept.write(const JsonEncoder.withIndent('  ').convert(settings.toJson()));
   }
 }
 
