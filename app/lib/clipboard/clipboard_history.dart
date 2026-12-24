@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../search/result.dart';
 import '../search/source.dart';
+import '../state/kept_file.dart';
 
 enum ClipboardKind { text, image, files }
 
@@ -144,10 +145,15 @@ class ClipboardEntry {
 /// list lasts only as long as this object, and with no [images] folder
 /// pictures are not kept at all.
 class ClipboardHistory {
-  ClipboardHistory({this.file, this.images, DateTime Function()? now})
-    : _now = now ?? DateTime.now {
+  ClipboardHistory({File? file, this.images, DateTime Function()? now})
+    : _kept = file == null ? null : KeptFile(file),
+      _now = now ?? DateTime.now {
     _load();
   }
+
+  /// A list that cannot be read is set aside, and pinned entries in it
+  /// keep their pictures.
+  final KeptFile? _kept;
 
   /// How many entries are kept besides the pinned; the oldest go first.
   static const limit = 100;
@@ -163,7 +169,6 @@ class ClipboardHistory {
   /// again, and would swell the file.
   static const longest = 20000;
 
-  final File? file;
   final Directory? images;
   final DateTime Function() _now;
   final _entries = <ClipboardEntry>[];
@@ -236,6 +241,8 @@ class ClipboardHistory {
   /// Empties the history, or all but the pinned with [keepPinned].
   void clear({bool keepPinned = false}) {
     _entries.removeWhere((entry) => !keepPinned || !entry.pinned);
+    // Forgetting everything forgets a list set aside too.
+    if (!keepPinned) _kept?.dropSetAside();
     _save();
     _deleteUnusedImages();
   }
@@ -276,12 +283,21 @@ class ClipboardHistory {
   void _deleteUnusedImages() {
     final images = this.images;
     if (images == null || !images.existsSync()) return;
+    // A list not read may want any of them.
+    if (_kept?.unread ?? false) return;
+    // One set aside wants only those there when it was last written.
+    final asideWritten = _kept?.setAsideWritten;
     final wanted = {for (final entry in _entries) ?entry.image};
     try {
       for (final found in images.listSync()) {
         if (found is! File || !found.path.endsWith('.png')) continue;
         final name = found.uri.pathSegments.last;
-        if (!wanted.contains(name)) found.deleteSync();
+        if (wanted.contains(name)) continue;
+        if (asideWritten != null &&
+            !found.lastModifiedSync().isAfter(asideWritten)) {
+          continue;
+        }
+        found.deleteSync();
       }
     } on FileSystemException {
       // Left behind until the next clean-up.
@@ -299,60 +315,46 @@ class ClipboardHistory {
   }
 
   void _load() {
-    final file = this.file;
-    if (file == null || !file.existsSync()) return;
+    final read = _kept?.read((text) {
+      final json = jsonDecode(text);
+      if (json is! Map || json['entries'] is! List) return null;
+      return [
+        for (final item in json['entries'] as List)
+          ?ClipboardEntry._fromJson(item),
+      ];
+    });
+    if (read == null) return;
     var aged = false;
-    try {
-      final json = jsonDecode(file.readAsStringSync());
-      if (json is! Map || json['entries'] is! List) return;
-      for (final item in json['entries'] as List) {
-        final entry = ClipboardEntry._fromJson(item);
-        if (entry == null) continue;
-        // A picture whose file has gone cannot be shown or pasted.
-        if (entry.kind == ClipboardKind.image &&
-            (images == null || !File(imagePath(entry)).existsSync())) {
-          continue;
-        }
-        if (!entry.pinned && _now().difference(entry.copied) > keptFor) {
-          aged = true;
-          continue;
-        }
-        _entries.add(entry);
+    for (final entry in read) {
+      // A picture whose file has gone cannot be shown or pasted.
+      if (entry.kind == ClipboardKind.image &&
+          (images == null || !File(imagePath(entry)).existsSync())) {
+        continue;
       }
-      // Pinned first, whatever order the file was in.
-      final pinned = _entries.where((entry) => entry.pinned).toList();
-      _entries
-        ..removeWhere((entry) => entry.pinned)
-        ..insertAll(0, pinned);
-      if (aged) {
-        _save();
-        _deleteUnusedImages();
+      if (!entry.pinned && _now().difference(entry.copied) > keptFor) {
+        aged = true;
+        continue;
       }
-    } on FormatException {
-      // Starts empty; the next copy rewrites the file.
-    } on FileSystemException {
-      // The same.
+      _entries.add(entry);
+    }
+    // Pinned first, whatever order the file was in.
+    final pinned = _entries.where((entry) => entry.pinned).toList();
+    _entries
+      ..removeWhere((entry) => entry.pinned)
+      ..insertAll(0, pinned);
+    if (aged) {
+      _save();
+      _deleteUnusedImages();
     }
   }
 
+  /// Not saved, the list is still held until the app closes.
   void _save() {
-    final file = this.file;
-    if (file == null) return;
-    try {
-      file.parent.createSync(recursive: true);
-      // Written beside the file and renamed, so a crash part-way leaves
-      // the old one whole.
-      final temp = File('${file.path}.tmp');
-      temp.writeAsStringSync(
-        jsonEncode({
-          'entries': [for (final entry in _entries) entry._toJson()],
-        }),
-        flush: true,
-      );
-      temp.renameSync(file.path);
-    } on FileSystemException {
-      // Still held in memory until the app closes.
-    }
+    _kept?.write(
+      jsonEncode({
+        'entries': [for (final entry in _entries) entry._toJson()],
+      }),
+    );
   }
 }
 

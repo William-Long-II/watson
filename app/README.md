@@ -122,13 +122,16 @@ and a 110 ms fade as the bar arrives. The values are in
 opened, and after which first letters of a query (up to four, of the
 first word only, so what follows a keyword is never kept; 1,000 pairs
 at most). It is written beside itself and renamed, and a file that cannot
-be read is set aside as `usage.json.corrupt`.
+be read is set aside as `usage.json.unreadable`.
 
 `clipboard.json` holds the last hundred things copied, and every
 entry pinned besides: text as it was,
 files as their paths, and pictures as the names of PNGs in the
 `clipboard` folder beside it (the last twenty, and the pinned). None
-of it is encrypted, and only pinned entries stay past a month.
+of it is encrypted, and only pinned entries stay past a month. A list
+that cannot be read is set aside as `clipboard.json.unreadable`, and
+the pictures it names are kept while it is there; one that another
+program is holding is not written over.
 Turning the history off in Settings stops recording and forgets
 everything, pinned too; images and files each have their own switch.
 "Empty" there clears the file and the pictures but keeps what is

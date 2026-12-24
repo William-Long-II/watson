@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A clipboard history that cannot be read is set aside, not written
+  over (#229)** - It started empty and the next copy replaced it,
+  pinned entries and their pictures too. It now goes to
+  `clipboard.json.unreadable`, as the settings already did, and its
+  pictures are kept while it is there. Usage counts that cannot be read
+  go to `usage.json.unreadable`, no longer `.corrupt`.
+
 ## [2.4.5] - 2026-12-07
 
 ### Fixed
