@@ -12,6 +12,7 @@ import 'package:watson/platform/platform.dart';
 import 'package:watson/platform/windows/everything.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/icons.dart';
 import 'package:watson/state/providers.dart';
 
 import '../support/fakes.dart';
@@ -72,6 +73,27 @@ void main() {
       ],
       ['report.pdf'],
     );
+  });
+
+  test('in the bar, a kind only it finds has its icon read', () async {
+    final found = FileEntry(name: 'drawing.xcf', folder: r'D:');
+    final fakes = Fakes()..finder = (FakeFileFinder()..files = [found]);
+    fakes.icons.icons[found.path] = IconPixels(
+      Uint8List.fromList([9, 9, 9, 255]),
+      1,
+      1,
+    );
+    final container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    final controller = container.read(barControllerProvider.notifier);
+    await controller.start();
+    await pumpEventQueue();
+
+    controller.setQuery('f drawing');
+    await pumpEventQueue();
+
+    expect(fakes.icons.asked.last, [found.path]);
+    expect(container.read(iconsProvider).keys, contains(found.path));
   });
 
   test('in the bar, a rescan that ends during a long look still lists '
