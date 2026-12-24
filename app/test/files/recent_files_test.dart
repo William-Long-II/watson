@@ -278,7 +278,7 @@ void main() {
       source = FilesSource(
         FakeFileCatalog(),
         recents: recents,
-        recentFor: Duration.zero,
+        freshFor: Duration.zero,
       );
       titles('f ');
       await source.answer();
