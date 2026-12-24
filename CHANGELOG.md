@@ -7,6 +7,88 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-24
+
+### Added
+
+- **An action list for the chosen row (#140)** - Ctrl+K (Cmd+K), or
+  Right at the end of what is typed, lists what else the row can do;
+  Ctrl+Enter runs the first of them. A file can be shown in its
+  folder, opened with another app (Windows and Mac), have its path or
+  itself copied, show its properties, or go to the bin. An app on
+  Windows can show its install folder, run as administrator or open
+  its page in Installed apps; on a Mac it can be shown in its folder.
+  An open window can be minimised, moved to the next screen or closed.
+  A clipboard entry can be copied without pasting, deleted, pinned or
+  marked, and copied files pasted as their paths. A note can be
+  copied, shown in its folder or deleted. What cannot be taken back
+  asks for a second Enter.
+- **The bar learns what each start of a query means to you (#148)** -
+  Open Calendar after typing `cal`, and `c` comes to mean Calendar,
+  even if Chrome is opened more often. Only up to four letters of the
+  first word are kept, never what follows a keyword.
+- **Tab completes a keyword, and walks into folders (#149)** - On a row
+  that opens a list, Tab puts its keyword in the bar (`cb `, `f `,
+  `sn `); on a folder it lists what is inside, and Shift+Tab or
+  Backspace over the separator goes back up.
+- **Ctrl+1 to Ctrl+9 open a row in view (#150)** - Cmd on a Mac. While
+  the key is held, the rows show their numbers.
+- **Up on an empty bar puts back what was typed before (#151)** - The
+  last twenty queries that opened something, in memory only.
+- **Lock, sleep, restart, shut down, sign out and empty the bin
+  (#153)** - Found by name among Watson's commands. Those that cannot
+  be taken back ask first, and are never put under Recent.
+- **Snap the window the bar was opened over (#154)** - Left Half,
+  Right Half, Maximise Window, Centre Window and Next Screen.
+- **Currencies at the day's rates (#155)** - `100 USD to EUR`,
+  `€20 in gbp`: the 31 currencies of the European Central Bank's daily
+  rates, which are fetched at most once a day, and only once a whole
+  conversion has been typed. The answer says which day's rates it
+  used. It can be turned off in Settings, under Search.
+- **More units (#157)** - Pressure, energy, binary sizes (KiB to PiB),
+  and times from nanoseconds to years.
+- **Dates in the calculator (#158)** - `today + 45d`,
+  `days until 2027-03-01`, `2027-03-01 - today`,
+  `weekday of 2027-01-01`; a date alone shows its weekday.
+- **Time zones in the calculator (#159)** - `time in Tokyo`,
+  `3pm PST in London`, `now in utc+5:30`.
+- **Number bases in the calculator (#160)** - `0xFF`, `0b1010` and
+  `0o17` in sums, and `255 in hex`, `10 in binary`, `0xff in decimal`.
+- **The last answer in the calculator (#161)** - `ans` is the last
+  number copied from it, and a sum that starts with `*`, `/`, `+`, `^`
+  or `mod` carries on from it.
+- **Everything finds files on Windows (#163)** - While Everything
+  (voidtools) is running, `f` finds files on every disk through it,
+  alongside the chosen folders, which still cover what it does not
+  index. Settings, under Files, says whether it is answering.
+- **Spotlight finds files on the Mac (#164)** - `f` finds files across
+  the home folder through Spotlight, alongside the chosen folders.
+- **Search by kind of file (#165)** - `f report .pdf` finds only PDFs,
+  `f .pdf .docx` either kind, and `f folder: report` only folders.
+- **`f` alone lists the files opened lately (#166)** - Newest first,
+  from the system's own record of them.
+- **Pinned clipboard entries (#168)** - Pin from the entry's action
+  list: it is listed first, and kept past the history's limits, its
+  expiry and Empty, until it is unpinned.
+- **Paste several clipboard entries at once (#169)** - In `cb`,
+  Shift+Enter marks an entry; Enter then pastes all those marked, one
+  per line, in the order they were marked.
+- **Apps whose copies are never recorded (#170)** - Settings, under
+  Clipboard: copies made in the apps listed, which start with the
+  common password managers, are not kept in the history.
+
+### Changed
+
+- **KB to PB are now powers of 1000 (#157)** - As drives are sold, so
+  `1 gb to mb` is 1000, not 1024. KiB to PiB are the powers of 1024,
+  which is what Explorer calls KB.
+- **A number that fits a date is read as one (#158)** - `3/4/2026`
+  and `2026-12-08` are dates now, not sums. The answer writes the month
+  out, so a wrong reading shows.
+- **Up on an empty bar no longer wraps to the last row (#151)** - Once
+  something has been opened, it puts back the query before instead.
+  Down still moves the highlight.
+
 ### Fixed
 
 - **A clipboard history that cannot be read is set aside, not written
