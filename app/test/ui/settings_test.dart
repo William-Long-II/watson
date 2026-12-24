@@ -446,9 +446,8 @@ void main() {
     expect(find.text('Cleared'), findsOneWidget);
   });
 
-  testWidgets('apps never recorded from can be removed, added and restored', (
-    tester,
-  ) async {
+  testWidgets('apps never recorded from can be removed, added and restored, '
+      'and Restore keeps the added ones', (tester) async {
     final fakes = await pumpSettings(tester);
     List<String> apps() => fakes.settings.read().unrecordedApps;
     final remove = find.bySemanticsLabel('Remove KeePassXC');
@@ -482,7 +481,7 @@ void main() {
     await tester.ensureVisible(find.text('Restore').last);
     await tester.tap(find.text('Restore').last);
     await tester.pumpAndSettle();
-    expect(apps(), usualUnrecordedApps);
+    expect(apps(), [...usualUnrecordedApps, 'Vault', 'Strongbox Beta']);
   });
 
   testWidgets('the list says when it has nothing, and when it is as usual', (
@@ -500,6 +499,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No apps'), findsOneWidget);
     expect(restore().onPressed, isNotNull);
+
+    // An added app alone leaves nothing to restore.
+    container.read(settingsProvider.notifier).setUnrecordedApps([
+      ...usualUnrecordedApps,
+      'Vault',
+    ]);
+    await tester.pumpAndSettle();
+    expect(restore().onPressed, isNull);
 
     // With no history kept, there is nothing to keep apps out of.
     container.read(settingsProvider.notifier).setClipboardHistory(false);
