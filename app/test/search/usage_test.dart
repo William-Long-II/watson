@@ -117,6 +117,14 @@ void main() {
     expect(open().weight('app:a'), 1);
   });
 
+  test('clearing forgets counts that were set aside too', () {
+    file.writeAsStringSync('{not json');
+
+    open().clear();
+
+    expect(File('${file.path}.unreadable').existsSync(), isFalse);
+  });
+
   test('a clock that moved backwards does not inflate the weight', () {
     final usage = open()..record('app:a');
     now = now.subtract(const Duration(days: 30));

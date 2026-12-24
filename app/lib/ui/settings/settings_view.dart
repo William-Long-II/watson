@@ -571,6 +571,14 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                 ),
               ),
             ],
+            if (ref.read(clipboardHistoryProvider).setAside case final aside?)
+              SettingsRow(
+                key: const ValueKey('clipboard-set-aside'),
+                title: 'Your saved copies could not be read',
+                detail:
+                    'Watson started a new list, and kept the one it could '
+                    'not read, pinned copies too, as $aside',
+              ),
             SettingsRow(
               title: 'Saved copies',
               detail:

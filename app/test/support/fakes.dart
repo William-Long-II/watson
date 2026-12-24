@@ -571,10 +571,15 @@ class Fakes {
     List<String> apps = const [],
     DateTime Function()? now,
     Directory? clipboardImages,
+    File? clipboardFile,
   }) : _now = now,
        catalog = FakeAppCatalog(apps),
        usage = UsageStore(now: now),
-       history = ClipboardHistory(images: clipboardImages, now: now),
+       history = ClipboardHistory(
+         file: clipboardFile,
+         images: clipboardImages,
+         now: now,
+       ),
        notes = NoteStore(memory: true, now: now);
 
   final window = FakeBarWindow();

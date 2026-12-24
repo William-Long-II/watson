@@ -458,6 +458,42 @@ void main() {
       expect(saved(), isEmpty);
     });
 
+    test(
+      'turned off, it forgets a list that was held when it opened',
+      // Only Windows stops another program reading a locked file.
+      skip: !Platform.isWindows,
+      () {
+        final history = open()
+          ..addText('pinned text')
+          ..addImage(png(1), 10, 10);
+        for (final entry in history.entries.toList()) {
+          history.togglePin(entry);
+        }
+        final held = file.openSync()..lockSync();
+        final reopened = open();
+        held
+          ..unlockSync()
+          ..closeSync();
+
+        reopened.clear();
+
+        expect(File('${file.path}.unreadable').existsSync(), isFalse);
+        expect(saved(), isEmpty);
+        expect(open().entries, isEmpty);
+      },
+    );
+
+    test('forgetting everything forgets a list set aside too', () {
+      file.writeAsStringSync('{ nope');
+      final history = open();
+      expect(history.setAside, '${file.path}.unreadable');
+
+      history.clear();
+
+      expect(File('${file.path}.unreadable').existsSync(), isFalse);
+      expect(history.setAside, isNull);
+    });
+
     test('with nowhere to put pictures, none are kept', () {
       final history = ClipboardHistory(now: now)..addImage(png(1), 10, 10);
       expect(history.entries, isEmpty);

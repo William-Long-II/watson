@@ -155,6 +155,10 @@ class ClipboardHistory {
   /// keep their pictures.
   final KeptFile? _kept;
 
+  /// Where a list that could not be read was put this run, for the
+  /// user to look at or put back; null when there was none.
+  String? get setAside => _kept?.setAside;
+
   /// How many entries are kept besides the pinned; the oldest go first.
   static const limit = 100;
 
@@ -241,9 +245,10 @@ class ClipboardHistory {
   /// Empties the history, or all but the pinned with [keepPinned].
   void clear({bool keepPinned = false}) {
     _entries.removeWhere((entry) => !keepPinned || !entry.pinned);
-    // Forgetting everything forgets a list set aside too.
-    if (!keepPinned) _kept?.dropSetAside();
+    // Saved first: a list not read when the history opened is set
+    // aside by the save, and forgetting everything forgets it too.
     _save();
+    if (!keepPinned) _kept?.dropSetAside();
     _deleteUnusedImages();
   }
 

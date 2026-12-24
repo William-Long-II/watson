@@ -74,6 +74,7 @@ class UsageStore {
     _entries.clear();
     _after.clear();
     _save();
+    _kept?.dropSetAside();
   }
 
   bool get isEmpty => _entries.isEmpty;

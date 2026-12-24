@@ -23,12 +23,17 @@ void main() {
   late ProviderContainer container;
 
   /// The bar, shown, with Settings opened by its shortcut.
-  Future<Fakes> pumpSettings(WidgetTester tester, {FileFinder? finder}) async {
+  Future<Fakes> pumpSettings(
+    WidgetTester tester, {
+    FileFinder? finder,
+    File? clipboardFile,
+  }) async {
     tester.view.physicalSize = const Size(720, 468);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final fakes = Fakes(apps: ['Calc', 'Paint'])..finder = finder;
+    final fakes = Fakes(apps: ['Calc', 'Paint'], clipboardFile: clipboardFile)
+      ..finder = finder;
     container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -519,6 +524,34 @@ void main() {
 
     expect([for (final e in fakes.history.entries) e.text], ['pinned']);
     expect(find.text('Emptied'), findsOneWidget);
+  });
+
+  testWidgets('says where saved copies it could not read were put', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('watson_settings_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final file = File('${temp.path}/clipboard.json')
+      ..writeAsStringSync('{ nope');
+
+    await pumpSettings(tester, clipboardFile: file);
+
+    final row = find.byKey(const ValueKey('clipboard-set-aside'));
+    await tester.ensureVisible(row);
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.textContaining('${file.path}.unreadable'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('says nothing of saved copies that were read', (tester) async {
+    await pumpSettings(tester);
+
+    expect(find.text('Saved copies'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clipboard-set-aside')), findsNothing);
   });
 
   testWidgets('About opens the data folder', (tester) async {

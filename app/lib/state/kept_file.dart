@@ -91,6 +91,7 @@ class KeptFile {
   void dropSetAside() {
     try {
       File(setAsidePath).deleteSync();
+      _setAside = null;
     } on FileSystemException {
       // Not there, or held: what it names is kept a while longer.
     }
