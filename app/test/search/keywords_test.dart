@@ -150,11 +150,9 @@ void main() {
       expect(titles('clip'), ['copied words']);
       expect(titles('snip'), ['Address']);
 
-      for (final old in ['n ', 'f ', 'cb', 'sn']) {
+      for (final old in ['n ', 'f ', 'w ', 'cb', 'sn']) {
         expect(titles(old), isEmpty, reason: old);
       }
-      // Freed from the windows, the letter is the web search's alone.
-      expect(titles('w '), ['Search Wikipedia']);
     });
 
     test('a change takes effect at once, and files stay known', () async {
