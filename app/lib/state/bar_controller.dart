@@ -918,6 +918,9 @@ class BarController extends Notifier<BarState> {
     if (!source.waiting) return;
     final query = state.query;
     if (!await source.answer() || !ref.mounted) return;
+    // What the finder or recent files gave may be of kinds no look
+    // through the chosen folders has shown.
+    _loadUnseen(source.iconPaths);
     if (state.query != query) return;
     // The rows above the files stay where they are, and so does the
     // highlight if it has been moved.
