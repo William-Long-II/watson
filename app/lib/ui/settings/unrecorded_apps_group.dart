@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,6 +37,9 @@ class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
   Widget build(BuildContext context) {
     final apps = ref.watch(settingsProvider.select((s) => s.unrecordedApps));
     final settings = ref.read(settingsProvider.notifier);
+    final missingUsual = usualUnrecordedApps.any(
+      (usual) => !isUnrecorded(apps, usual),
+    );
     return SettingsGroup(
       title: 'Never recorded from',
       children: [
@@ -86,9 +88,12 @@ class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
               'extension marks it private.',
           control: SettingsButton(
             label: 'Restore',
-            onPressed: listEquals(apps, usualUnrecordedApps)
-                ? null
-                : () => settings.setUnrecordedApps(usualUnrecordedApps),
+            // Brings back the usual apps only; the ones the user added stay.
+            onPressed: missingUsual
+                ? () => settings.setUnrecordedApps(
+                    distinctApps([...usualUnrecordedApps, ...apps]),
+                  )
+                : null,
           ),
         ),
       ],
