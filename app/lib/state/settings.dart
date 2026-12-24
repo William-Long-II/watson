@@ -138,7 +138,7 @@ class Settings {
     List<Scene>? scenes,
     List<ScriptCommand>? scripts,
     bool? files,
-    List<String>? fileFolders,
+    Object? fileFolders = _keep,
     bool? openWindows,
     bool? browserTabs,
     Object? notesFolder = _keep,
@@ -163,7 +163,9 @@ class Settings {
       scenes: scenes ?? this.scenes,
       scripts: scripts ?? this.scripts,
       files: files ?? this.files,
-      fileFolders: fileFolders ?? this.fileFolders,
+      fileFolders: identical(fileFolders, _keep)
+          ? this.fileFolders
+          : fileFolders as List<String>?,
       openWindows: openWindows ?? this.openWindows,
       browserTabs: browserTabs ?? this.browserTabs,
       notesFolder: identical(notesFolder, _keep)

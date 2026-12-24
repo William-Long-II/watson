@@ -49,32 +49,16 @@ abstract final class SettingsFile {
     final read = Settings.fromJson(json);
     final folders = read.fileFolders?.where(folderExists).toList();
     final notes = read.notesFolder;
-    return Settings(
-      theme: read.theme,
-      hotkey: read.hotkey.cmd && !onMac ? current.hotkey : read.hotkey,
-      rankByUse: read.rankByUse,
-      checkForUpdates: read.checkForUpdates,
-      currencyRates: read.currencyRates,
-      scheme: read.scheme,
-      customSchemes: read.customSchemes,
-      webSearches: read.webSearches,
-      webOffer: read.webOffer,
-      clipboardHistory: read.clipboardHistory,
-      clipboardImages: read.clipboardImages,
-      clipboardFiles: read.clipboardFiles,
-      snippets: read.snippets,
-      scenes: read.scenes,
+    return read.copyWith(
+      hotkey: read.hotkey.cmd && !onMac ? current.hotkey : null,
       scripts: current.scripts,
-      files: read.files,
       fileFolders: folders == null || folders.isEmpty
           ? current.fileFolders
           : folders,
-      openWindows: read.openWindows,
-      browserTabs: read.browserTabs,
       notesFolder: notes != null && folderExists(notes)
           ? notes
           : current.notesFolder,
-      keywords: read.keywords,
+      welcomed: true,
     );
   }
 
