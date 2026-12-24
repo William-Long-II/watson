@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/search/keywords.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
@@ -23,10 +24,14 @@ void main() {
       );
     });
 
-    test('the ones Watson comes with are all usable', () {
+    test('the ones Watson comes with are all usable, by their keyword', () {
       for (final (i, search) in WebSearch.defaults.indexed) {
         final others = [...WebSearch.defaults]..removeAt(i);
-        expect(search.problem(others), isNull, reason: search.name);
+        expect(
+          search.problem(others, reserved: const Keywords().all),
+          isNull,
+          reason: search.name,
+        );
       }
     });
 
@@ -111,15 +116,15 @@ void main() {
       final shared = WebSource(
         searches: WebSearch.defaults,
         offerForAnything: false,
-        lists: const {'w'},
+        lists: const {'wiki'},
       );
-      expect(shared.search('w '), isEmpty);
-      expect(shared.search('w everest'), hasLength(1));
+      expect(shared.search('wiki '), isEmpty);
+      expect(shared.search('wiki everest'), hasLength(1));
     });
 
     test('with the offer off, only keywords search', () {
       expect(source(offer: false).search('everest'), isEmpty);
-      expect(source(offer: false).search('w everest'), hasLength(1));
+      expect(source(offer: false).search('wiki everest'), hasLength(1));
     });
 
     test('a full address opens as typed', () {
@@ -197,16 +202,6 @@ void main() {
       await controller().openSelected();
 
       expect(fakes.opener.opened, ['https://github.com']);
-    });
-
-    test('w and a space is still the open windows', () async {
-      await start(const Settings());
-
-      controller().setQuery('w ');
-
-      expect([
-        for (final r in state().results) r.title,
-      ], isNot(contains('Search Wikipedia')));
     });
 
     test('nothing is offered before the user types', () async {

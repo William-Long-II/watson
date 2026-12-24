@@ -132,8 +132,6 @@ void main() {
     await press(tester, 'Next');
 
     expect(find.widgetWithText(KeyCap, 'clip'), findsOneWidget);
-    // `w` lists windows, so Wikipedia cannot be reached by it.
-    expect(find.text('Search Wikipedia'), findsNothing);
   });
 
   testWidgets('About in Settings shows it again', (tester) async {

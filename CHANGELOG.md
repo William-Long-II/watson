@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `clipboard.json.unreadable`, as the settings already did, and its
   pictures are kept while it is there. Usage counts that cannot be read
   go to `usage.json.unreadable`, no longer `.corrupt`.
+- **Wikipedia's keyword is `wiki` (#225)** - It was `w`, which lists
+  open windows, so Wikipedia could not be searched by its keyword.
+  Searches already saved are kept as they are: to move Wikipedia to
+  `wiki`, press Restore beside Watson's own list in Settings, Web searches,
+  or remove it and add it again.
 
 ## [2.4.5] - 2026-12-07
 
