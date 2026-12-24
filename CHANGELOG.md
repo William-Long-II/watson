@@ -13,24 +13,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **An action list for the chosen row (#140)** - Ctrl+K (Cmd+K), or
   Right at the end of what is typed, lists what else the row can do;
-  Ctrl+Enter runs the first of them. A file can be shown in its
-  folder, opened with another app (Windows and Mac), have its path or
-  itself copied, show its properties, or go to the bin. An app on
-  Windows can show its install folder, run as administrator or open
-  its page in Installed apps; on a Mac it can be shown in its folder.
-  An open window can be minimised, moved to the next screen or closed.
-  A clipboard entry can be copied without pasting, deleted, pinned or
-  marked, and copied files pasted as their paths. A note can be
-  copied, shown in its folder or deleted. What cannot be taken back
-  asks for a second Enter.
+  Ctrl+Enter runs the first of them. What cannot be taken back asks
+  for a second Enter.
+  - Files: show in folder, open with another app (Windows and Mac),
+    copy the path or the file, show properties, or move to the bin.
+  - Apps: on Windows, show the install folder, run as administrator,
+    or open Installed apps, to uninstall it; on a Mac, show in folder.
+  - Windows: minimise, move to the next screen, or close.
+  - Clipboard: copy without pasting, delete, or pin; a text or files
+    entry can be marked, and copied files pasted as their paths.
+  - Notes: copy, show in folder, or delete.
 - **The bar learns what each start of a query means to you (#148)** -
   Open Calendar after typing `cal`, and `c` comes to mean Calendar,
   even if Chrome is opened more often. Only up to four letters of the
   first word are kept, never what follows a keyword.
 - **Tab completes a keyword, and walks into folders (#149)** - On a row
   that opens a list, Tab puts its keyword in the bar (`cb `, `f `,
-  `sn `); on a folder it lists what is inside, and Shift+Tab or
-  Backspace over the separator goes back up.
+  `sn `); on a folder, for the folders chosen in Settings, it lists
+  what is inside, and Shift+Tab or Backspace over the last slash goes
+  back up.
 - **Ctrl+1 to Ctrl+9 open a row in view (#150)** - Cmd on a Mac. While
   the key is held, the rows show their numbers.
 - **Up on an empty bar puts back what was typed before (#151)** - The
@@ -41,11 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Snap the window the bar was opened over (#154)** - Left Half,
   Right Half, Maximise Window, Centre Window and Next Screen.
 - **Currencies at the day's rates (#155)** - `100 USD to EUR`,
-  `€20 in gbp`: the 31 currencies of the European Central Bank's daily
+  `€20 in gbp`: the currencies in the European Central Bank's daily
   rates, which are fetched at most once a day, and only once a whole
   conversion has been typed. The answer says which day's rates it
   used. It can be turned off in Settings, under Search.
-- **More units (#157)** - Pressure, energy, binary sizes (KiB to PiB),
+- **More units (#157)** - Pressure, energy, sizes counted in 1024s (KiB to PiB),
   and times from nanoseconds to years.
 - **Dates in the calculator (#158)** - `today + 45d`,
   `days until 2027-03-01`, `2027-03-01 - today`,
@@ -59,8 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `mod` carries on from it.
 - **Everything finds files on Windows (#163)** - While Everything
   (voidtools) is running, `f` finds files on every disk through it,
-  alongside the chosen folders, which still cover what it does not
-  index. Settings, under Files, says whether it is answering.
+  alongside the chosen folders, which still cover what Everything
+  leaves out, such as network drives. Settings, under Files, says whether it is answering.
 - **Spotlight finds files on the Mac (#164)** - `f` finds files across
   the home folder through Spotlight, alongside the chosen folders.
 - **Search by kind of file (#165)** - `f report .pdf` finds only PDFs,
@@ -71,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list: it is listed first, and kept past the history's limits, its
   expiry and Empty, until it is unpinned.
 - **Paste several clipboard entries at once (#169)** - In `cb`,
-  Shift+Enter marks an entry; Enter then pastes all those marked, one
+  Shift+Enter marks a text or files entry; Enter then pastes all those marked, one
   per line, in the order they were marked.
 - **Apps whose copies are never recorded (#170)** - Settings, under
   Clipboard: copies made in the apps listed, which start with the
@@ -79,11 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **KB to PB are now powers of 1000 (#157)** - As drives are sold, so
-  `1 gb to mb` is 1000, not 1024. KiB to PiB are the powers of 1024,
-  which is what Explorer calls KB.
-- **A number that fits a date is read as one (#158)** - `3/4/2026`
-  and `2026-12-08` are dates now, not sums. The answer writes the month
+- **KB to PB now count in 1000s (#157)** - As drives are sold, so
+  `1 gb to mb` is 1000, not 1024. KiB to PiB count in 1024s, which is
+  what Explorer calls KB.
+- **A number that fits a date is read as one (#158)** - `3/4/2026` is
+  now a date, where it used to be a division, and so is `2026-12-08`. The answer writes the month
   out, so a wrong reading shows.
 - **Up on an empty bar no longer wraps to the last row (#151)** - Once
   something has been opened, it puts back the query before instead.
@@ -92,10 +93,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A clipboard history that cannot be read is set aside, not written
-  over (#229)** - It started empty and the next copy replaced it,
-  pinned entries and their pictures too. It now goes to
-  `clipboard.json.unreadable`, as the settings already did, and its
-  pictures are kept while it is there. Usage counts that cannot be read
+  over (#229)** - It started empty and the next copy replaced it. It
+  now goes to `clipboard.json.unreadable`, as the settings already
+  did, and its pictures are kept while it is there. Usage counts that cannot be read
   go to `usage.json.unreadable`, no longer `.corrupt`.
 - **Wikipedia's keyword is `wiki` (#225)** - It was `w`, which lists
   open windows, so Wikipedia could not be searched by its keyword.
