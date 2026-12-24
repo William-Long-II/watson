@@ -469,6 +469,9 @@ class FilesSource implements SearchSource {
       if (_wanted == sought) _wanted = null;
       return true;
     }
+    final best = _Best(sought.limit);
+    // The same file found both ways is shown once.
+    final seen = <String>{};
     final finder = this.finder;
     if (_byFinder && finder != null) {
       final found = await finder.find(
@@ -479,24 +482,22 @@ class FilesSource implements SearchSource {
       );
       if (!identical(mine, _looking)) return false;
       if (found != null) {
-        return _answer(
-          sought,
-          _matched([...found, ..._walked(sought)], sought),
-        );
+        // The walk is looked through too, for folders it does not know.
+        _look(best, found, 0, found.length, sought, seen);
+      } else {
+        // Gone, or not answering, since it was ready: the walk answers.
+        _byFinder = false;
+        _sinceFailed
+          ..reset()
+          ..start();
       }
-      // Gone, or not answering, since it was ready: the walk answers.
-      _byFinder = false;
-      _sinceFailed
-        ..reset()
-        ..start();
     }
     final files = _files;
-    final best = _Best(sought.limit);
     for (var from = 0; from < files.length; from += _atATime) {
       final to = from + _atATime < files.length
           ? from + _atATime
           : files.length;
-      _look(best, files, from, to, sought);
+      _look(best, files, from, to, sought, seen);
       // Keys and frames waiting are seen to before the next part.
       await Future<void>.delayed(Duration.zero);
       if (!identical(mine, _looking) || !identical(files, _files)) {
@@ -506,9 +507,8 @@ class FilesSource implements SearchSource {
     return _answer(sought, best.hits);
   }
 
-  /// What the walk knows that [sought] fits, beside what [finder] found,
-  /// for folders it does not know: a short list only, looked through at
-  /// once. The same file twice is shown once.
+  /// What the walk knows that [sought] fits, shown beside what [finder]
+  /// found until it answers: a short list only, looked through at once.
   List<FileEntry> _walked(_Sought sought) {
     if (!_byFinder || _files.length > inOneGo) return const [];
     return [for (final (file, _) in _matched(_files, sought)) file];
@@ -535,13 +535,16 @@ class FilesSource implements SearchSource {
     List<FileEntry> files,
     int from,
     int to,
-    _Sought sought,
-  ) {
+    _Sought sought, [
+    Set<String>? seen,
+  ]) {
     for (var i = from; i < to; i++) {
       final file = files[i];
       if (!sought.fits(file)) continue;
       final match = _match(sought.words, file.key, scattered: sought.listing);
-      if (match != null) best.add(file, match);
+      if (match != null && (seen?.add(_samePath(file.path)) ?? true)) {
+        best.add(file, match);
+      }
     }
   }
 
@@ -556,14 +559,7 @@ class FilesSource implements SearchSource {
     _Sought sought,
   ) {
     final best = _Best(sought.limit);
-    final seen = <String>{};
-    for (final file in files) {
-      if (!sought.fits(file)) continue;
-      final match = _match(sought.words, file.key, scattered: sought.listing);
-      if (match != null && seen.add(_samePath(file.path))) {
-        best.add(file, match);
-      }
-    }
+    _look(best, files, 0, files.length, sought, {});
     return best.hits;
   }
 

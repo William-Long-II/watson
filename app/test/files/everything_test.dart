@@ -250,6 +250,20 @@ void main() {
       expect(titles('f report'), ['Asking Everything…']);
     });
 
+    test('a long walk is looked through once it has answered', () async {
+      source = FilesSource(
+        FakeFileCatalog()..files = [r'C:\walked\report walked.txt'],
+        finder: finder
+          ..files = [FileEntry(name: 'report.pdf', folder: r'D:\b')],
+        inOneGo: 0,
+      );
+      await source.scan(const [r'C:\walked']);
+      titles('f report');
+      expect(await source.answer(), isTrue);
+      // On a share it does not index, say: the walk still knows it.
+      expect(titles('f report'), ['report.pdf', 'report walked.txt']);
+    });
+
     test('names that differ only in case are one file, but on Linux', () async {
       finder.files = [
         FileEntry(name: 'Report.txt', folder: '/d'),
