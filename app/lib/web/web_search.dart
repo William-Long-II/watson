@@ -1,5 +1,6 @@
 /// A website that can be searched from the bar by typing its keyword
-/// and then the words to look for: `g flutter riverpod`.
+/// and then the words to look for: `g flutter riverpod`. An address
+/// without [placeholder] is a quicklink: its keyword alone opens it.
 class WebSearch {
   const WebSearch({
     required this.keyword,
@@ -43,14 +44,32 @@ class WebSearch {
   final String keyword;
   final String name;
 
-  /// The address of a results page, with [placeholder] for the words.
+  /// The address of a results page, with [placeholder] for the words,
+  /// or a page to open as it is.
   final String url;
+
+  /// Whether words typed after the keyword go into [url].
+  bool get takesWords => url.contains(placeholder);
+
+  /// The search offered for anything typed: the first of [searches]
+  /// that takes words, since a quicklink has nowhere to put them.
+  static WebSearch? offered(Iterable<WebSearch> searches) {
+    for (final search in searches) {
+      if (search.takesWords) return search;
+    }
+    return null;
+  }
 
   /// What is wrong with this entry, in words for the user; null when it
   /// can be used. [others] are the entries it must not clash with.
+  ///
+  /// [bare] are the keywords that answer alone, as scenes' and
+  /// snippets' do. A quicklink answers alone too, so it must not take
+  /// one; a search answers only with a space after it, so it may.
   String? problem(
     Iterable<WebSearch> others, {
     Set<String> reserved = const {},
+    Set<String> bare = const {},
   }) {
     if (keyword.isEmpty) return 'Give it a keyword to type, such as g.';
     if (keyword.contains(' ')) return 'A keyword cannot contain a space.';
@@ -61,15 +80,15 @@ class WebSearch {
     if (others.any((other) => other.keyword == keyword)) {
       return '“$keyword” is already the keyword for another search.';
     }
+    if (!takesWords && bare.contains(keyword)) {
+      return '“$keyword” is already the keyword for a scene or snippet.';
+    }
     if (name.isEmpty) return 'Give it a name, such as Google.';
     final address = Uri.tryParse(url);
     if (address == null ||
         !(address.isScheme('https') || address.isScheme('http')) ||
         address.host.isEmpty) {
       return 'The address must start with https:// or http://.';
-    }
-    if (!url.contains(placeholder)) {
-      return 'Put $placeholder in the address where the words go.';
     }
     return null;
   }

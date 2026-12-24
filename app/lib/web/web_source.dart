@@ -17,7 +17,7 @@ class WebSource implements SearchSource {
   /// The sites that can be searched, in the user's order.
   final List<WebSearch> searches;
 
-  /// Whether the first of [searches] is offered for every query.
+  /// Whether [WebSearch.offered] is offered for every query.
   final bool offerForAnything;
 
   /// A keyword search or a full address is what the user meant, so it
@@ -40,11 +40,15 @@ class WebSource implements SearchSource {
     final text = typed.trim();
     if (text.isEmpty) return const [];
 
-    // A keyword and its space, with the words still to come: say whose
-    // keyword it is now, not at the first letter.
-    if (typed.length > text.length && !lists.contains(text.toLowerCase())) {
+    final spaced = typed.length > text.length;
+    if (!lists.contains(text.toLowerCase())) {
       for (final search in searches) {
-        if (search.keyword == text.toLowerCase()) return [_ready(search)];
+        if (search.keyword != text.toLowerCase()) continue;
+        // A quicklink's keyword opens it, with or without its space.
+        if (!search.takesWords) return [_quicklink(search, spaced)];
+        // A keyword and its space, with the words still to come: say
+        // whose keyword it is now, not at the first letter.
+        if (spaced) return [_ready(search)];
       }
     }
     final results = <SearchResult>[];
@@ -55,6 +59,7 @@ class WebSource implements SearchSource {
       final terms = text.substring(space + 1).trim();
       for (final search in searches) {
         if (search.keyword != keyword || terms.isEmpty) continue;
+        if (!search.takesWords) continue; // A quicklink has no words.
         results.add(_searchResult(search, terms, meantScore));
       }
     }
@@ -74,8 +79,8 @@ class WebSource implements SearchSource {
       );
     }
 
-    if (results.isEmpty && offerForAnything && searches.isNotEmpty) {
-      final search = searches.first;
+    final search = offerForAnything ? WebSearch.offered(searches) : null;
+    if (results.isEmpty && search != null) {
       results.add(
         _searchResult(
           search,
@@ -105,6 +110,22 @@ class WebSource implements SearchSource {
       score: meantScore,
       remembered: false,
       exclusive: true,
+    );
+  }
+
+  /// The row for a quicklink's keyword. Alone, it leads but leaves
+  /// other matches for the word in view; with its space, it is all
+  /// there is, as a search's keyword is.
+  SearchResult _quicklink(WebSearch search, bool spaced) {
+    return SearchResult(
+      id: 'web:${search.keyword}:open',
+      title: 'Open ${search.name}',
+      subtitle: Uri.tryParse(search.url)?.host ?? search.url,
+      kind: ResultKind.web,
+      action: OpenUrl(search.url, label: 'Open'),
+      score: meantScore,
+      remembered: false,
+      exclusive: spaced,
     );
   }
 

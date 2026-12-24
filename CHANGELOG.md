@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Quicklinks (#188)** - A web search may now be an address with no
+  `{query}` in it, such as your inbox. Its keyword alone opens the
+  page, so it cannot share a keyword with a scene or a snippet. Add
+  one in Settings, Web searches, as any other search.
+
 ## [2.5.0] - 2026-12-24
 
 ### Added

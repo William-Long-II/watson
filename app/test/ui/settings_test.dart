@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:watson/clipboard/unrecorded_apps.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/scenes/scene.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
@@ -244,6 +245,8 @@ void main() {
     await tester.enterText(fields.at(0), 'so');
     await tester.enterText(fields.at(1), 'Stack Overflow');
     await tester.enterText(fields.at(2), 'stackoverflow.com/search?q={query}');
+    // Typing scrolls the field into view; let that finish first.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     expect(
@@ -268,6 +271,59 @@ void main() {
       fakes.settings.read().webSearches,
       hasLength(WebSearch.defaults.length),
     );
+  });
+
+  testWidgets('a quicklink and a scene or snippet cannot share a keyword', (
+    tester,
+  ) async {
+    final fakes = await pumpSettings(tester);
+    container.read(settingsProvider.notifier)
+      ..setScenes([
+        const Scene(name: 'Work', keyword: 'mail', steps: ['Calc']),
+      ])
+      ..setWebSearches([
+        const WebSearch(
+          keyword: 'inbox',
+          name: 'Inbox',
+          url: 'https://mail.example.com/inbox',
+        ),
+      ]);
+    await tester.tap(find.text('Web searches'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Put {query} where the words go, or leave it out to open the page '
+        'by its keyword alone.',
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+
+    var fields = find.byType(TextField, skipOffstage: false);
+    await tester.ensureVisible(fields.at(2));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(0), 'mail');
+    await tester.enterText(fields.at(1), 'Mail');
+    await tester.enterText(fields.at(2), 'https://mail.example.com/');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('“mail” is already the keyword for a scene or snippet.'),
+      findsOneWidget,
+    );
+    expect(fakes.settings.read().webSearches, hasLength(1));
+
+    await tester.tap(find.text('Snippets'));
+    await tester.pumpAndSettle();
+    fields = find.byType(TextField, skipOffstage: false);
+    await tester.enterText(fields.at(0), 'inbox');
+    await tester.enterText(fields.at(1), 'Inbox');
+    await tester.enterText(fields.at(2), 'Hello');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('“inbox” already means'), findsOneWidget);
+    expect(fakes.settings.read().snippets, isEmpty);
   });
 
   testWidgets('a snippet is added, changed and removed', (tester) async {
