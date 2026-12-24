@@ -34,6 +34,15 @@ void main() {
       }
     });
 
+    test('a name typed with .exe or .app is the program it names', () {
+      expect(isUnrecorded(['Vault.exe'], 'Vault'), isTrue);
+      expect(isUnrecorded(['Vault.app'], 'Vault'), isTrue);
+      expect(isUnrecorded(['Vault'], 'Vault.EXE'), isTrue);
+      expect(isUnrecorded(['1Password 7.exe'], '1Password'), isTrue);
+      expect(isUnrecorded(['Vault.exe'], 'Bank'), isFalse);
+      expect(isUnrecorded(['Vault.exe'], 'exe'), isFalse);
+    });
+
     test('a name is the whole name, not the start of one', () {
       expect(isUnrecorded(['KeePass'], 'KeePassXC'), isFalse);
       expect(isUnrecorded(['Pass'], 'Passwords'), isFalse);
@@ -78,6 +87,13 @@ void main() {
     expect(distinctApps(['KeePassXC', 'keepassxc', ' ', 'Vault', 'vault 2']), [
       'KeePassXC',
       'Vault',
+    ]);
+  });
+
+  test('distinctApps keeps two .exe names apart', () {
+    expect(distinctApps(['Vault.exe', 'Bank.exe', 'vault.app']), [
+      'Vault.exe',
+      'Bank.exe',
     ]);
   });
 

@@ -23,9 +23,10 @@ const usualUnrecordedApps = [
 ];
 
 /// Whether a copy made in [app] is kept out of the history by [apps].
-/// Case, spaces, dashes, a version at the end and a reverse-domain
-/// prefix do not count, so "keeper-password-manager", "1Password 7" and
-/// "org.keepassxc.KeePassXC" are found too.
+/// Case, spaces, dashes, a version at the end, a ".exe" or ".app" and a
+/// reverse-domain prefix do not count, so "keeper-password-manager",
+/// "1Password 7", "KeePassXC.exe" and "org.keepassxc.KeePassXC" are
+/// found too.
 bool isUnrecorded(Iterable<String> apps, String app) {
   final name = _plain(app);
   return name.isNotEmpty && apps.any((other) => _plain(other) == name);
@@ -40,11 +41,13 @@ List<String> distinctApps(Iterable<String> apps) {
   return kept;
 }
 
+final _program = RegExp(r'\.(exe|app)\s*$');
 final _version = RegExp(r'[\d.\s]+$');
 final _joins = RegExp(r'[\s_-]');
 
 String _plain(String name) {
-  final lower = name.toLowerCase();
+  // Without this, "Vault.exe" would come down to "exe".
+  final lower = name.toLowerCase().replaceFirst(_program, '');
   final bare = lower.replaceFirst(_version, '');
   // A name that is all digits keeps them.
   final named = bare.isEmpty ? lower : bare;
