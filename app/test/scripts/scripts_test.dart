@@ -12,6 +12,7 @@ import 'package:watson/scripts/scripts_source.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
 
 import '../support/fakes.dart';
@@ -98,7 +99,8 @@ void main() {
              {"type": "open_url", "url": "https://a.test/42",
               "label": "Open in browser"},
              {"type": "copy_clipboard", "content": "42", "label": " Copy number "},
-             {"type": "open_file", "path": "~/42.txt"}
+             {"type": "open_file", "path": "~/42.txt"},
+             {"type": "open_file", "path": "~/42.log", "label": "Open log"}
            ]}
         ]}''', home: r'C:\Users\sam').single;
 
@@ -106,7 +108,7 @@ void main() {
       expect(item.action.label, 'Open in browser');
       expect(
         [for (final action in item.more) action.label],
-        ['Copy number', 'Open'],
+        ['Copy number', 'Open', 'Open log'],
       );
       expect((item.more[0] as CopyText).text, '42');
       expect((item.more[1] as OpenPath).path, r'C:\Users\sam/42.txt');
@@ -514,6 +516,115 @@ void main() {
 
       expect(titles(), containsAll(['Case', 'Case Studies']));
       expect(fakes.scripts.runs, isEmpty);
+    });
+  });
+
+  group('in the window', () {
+    Future<Fakes> showRow(WidgetTester tester, String printed) async {
+      // The real window is 720 x 468 logical pixels and never resizes.
+      tester.view.physicalSize = const Size(720, 468);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fakes = Fakes()
+        ..settings.write(const Settings(webOffer: false, scripts: [_case]))
+        ..scripts.printed = (_) => printed;
+      final container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const WatsonApp(),
+        ),
+      );
+      await container.read(barControllerProvider.notifier).start();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'case big');
+      await tester.pumpAndSettle();
+      return fakes;
+    }
+
+    testWidgets('a long action list scrolls, keeping the chosen one in view', (
+      tester,
+    ) async {
+      final links = [
+        for (var i = 1; i <= 20; i++)
+          '{"type": "open_url", "url": "https://a.test/$i", '
+              '"label": "Link $i"}',
+      ];
+      final fakes = await showRow(
+        tester,
+        '{"version": 2, "items": [{"title": "Big", '
+        '"actions": [${links.join(', ')}]}]}',
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      final window = Offset.zero & const Size(720, 468);
+      final rows = tester.getRect(
+        find.descendant(
+          of: find.byType(ActionList),
+          matching: find.byType(ListView),
+        ),
+      );
+      bool inView(String label) {
+        final row = tester.getRect(
+          find.descendant(
+            of: find.byType(ActionList),
+            matching: find.text(label),
+          ),
+        );
+        return rows.contains(row.topLeft) && rows.contains(row.bottomRight);
+      }
+
+      expect(window.contains(rows.bottomRight), isTrue);
+      final search = tester.getRect(find.text('Search actions'));
+      expect(window.contains(search.bottomRight), isTrue);
+      expect(inView('Link 1'), isTrue);
+
+      // ↑ from the first comes round to the last, out of sight until now.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(inView('Link 20'), isTrue);
+      expect(
+        find.descendant(
+          of: find.byType(ActionList),
+          matching: find.text('Link 1'),
+        ),
+        findsNothing,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(fakes.opener.opened, ['https://a.test/20']);
+    });
+
+    testWidgets('a long label beside Enter is cut short on one line', (
+      tester,
+    ) async {
+      final label = ('Open the forecast for the whole of next week ' * 2)
+          .trim();
+      await showRow(
+        tester,
+        '{"version": 2, "items": [{"title": "London", '
+        '"actions": [{"type": "open_url", "url": "https://a.test/", '
+        '"label": "$label"}]}]}',
+      );
+
+      // An overflowing row would have failed the test already. The
+      // footer names it too, and must leave room for the hints after it.
+      final shown = find.text(label);
+      expect(shown, findsNWidgets(2));
+      for (final text in tester.widgetList<Text>(shown)) {
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+      }
+      for (final element in shown.evaluate()) {
+        expect(element.size!.width, lessThanOrEqualTo(160));
+      }
+      expect(find.text('Close'), findsOneWidget);
     });
   });
 

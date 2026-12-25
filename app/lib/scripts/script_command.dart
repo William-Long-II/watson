@@ -232,7 +232,9 @@ ScriptItem _item(Object? json, int number, String home) {
       _ => null,
     },
     // A script may give both, so that a Watson from before `actions`
-    // still has something for Enter; `actions` is the newer word.
+    // still has something for Enter; `actions` is the newer word. That
+    // Watson refuses version 2 output, so it reaches `action` only when
+    // the output says version 1, gives none or is a bare list.
     action:
         actions.firstOrNull ??
         (json['action'] == null

@@ -496,9 +496,11 @@ where `~` is your home folder), and may give a `label`, the name its
 action list shows in place of Open or Copy. `actions` lists what can
 be done with the item: Enter does the first, and the rest are in its
 action list (Ctrl+K, or Cmd+K on a Mac). Version 1 output, with a
-single `action` in place of the list, is still read; an item may give
-both, so that a Watson from before version 2 has `action`, and this
-one uses `actions`. With neither, Enter copies the title.
+single `action` in place of the list, is still read. An item may give
+both, and this Watson uses `actions`; but Watson 2.5.0 and older refuse
+version 2 output whole, so for them to use `action` the script must say
+`"version": 1`, leave `version` out or print the list alone. This
+Watson reads `actions` in all three. With neither, Enter copies the title.
 At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found. A script that fails,
 runs too long or prints something else gets one row saying so, and
