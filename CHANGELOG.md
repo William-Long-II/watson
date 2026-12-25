@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row at the right of the window: a picture file as a picture, the
   start of a text file, what a folder holds, a clipboard entry in full
   or a note's whole text. The list narrows to make room and the window
-  keeps its size. Ctrl+P again, or Esc, puts it away.
+  keeps its size. Ctrl+P again, or Esc, puts it away. A file is read
+  only once its row has stayed chosen a moment (#263), so rows passed
+  over are not, and never when OneDrive or iCloud keeps it only online,
+  as reading it would download it, nor when it is a named pipe or a
+  device rather than a file or folder.
 - **Preview text from a script (#182)** - A script's item may give
   `preview` text, which the preview pane shows for its row: a whole
   message, a file's text or anything longer than a row holds.

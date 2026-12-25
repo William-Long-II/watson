@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
+import 'package:watson/files/online_only.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/ui/preview.dart';
@@ -121,6 +122,113 @@ void main() {
     });
   });
 
+  group('reading a file to preview', () {
+    test('reads a real file or folder', () async {
+      final file = File('${folder.path}/todo.txt')..writeAsStringSync('milk');
+      expect(
+        await readFilePreview(file.path, onlineOnly: (_) => false),
+        isA<TextPreview>().having((t) => t.text, 'text', 'milk'),
+      );
+      expect(
+        await readFilePreview(folder.path, onlineOnly: (_) => false),
+        isA<PathsPreview>(),
+      );
+    });
+
+    test('reads nothing of a file or folder kept only online', () async {
+      final file = File('${folder.path}/todo.txt')..writeAsStringSync('milk');
+      final asked = <String>[];
+      bool online(String path) {
+        asked.add(path);
+        return true;
+      }
+
+      expect(await readFilePreview(file.path, onlineOnly: online), isNull);
+      expect(await readFilePreview(folder.path, onlineOnly: online), isNull);
+      expect(asked, [file.path, folder.path]);
+    });
+
+    test(
+      'never opens a named pipe, which would wait for a writer',
+      () async {
+        final pipe = '${folder.path}/pipe';
+        expect(Process.runSync('mkfifo', [pipe]).exitCode, 0);
+        final asked = <String>[];
+        final read = readFilePreview(
+          pipe,
+          onlineOnly: (path) {
+            asked.add(path);
+            return false;
+          },
+        );
+        expect(await read.timeout(const Duration(seconds: 5)), isNull);
+        expect(asked, isEmpty);
+      },
+      skip: Platform.isWindows
+          ? 'Windows has no named pipes in folders'
+          : false,
+    );
+  });
+
+  group('whether a file is kept only online', () {
+    test('is not so for an ordinary file, a folder or one not there', () {
+      final file = File('${folder.path}/a.txt')..writeAsStringSync('a');
+      expect(isOnlineOnly(file.path), isFalse);
+      expect(isOnlineOnly(folder.path), isFalse);
+      expect(isOnlineOnly('${folder.path}/gone.txt'), isFalse);
+    });
+
+    test('is so for a file Windows marks as offline, as a cloud folder '
+        'does', () {
+      final file = File('${folder.path}/a.txt')..writeAsStringSync('a');
+      expect(Process.runSync('attrib', ['+O', file.path]).exitCode, 0);
+      expect(isOnlineOnly(file.path), isTrue);
+    }, skip: Platform.isWindows ? false : 'Windows attributes');
+
+    test('is so for a long path Windows marks as offline', () {
+      var path = folder.path;
+      while (path.length < 300) {
+        path = '$path\\${'a' * 40}';
+      }
+      final file = File('$path\\a.txt')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('a');
+      final marked = Process.runSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "[IO.File]::SetAttributes('\\\\?\\${file.path}', "
+            "'Offline, Archive')",
+      ]);
+      expect(marked.exitCode, 0, reason: '${marked.stderr}');
+      expect(isOnlineOnly(file.path), isTrue);
+    }, skip: Platform.isWindows ? false : 'Windows attributes');
+
+    test('is so for a link to a file Windows marks as offline', () {
+      final file = File('${folder.path}/a.txt')..writeAsStringSync('a');
+      expect(Process.runSync('attrib', ['+O', file.path]).exitCode, 0);
+      final link = Link('${folder.path}/link.txt')..createSync(file.path);
+      expect(isOnlineOnly(link.path), isTrue);
+    }, skip: Platform.isWindows ? false : 'Windows attributes');
+
+    test("is so for OneDrive's own mark on Windows, not for an ordinary "
+        'file', () {
+      // What a file OneDrive keeps only online reports: recall on data
+      // access and archive. That mark cannot be set by hand.
+      expect(isWindowsOnlineOnly(0x400020), isTrue);
+      expect(isWindowsOnlineOnly(0x20), isFalse);
+    });
+
+    test("reads a file's flags on a Mac where they are", () {
+      // iCloud's mark cannot be set by hand, but hidden sits in the same
+      // flags, so it shows they are read from the right place.
+      final file = File('${folder.path}/a.txt')..writeAsStringSync('a');
+      expect(macFlags(file.path)! & macDataless, 0);
+      expect(Process.runSync('chflags', ['hidden', file.path]).exitCode, 0);
+      expect(macFlags(file.path)! & 0x8000, 0x8000);
+      expect(macFlags('${folder.path}/gone.txt'), isNull);
+    }, skip: Platform.isMacOS ? false : 'Mac file flags');
+  });
+
   group('the pane', () {
     /// Shows [result] and waits, for real, until [shown] is there: the
     /// file is read off the test's fake clock, at the disk's pace.
@@ -165,9 +273,11 @@ void main() {
     });
 
     testWidgets('draws a picture file as a picture', (tester) async {
+      final shot = File('${folder.path}/shot.PNG');
+      await tester.runAsync(() => writePng(shot, 10, 10));
       await pumpPane(
         tester,
-        row(ResultKind.file, OpenPath('${folder.path}/shot.PNG')),
+        row(ResultKind.file, OpenPath(shot.path)),
         find.byType(Image),
       );
       final image = tester.widget<Image>(find.byType(Image));
@@ -232,6 +342,37 @@ void main() {
       await tester.runAsync(() => writePng(shot, 200, 50));
       await pumpPane(tester, result, find.byType(Image));
       expect(await shownSize(), const Size(200, 50));
+    });
+
+    testWidgets('reads a file only once its row has stayed chosen a '
+        'moment, never one passed over', (tester) async {
+      final read = <String>[];
+      Future<void> show(String path) => tester.pumpWidget(
+        MaterialApp(
+          theme: watsonTheme(Palette.dark),
+          home: Scaffold(
+            body: PreviewPane(
+              result: row(ResultKind.file, OpenPath(path)),
+              readFile: (path) async {
+                read.add(path);
+                return TextPreview('from $path');
+              },
+            ),
+          ),
+        ),
+      );
+
+      await show('a.txt');
+      await tester.pump(previewWait ~/ 2);
+      await show('b.txt');
+      await tester.pump(previewWait - const Duration(milliseconds: 1));
+      expect(read, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(read, ['b.txt']);
+      expect(find.text('from b.txt'), findsOneWidget);
+      await tester.pump(previewWait * 4);
+      expect(read, ['b.txt']);
     });
 
     testWidgets('says there is nothing to preview for a file it cannot '

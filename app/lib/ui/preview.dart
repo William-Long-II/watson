@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../clipboard/clipboard_history.dart';
+import '../files/online_only.dart';
 import '../search/result.dart';
 import 'theme.dart';
 
@@ -73,6 +75,52 @@ const previewBytes = 16 * 1024;
 /// How many of a folder's entries are listed; the pane holds fewer.
 const _folderEntries = 60;
 
+/// How long a file row stays chosen before its file is read, so the
+/// rows passed over on the way to another are never read.
+const previewWait = Duration(milliseconds: 150);
+
+/// What the file or folder at [path] shows in the pane: a picture, the
+/// start of its text, or what a folder holds; null when it has nothing
+/// to show. Only a real file or folder is read, never a named pipe or
+/// a device, which may wait for ever, nor one kept only online, which
+/// would be downloaded.
+Future<Preview?> readFilePreview(
+  String path, {
+  bool Function(String path) onlineOnly = isOnlineOnly,
+}) async {
+  try {
+    final type = await FileSystemEntity.type(path);
+    if (type != FileSystemEntityType.file &&
+        type != FileSystemEntityType.directory) {
+      return null;
+    }
+    if (onlineOnly(path)) return null;
+    if (type == FileSystemEntityType.directory) {
+      // The first the OS gives, so a huge folder costs no more.
+      final names = <String>[];
+      await for (final child in Directory(path).list()) {
+        names.add(p.basename(child.path));
+        if (names.length == _folderEntries) break;
+      }
+      names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      return names.isEmpty ? null : PathsPreview(names);
+    }
+    final dot = path.lastIndexOf('.');
+    final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+    if (pictureExtensions.contains(extension)) {
+      // Flutter keeps a decoded picture by its path, so a file saved
+      // again under the same name would still show the old picture.
+      await _Picture.provider(path).evict();
+      return PicturePreview(path);
+    }
+    final text = await readTextStart(path);
+    return text == null || text.trim().isEmpty ? null : TextPreview(text);
+  } on FileSystemException {
+    // Gone, or not ours to read.
+    return null;
+  }
+}
+
 /// The start of the file at [path] as text, or null when it is not
 /// text: it holds a zero byte, or is not UTF-8, as text files in
 /// other encodings mostly are not either.
@@ -110,10 +158,18 @@ String cutText(String text) {
 
 /// The pane at the right of the list that shows the chosen row.
 class PreviewPane extends StatelessWidget {
-  const PreviewPane({super.key, required this.result});
+  const PreviewPane({
+    super.key,
+    required this.result,
+    this.readFile = readFilePreview,
+  });
 
   /// The chosen row; null when there are no rows.
   final SearchResult? result;
+
+  /// Reads a file row's file, [previewWait] after it is chosen.
+  @visibleForTesting
+  final Future<Preview?> Function(String path) readFile;
 
   static const width = 300.0;
 
@@ -133,7 +189,11 @@ class PreviewPane extends StatelessWidget {
             TextPreview(:final text) => _Text(text),
             PicturePreview(:final path) => _Picture(path),
             PathsPreview(:final paths) => _Text(paths.join('\n')),
-            FilePreview(:final path) => _File(key: ValueKey(path), path: path),
+            FilePreview(:final path) => _File(
+              key: ValueKey(path),
+              path: path,
+              read: readFile,
+            ),
           },
         ),
       ),
@@ -201,45 +261,33 @@ class _Picture extends StatelessWidget {
   }
 }
 
-/// A file read once, when it is first shown.
+/// A file read once, [previewWait] after it is first shown; never
+/// when another row is chosen before then.
 class _File extends StatefulWidget {
-  const _File({super.key, required this.path});
+  const _File({super.key, required this.path, required this.read});
 
   final String path;
+  final Future<Preview?> Function(String path) read;
 
   @override
   State<_File> createState() => _FileState();
 }
 
 class _FileState extends State<_File> {
-  late final Future<Preview?> _read = _readFile(widget.path);
+  final _shown = Completer<Preview?>();
+  late final Future<Preview?> _read = _shown.future;
+  late final Timer _wait;
 
-  static Future<Preview?> _readFile(String path) async {
-    try {
-      if (await FileSystemEntity.isDirectory(path)) {
-        // The first the OS gives, so a huge folder costs no more.
-        final names = <String>[];
-        await for (final child in Directory(path).list()) {
-          names.add(p.basename(child.path));
-          if (names.length == _folderEntries) break;
-        }
-        names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-        return names.isEmpty ? null : PathsPreview(names);
-      }
-      final dot = path.lastIndexOf('.');
-      final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-      if (pictureExtensions.contains(extension)) {
-        // Flutter keeps a decoded picture by its path, so a file saved
-        // again under the same name would still show the old picture.
-        await _Picture.provider(path).evict();
-        return PicturePreview(path);
-      }
-      final text = await readTextStart(path);
-      return text == null || text.trim().isEmpty ? null : TextPreview(text);
-    } on FileSystemException {
-      // Gone, or not ours to read.
-      return null;
-    }
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(previewWait, () => _shown.complete(widget.read(widget.path)));
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
   }
 
   @override
