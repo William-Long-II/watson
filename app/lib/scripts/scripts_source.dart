@@ -3,6 +3,7 @@ import 'dart:async';
 import '../platform/platform.dart';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
+import '../search/shorten.dart';
 import '../search/source.dart';
 import 'script_command.dart';
 
@@ -477,7 +478,7 @@ class ScriptsSource implements SearchSource {
     return SearchResult(
       id: 'script:${command.keyword}:error',
       title: title ?? '${command.name} did not work',
-      subtitle: first.length <= 200 ? first : '${first.substring(0, 199)}…',
+      subtitle: shorten(first, 200),
       kind: ResultKind.script,
       action: CopyText(message),
       score: listScore - place,

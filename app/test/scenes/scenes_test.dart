@@ -138,6 +138,13 @@ void main() {
       );
     });
 
+    test('a long list of steps is cut, never inside an emoji', () {
+      final long = ScenesSource([
+        Scene(name: 'Long', steps: ['${'a' * 78}😀', 'more']),
+      ]);
+      expect(long.search('long').single.subtitle, '${'a' * 78}…');
+    });
+
     test('but not by letters scattered through it', () {
       expect(titles('mgk'), isEmpty);
       expect(titles(''), isEmpty);

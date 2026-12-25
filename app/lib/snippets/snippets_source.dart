@@ -1,5 +1,6 @@
 import '../search/fuzzy.dart';
 import '../search/result.dart';
+import '../search/shorten.dart';
 import '../search/source.dart';
 import 'snippet.dart';
 
@@ -119,6 +120,6 @@ class SnippetsSource implements SearchSource {
   /// [text] on one line and short enough for a row.
   static String _preview(String text) {
     final line = text.trim().replaceAll(_whitespace, ' ');
-    return line.length <= 80 ? line : '${line.substring(0, 79)}…';
+    return shorten(line, 80);
   }
 }

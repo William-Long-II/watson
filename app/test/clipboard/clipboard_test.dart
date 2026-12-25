@@ -138,6 +138,11 @@ void main() {
       expect((result.action as PasteText).text, text);
     });
 
+    test('a long entry is cut for its row, never inside an emoji', () {
+      history.addText('${'a' * 118}😀 and more');
+      expect(source.search('cb').single.title, '${'a' * 118}…');
+    });
+
     test('says how long ago and how many lines', () {
       history.addText('a\nb\nc');
       clock = clock.add(const Duration(minutes: 5));

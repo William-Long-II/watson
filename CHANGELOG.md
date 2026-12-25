@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per line, and each is listed as it arrives, for a script slower than
   a keystroke. While you type on, the rows already shown stay until the
   new words have rows of their own. One JSON document still works.
+  A script stopped for running too long keeps the rows it had printed,
+  with a last row saying it was stopped (#258).
 - **Quicklinks (#188)** - A web search may now be an address with no
   `{query}` in it, such as your inbox. Its keyword alone opens the
   page, so it cannot share a keyword with a scene or a snippet. Add
@@ -78,6 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script cut in the middle of an emoji, as JavaScript's `slice` can,
   stopped its row being drawn. The half now shows as `�`, in preview
   text too.
+- **A long line with an emoji at its cut is drawn** - A clipboard
+  entry, snippet, scene or script error long enough to be cut for its
+  row, with an emoji where it was cut, stopped that row being drawn.
+  The emoji is now left out whole.
+- **A script ended on Windows ends what it started (#183)** - A batch
+  file that ran too long, or was no longer wanted, was ended, but a
+  program it had started went on running.
 
 ## [2.5.0] - 2026-12-24
 
@@ -176,9 +185,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again with the keyword `wiki` and the address
   `https://en.wikipedia.org/w/index.php?search={query}`. Restore is not
   the way, since it also takes away the searches you added.
-- **A script ended on Windows ends what it started (#183)** - A batch
-  file that ran too long, or was no longer wanted, was ended, but a
-  program it had started went on running.
 
 ## [2.4.5] - 2026-12-07
 

@@ -968,6 +968,14 @@ void main() {
       );
     });
 
+    test('a long failure is cut for its row, never inside an emoji', () async {
+      runner.failure = '${'a' * 198}😀 and more';
+      source.search('case x');
+      await source.answer();
+
+      expect(source.search('case x').single.subtitle, '${'a' * 198}…');
+    });
+
     test('so is output that cannot be read', () async {
       runner.printed = (_) => 'not json';
       source.search('case x');
