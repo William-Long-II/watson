@@ -219,14 +219,14 @@ void main() {
         ],
       );
       // Those Everything kept before and the walk does not are gone.
-      final paths = [
+      final files = [
         for (final f in found)
-          if (!f.isFolder) f.path,
+          if (!f.isFolder) (f.folder, f.name),
       ];
-      expect(paths, isNot(contains(r'C:\a\Thumbs.db')));
-      expect(paths, isNot(contains(r'C:\a\old.TMP')));
-      expect(paths, isNot(contains(r'C:\a\.git\b\inside.txt')));
-      expect(paths, contains(r'C:\a\node_modules_old\b\inside.txt'));
+      expect(files, isNot(contains((r'C:\a', 'Thumbs.db'))));
+      expect(files, isNot(contains((r'C:\a', 'old.TMP'))));
+      expect(files, isNot(contains((r'C:\a\.git\b', 'inside.txt'))));
+      expect(files, contains((r'C:\a\node_modules_old\b', 'inside.txt')));
     });
 
     test('folders beside each other share one string', () {
