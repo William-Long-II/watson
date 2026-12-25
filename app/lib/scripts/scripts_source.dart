@@ -7,8 +7,10 @@ import '../search/source.dart';
 import 'script_command.dart';
 
 /// Shows what the user's scripts print. A script takes time, so
-/// [search] answers with what the last run for the same words gave, or
-/// a row saying it is running; [answer] does the run.
+/// [search] answers with what the last run for the same words gave, the
+/// items a run printing a line at a time has printed so far, what was
+/// last shown for other words, or a row saying it is running; [answer]
+/// does the run.
 class ScriptsSource implements SearchSource {
   ScriptsSource(
     this._runner, {
@@ -49,6 +51,14 @@ class ScriptsSource implements SearchSource {
   /// What [_running] is a run for.
   _Asked? _asking;
 
+  /// The rows [_asking] has printed so far, a line at a time.
+  List<SearchResult>? _partial;
+
+  /// What [search] last showed for a script that runs as you type, so
+  /// that while its run for other words starts those rows stay rather
+  /// than flash away.
+  (ScriptCommand, List<SearchResult>)? _lastShown;
+
   /// The run Enter last started, and what it gave once it has ended.
   _Asked? _entered;
   List<SearchResult>? _enteredAnswer;
@@ -57,6 +67,9 @@ class ScriptsSource implements SearchSource {
   /// shown: the same words typed again show the run going on, rather
   /// than offer to start a second.
   final _going = <_Asked>{};
+
+  /// The rows each of [_going] has printed so far, a line at a time.
+  final _goingRows = <_Asked, List<SearchResult>>{};
 
   /// The paths [newIconPaths] has already given.
   final _iconsGiven = <String>{};
@@ -69,10 +82,14 @@ class ScriptsSource implements SearchSource {
     _running?.complete();
     _running = null;
     _asking = null;
+    _partial = null;
   }
 
   /// Forgets every answer, so a list is asked for afresh.
-  void forget() => _answers.clear();
+  void forget() {
+    _answers.clear();
+    _lastShown = null;
+  }
 
   /// The files whose OS icon a row shows, now or once typed, that this
   /// has not given before: each is read once, even one the OS has no
@@ -81,7 +98,7 @@ class ScriptsSource implements SearchSource {
     final paths = {
       for (final command in commands)
         if (_defaultIcon(command) case ScriptFileIcon(:final path)) path,
-      for (final rows in [..._answers.values, ?_enteredAnswer])
+      for (final rows in [..._answers.values, ?_enteredAnswer, ?_partial])
         for (final row in rows) ?row.iconPath,
     };
     return [
@@ -108,13 +125,23 @@ class ScriptsSource implements SearchSource {
         typed.substring(command.keyword.length).trim(),
       );
       _keepEntered(asked);
-      if (command.onEnter) return _toEnter(asked);
-      if (_answers[asked] case final answer?) return answer;
+      if (command.onEnter) {
+        _lastShown = null;
+        return _toEnter(asked);
+      }
+      if (_answers[asked] case final answer?) return _show(command, answer);
       _wanted = asked;
+      if (asked == _asking && _partial != null) {
+        return _show(command, _partial!);
+      }
+      if (_lastShown case (final shown, final rows) when shown == command) {
+        return [for (final row in rows) _kept(row)];
+      }
       return [_runningRow(command)];
     }
 
     _keepEntered(null);
+    _lastShown = null;
     final words = lower.trim();
     if (words.isEmpty) return const [];
     final results = <SearchResult>[];
@@ -141,6 +168,28 @@ class ScriptsSource implements SearchSource {
     return results;
   }
 
+  /// [row], given for the words typed before, kept on screen while the
+  /// run for the words typed now has none: it says so, and does nothing,
+  /// as what it would do is for those other words.
+  SearchResult _kept(SearchResult row) => SearchResult(
+    id: '$keptRowPrefix${row.id}',
+    title: row.title,
+    subtitle: 'Waiting for the new words…',
+    kind: row.kind,
+    action: const NoAction(),
+    score: row.score,
+    iconPath: row.iconPath,
+    picturePath: row.picturePath,
+    emoji: row.emoji,
+    remembered: false,
+    exclusive: true,
+  );
+
+  List<SearchResult> _show(ScriptCommand command, List<SearchResult> rows) {
+    _lastShown = (command, rows);
+    return rows;
+  }
+
   /// Lets go of the run Enter started unless [asked] is what it was
   /// started for: it is shown only while its words stay typed, so the
   /// same words typed again offer to run it again. The run itself goes
@@ -161,7 +210,8 @@ class ScriptsSource implements SearchSource {
     if (_going.lookup(asked) case final going?) {
       // Shown again: its end is shown as if it had never been let go.
       _entered = going;
-      return [_runningRow(command)];
+      _enteredAnswer = _goingRows[going];
+      return _enteredAnswer ?? [_runningRow(command)];
     }
     final icon = _shown(_defaultIcon(command));
     return [
@@ -202,7 +252,14 @@ class ScriptsSource implements SearchSource {
   /// are typed again after something else. Says how it ended:
   /// [EnterRun.replaced] when what it gave is not to be shown, since
   /// other words are typed or Enter started another run.
-  Future<EnterRun> enter(String keyword, String words) async {
+  ///
+  /// [onMore] is called each time a run printing a line at a time has
+  /// printed more items, while they are shown.
+  Future<EnterRun> enter(
+    String keyword,
+    String words, {
+    void Function()? onMore,
+  }) async {
     final command = commands
         .where((command) => command.keyword == keyword)
         .firstOrNull;
@@ -212,9 +269,21 @@ class ScriptsSource implements SearchSource {
     _going.add(asked);
     final List<SearchResult>? results;
     try {
-      results = await _run(asked, enterTimeout, Completer<void>().future);
+      results = await _run(
+        asked,
+        enterTimeout,
+        Completer<void>().future,
+        onRows: (rows) {
+          // Kept while not shown, for its words typed again.
+          _goingRows[asked] = rows;
+          if (!identical(_entered, asked)) return;
+          _enteredAnswer = rows;
+          onMore?.call();
+        },
+      );
     } finally {
       _going.remove(asked);
+      _goingRows.remove(asked);
     }
     if (!identical(_entered, asked)) return EnterRun.replaced;
     final done = results == null;
@@ -237,7 +306,11 @@ class ScriptsSource implements SearchSource {
   /// Runs the script the last [search] was waiting for, once typing has
   /// rested. True when there is now an answer for it to show; false
   /// when nothing was wanted, or something else was typed meanwhile.
-  Future<bool> answer() async {
+  ///
+  /// A script printing a line at a time has its items shown as they
+  /// come: [onMore] is called each time there are more, while the same
+  /// words are wanted.
+  Future<bool> answer({void Function()? onMore}) async {
     final asked = _wanted;
     if (asked == null) return false;
     // Asked again while the run is on its way: that run will do.
@@ -246,15 +319,26 @@ class ScriptsSource implements SearchSource {
     _running?.complete();
     final stop = _running = Completer<void>();
     _asking = asked;
+    _partial = null;
     if (pause > Duration.zero) await Future<void>.delayed(pause);
     if (stop.isCompleted) return false;
 
     final results =
-        await _run(asked, timeout, stop.future) ??
+        await _run(
+          asked,
+          timeout,
+          stop.future,
+          onRows: (rows) {
+            if (stop.isCompleted) return;
+            _partial = rows;
+            if (_wanted == asked) onMore?.call();
+          },
+        ) ??
         [_foundNothing(asked.command)];
     if (stop.isCompleted) return false;
     _running = null;
     _asking = null;
+    _partial = null;
     // Enough for going back over what was just typed.
     if (_answers.length >= 20) _answers.remove(_answers.keys.first);
     _answers[asked] = results;
@@ -262,12 +346,39 @@ class ScriptsSource implements SearchSource {
   }
 
   /// Runs [asked] and gives its rows, or a row saying what went wrong;
-  /// null when it printed nothing.
+  /// null when it printed nothing. A script printing a line at a time
+  /// has [onRows] given its rows so far each time it prints more.
   Future<List<SearchResult>?> _run(
     _Asked asked,
     Duration timeout,
-    Future<void> stop,
-  ) async {
+    Future<void> stop, {
+    required void Function(List<SearchResult> rows) onRows,
+  }) async {
+    var given = 0;
+    // False once nothing more printed can change the rows before the
+    // end, so a long output is not read over and over for nothing.
+    bool more(String printed) {
+      // A document, read whole once the run ends.
+      if (!scriptPrintsLines(printed)) return false;
+      final List<ScriptItem> items;
+      try {
+        items = parseScriptOutput(
+          printed,
+          home: home,
+          folder: asked.command.folder,
+        );
+      } on ScriptFailure {
+        // Said once the run ends, as whatever is wrong is still there.
+        return false;
+      }
+      if (items.length > given) {
+        given = items.length;
+        onRows(_rows(asked.command, items));
+      }
+      // Past the most shown, more lines change nothing.
+      return given < scriptItemLimit;
+    }
+
     try {
       final (:program, :arguments) = asked.command.invocation;
       final printed = await _runner.run(
@@ -276,6 +387,7 @@ class ScriptsSource implements SearchSource {
         query: asked.words,
         timeout: timeout,
         stop: stop,
+        onLines: more,
       );
       final items = parseScriptOutput(
         printed,
@@ -340,6 +452,9 @@ class ScriptsSource implements SearchSource {
     );
   }
 }
+
+/// How the id of a row kept from words typed before starts.
+const keptRowPrefix = 'kept:';
 
 /// Where a row finds [icon]: a file the OS gives the icon of, a
 /// picture, or a character.
