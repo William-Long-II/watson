@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own icon is shown. A script may also be given an icon in Settings,
   shown by its rows that give none. A missing or broken icon shows the
   usual Scripts icon.
+- **Scripts that run on Enter (#183)** - A script may be set in
+  Settings to run once, when Enter is pressed, rather than as you
+  type: for one that does something rather than lists something. It
+  may take up to a minute. If it prints nothing, the bar closes when
+  it is done.
 - **Quicklinks (#188)** - A web search may now be an address with no
   `{query}` in it, such as your inbox. Its keyword alone opens the
   page, so it cannot share a keyword with a scene or a snippet. Add

@@ -260,7 +260,8 @@ Done:
   Settings, one on each line, found by name or by a keyword of their
   own, or listed with `sc` and a space; Enter opens them all in order
 - Script commands: a keyword runs a script of your own with what is
-  typed after it, and the JSON it prints becomes the list
+  typed after it, and the JSON it prints becomes the list; or, set so,
+  runs it once on Enter, for a script that does something
 - Open windows by title or app, and the tabs of Chrome, Edge, Brave,
   Firefox, Vivaldi and Opera by title; `w` and a space lists them
   all, the last used first; Enter switches
@@ -462,6 +463,14 @@ the newest. What the workflow needs set up is written at its top.
 A script command gives a keyword to a script of your own. Typing the
 keyword, a space and some words runs the script and lists what it
 prints. Add one in Settings under Scripts.
+
+A script that does something rather than lists something, such as
+turning the lights off, can be set in Settings to run only when Enter
+is pressed. Typing its keyword then offers to run it with the words
+typed, and Enter runs it once. It may take up to a minute, and is not
+stopped by typing on or by the bar closing. If it prints nothing, the
+bar closes when it ends; if it prints items, they are listed as any
+script's are, while the same words are still typed.
 
 The words are the script's last argument and are also in
 `WATSON_QUERY`. On Windows a batch file, or anything else `cmd` has to

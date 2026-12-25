@@ -507,6 +507,9 @@ class FakeScriptRunner implements ScriptRunner {
   /// Each run, as the program, its arguments and the query.
   final runs = <List<String>>[];
 
+  /// How long each run was allowed.
+  final timeouts = <Duration>[];
+
   @override
   Future<String> run(
     String program,
@@ -516,6 +519,7 @@ class FakeScriptRunner implements ScriptRunner {
     Future<void>? stop,
   }) async {
     runs.add([program, ...arguments, query]);
+    timeouts.add(timeout);
     unawaited(stop?.then((_) => stops++));
     await hold?.future;
     if (surprise case final surprise?) throw surprise;

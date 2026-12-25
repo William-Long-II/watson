@@ -15,6 +15,7 @@ class ScriptsSource implements SearchSource {
     this.home = '',
     this.pause = const Duration(milliseconds: 200),
     this.timeout = const Duration(seconds: 5),
+    this.enterTimeout = const Duration(minutes: 1),
   });
 
   final ScriptRunner _runner;
@@ -27,6 +28,9 @@ class ScriptsSource implements SearchSource {
 
   /// How long a script may take.
   final Duration timeout;
+
+  /// How long a script run by Enter may take.
+  final Duration enterTimeout;
 
   /// The scripts, in the order Settings lists them.
   List<ScriptCommand> commands = const [];
@@ -44,6 +48,10 @@ class ScriptsSource implements SearchSource {
 
   /// What [_running] is a run for.
   _Asked? _asking;
+
+  /// The run Enter last started, and what it gave once it has ended.
+  _Asked? _entered;
+  List<SearchResult>? _enteredAnswer;
 
   /// The paths [newIconPaths] has already given.
   final _iconsGiven = <String>{};
@@ -68,7 +76,7 @@ class ScriptsSource implements SearchSource {
     final paths = {
       for (final command in commands)
         if (_defaultIcon(command) case ScriptFileIcon(:final path)) path,
-      for (final rows in _answers.values)
+      for (final rows in [..._answers.values, ?_enteredAnswer])
         for (final row in rows) ?row.iconPath,
     };
     return [
@@ -94,21 +102,14 @@ class ScriptsSource implements SearchSource {
         command,
         typed.substring(command.keyword.length).trim(),
       );
+      _keepEntered(asked);
+      if (command.onEnter) return _toEnter(asked);
       if (_answers[asked] case final answer?) return answer;
       _wanted = asked;
-      return [
-        SearchResult(
-          id: 'script:${command.keyword}:running',
-          title: 'Running ${command.name}…',
-          kind: ResultKind.script,
-          action: const NoAction(),
-          score: listScore,
-          remembered: false,
-          exclusive: true,
-        ),
-      ];
+      return [_runningRow(command)];
     }
 
+    _keepEntered(null);
     final words = lower.trim();
     if (words.isEmpty) return const [];
     final results = <SearchResult>[];
@@ -135,6 +136,87 @@ class ScriptsSource implements SearchSource {
     return results;
   }
 
+  /// Lets go of the run Enter started unless [asked] is what it was
+  /// started for: it is shown only while its words stay typed, so the
+  /// same words typed again offer to run it again. The run itself goes
+  /// on.
+  void _keepEntered(_Asked? asked) {
+    if (asked == _entered) return;
+    _entered = null;
+    _enteredAnswer = null;
+  }
+
+  /// The row for a script that runs on Enter: one that offers to run
+  /// it, one saying it is running, or what its run gave.
+  List<SearchResult> _toEnter(_Asked asked) {
+    final command = asked.command;
+    if (asked == _entered) {
+      return _enteredAnswer ?? [_runningRow(command)];
+    }
+    final icon = _shown(_defaultIcon(command));
+    return [
+      SearchResult(
+        id: 'script:${command.keyword}:run',
+        title: 'Run ${command.name}',
+        subtitle: asked.words.isEmpty
+            ? 'Enter runs it'
+            : 'Enter runs it with “${asked.words}”',
+        kind: ResultKind.script,
+        action: RunScript(command.keyword, asked.words),
+        score: listScore,
+        iconPath: icon.file,
+        picturePath: icon.picture,
+        emoji: icon.emoji,
+        remembered: false,
+        exclusive: true,
+      ),
+    ];
+  }
+
+  SearchResult _runningRow(ScriptCommand command) => SearchResult(
+    id: 'script:${command.keyword}:running',
+    title: 'Running ${command.name}…',
+    kind: ResultKind.script,
+    action: const NoAction(),
+    score: listScore,
+    remembered: false,
+    exclusive: true,
+  );
+
+  /// Runs the script command with [keyword] with [words], as Enter on
+  /// its row asks. It is not stopped by what is typed next or by the
+  /// bar closing, since it may be part way through doing something;
+  /// only by [enterTimeout].
+  ///
+  /// Until it ends, [search] shows it running. Says how it ended:
+  /// [EnterRun.replaced] when what it gave is not to be shown, since
+  /// other words were typed or Enter started another run.
+  Future<EnterRun> enter(String keyword, String words) async {
+    final command = commands
+        .where((command) => command.keyword == keyword)
+        .firstOrNull;
+    if (command == null) return EnterRun.replaced;
+    final asked = _entered = _Asked(command, words);
+    _enteredAnswer = null;
+    final results = await _run(asked, enterTimeout, Completer<void>().future);
+    if (!identical(_entered, asked)) return EnterRun.replaced;
+    final done = results == null;
+    _enteredAnswer =
+        results ??
+        [
+          SearchResult(
+            id: 'script:${command.keyword}:done',
+            title: '${command.name} is done',
+            kind: ResultKind.script,
+            action: const NoAction(),
+            score: listScore,
+            remembered: false,
+            exclusive: true,
+          ),
+        ];
+    return done ? EnterRun.done : EnterRun.listed;
+  }
+
   /// Runs the script the last [search] was waiting for, once typing has
   /// rested. True when there is now an answer for it to show; false
   /// when nothing was wanted, or something else was typed meanwhile.
@@ -150,27 +232,9 @@ class ScriptsSource implements SearchSource {
     if (pause > Duration.zero) await Future<void>.delayed(pause);
     if (stop.isCompleted) return false;
 
-    List<SearchResult> results;
-    try {
-      final (:program, :arguments) = asked.command.invocation;
-      final printed = await _runner.run(
-        program,
-        arguments,
-        query: asked.words,
-        timeout: timeout,
-        stop: stop.future,
-      );
-      results = _rows(
-        asked.command,
-        parseScriptOutput(printed, home: home, folder: asked.command.folder),
-      );
-    } on ScriptFailure catch (failure) {
-      results = [_failed(asked.command, failure.message)];
-    } on Exception catch (error) {
-      // Said, as any other failure is: left unsaid, the row would go
-      // on saying the script is running.
-      results = [_failed(asked.command, 'It could not be run: $error')];
-    }
+    final results =
+        await _run(asked, timeout, stop.future) ??
+        [_foundNothing(asked.command)];
     if (stop.isCompleted) return false;
     _running = null;
     _asking = null;
@@ -180,20 +244,48 @@ class ScriptsSource implements SearchSource {
     return _wanted == asked;
   }
 
-  List<SearchResult> _rows(ScriptCommand command, List<ScriptItem> items) {
-    if (items.isEmpty) {
-      return [
-        SearchResult(
-          id: 'script:${command.keyword}:none',
-          title: '${command.name} found nothing',
-          kind: ResultKind.script,
-          action: const NoAction(),
-          score: listScore,
-          remembered: false,
-          exclusive: true,
-        ),
-      ];
+  /// Runs [asked] and gives its rows, or a row saying what went wrong;
+  /// null when it printed nothing.
+  Future<List<SearchResult>?> _run(
+    _Asked asked,
+    Duration timeout,
+    Future<void> stop,
+  ) async {
+    try {
+      final (:program, :arguments) = asked.command.invocation;
+      final printed = await _runner.run(
+        program,
+        arguments,
+        query: asked.words,
+        timeout: timeout,
+        stop: stop,
+      );
+      final items = parseScriptOutput(
+        printed,
+        home: home,
+        folder: asked.command.folder,
+      );
+      return items.isEmpty ? null : _rows(asked.command, items);
+    } on ScriptFailure catch (failure) {
+      return [_failed(asked.command, failure.message)];
+    } on Exception catch (error) {
+      // Said, as any other failure is: left unsaid, the row would go
+      // on saying the script is running.
+      return [_failed(asked.command, 'It could not be run: $error')];
     }
+  }
+
+  SearchResult _foundNothing(ScriptCommand command) => SearchResult(
+    id: 'script:${command.keyword}:none',
+    title: '${command.name} found nothing',
+    kind: ResultKind.script,
+    action: const NoAction(),
+    score: listScore,
+    remembered: false,
+    exclusive: true,
+  );
+
+  List<SearchResult> _rows(ScriptCommand command, List<ScriptItem> items) {
     final standing = _defaultIcon(command);
     return [
       for (final (index, item) in items.indexed)
@@ -253,4 +345,17 @@ class _Asked {
 
   @override
   int get hashCode => Object.hash(command, words);
+}
+
+/// How a run Enter started ended.
+enum EnterRun {
+  /// It gave rows to show, or a row saying what went wrong.
+  listed,
+
+  /// It printed nothing: it has done what it does.
+  done,
+
+  /// Other words were typed, or Enter started another run, before it
+  /// ended; what it gave is not shown.
+  replaced,
 }
