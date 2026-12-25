@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,9 @@ void main() {
   const runner = ProcessScriptRunner();
   final folder = Directory('../examples/scripts').absolute;
 
+  /// What the last [run] printed.
+  var printed = '';
+
   Future<List<ScriptItem>?> run(String name, String words) async {
     final script = File('${folder.path}/$name').absolute.path;
     final (:program, :arguments) = invocationFor(script, '');
@@ -20,7 +24,7 @@ void main() {
     final programs = [program, if (program == 'powershell') 'pwsh'];
     for (final (index, program) in programs.indexed) {
       try {
-        final printed = await runner.run(
+        printed = await runner.run(
           program,
           arguments,
           query: words,
@@ -47,7 +51,8 @@ void main() {
     final page = File('${folder.path}/README.md').readAsStringSync();
     final scripts = [
       for (final file in folder.listSync().whereType<File>())
-        if (!file.path.endsWith('README.md')) file.uri.pathSegments.last,
+        if (RegExp(r'\.(py|js|ps1|sh)$').hasMatch(file.path))
+          file.uri.pathSegments.last,
     ];
     expect(scripts, isNotEmpty);
     for (final script in scripts) {
@@ -107,20 +112,68 @@ void main() {
   });
 
   test('password makes passwords as long as asked for', () async {
-    final items = await run('password.sh', '12');
+    final items = await run('password.py', '12');
     if (items == null) return;
     expect(items, hasLength(5));
     for (final item in items) {
       expect(item.title, hasLength(12));
     }
+    expect(items.map((item) => item.title).toSet(), hasLength(5));
   });
 
   test('password gives the usual length for a very long number', () async {
-    final items = await run('password.sh', '12345678901234567890123');
+    final items = await run('password.py', '12345678901234567890123');
     if (items == null) return;
     expect(items, hasLength(5));
     for (final item in items) {
       expect(item.title, hasLength(20));
     }
+  });
+
+  group('todo, run on Enter', () {
+    final list = File('${folder.path}/todo.txt');
+    setUp(() {
+      if (list.existsSync()) list.deleteSync();
+    });
+    tearDown(() {
+      if (list.existsSync()) list.deleteSync();
+    });
+
+    test('adds the words to its list and prints nothing', () async {
+      final items = await run('todo.sh', 'buy "oat" milk');
+      if (items == null) return;
+      expect(printed.trim(), isEmpty);
+      expect(list.readAsStringSync(), 'buy "oat" milk\n');
+    });
+
+    test('with no words lists the to-dos, a row a line', () async {
+      list.writeAsStringSync('buy "oat" milk\ncall C:\\home\n');
+      final items = await run('todo.sh', '');
+      if (items == null) return;
+      expect(printed.trim().split('\n'), hasLength(2));
+      expect(titles(items), ['buy "oat" milk', r'call C:\home']);
+    });
+
+    test('with no words and nothing on the list says so', () async {
+      final items = await run('todo.sh', '');
+      if (items == null) return;
+      expect(titles(items), ['Nothing to do']);
+    });
+  });
+
+  test('files prints each file it finds on a line of its own', () async {
+    final home =
+        Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME']!;
+    final name = 'watson-example-${DateTime.now().microsecondsSinceEpoch}';
+    final file = File('$home/$name.txt')..writeAsStringSync('');
+    addTearDown(file.deleteSync);
+
+    final items = await run('files.py', name);
+    if (items == null) return;
+    // One line, read as a row: the line form, not one document.
+    expect(printed.trim().split('\n'), hasLength(1));
+    expect(jsonDecode(printed.trim()), containsPair('title', '$name.txt'));
+    expect(titles(items), ['$name.txt']);
+    expect(items.single.action, isA<OpenPath>());
   });
 }
