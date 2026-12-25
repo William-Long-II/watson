@@ -347,14 +347,18 @@ class ScriptsSource implements SearchSource {
 
   /// Runs [asked] and gives its rows, or a row saying what went wrong;
   /// null when it printed nothing. A script printing a line at a time
-  /// has [onRows] given its rows so far each time it prints more.
+  /// has [onRows] given its rows so far each time it prints more, and
+  /// keeps them if it is then ended for running too long.
   Future<List<SearchResult>?> _run(
     _Asked asked,
     Duration timeout,
     Future<void> stop, {
     required void Function(List<SearchResult> rows) onRows,
   }) async {
-    var given = 0;
+    var given = <ScriptItem>[];
+    // What was wrong with a line printed that could not be read: the run
+    // says that, as it would had it ended, even if it then runs too long.
+    ScriptFailure? broken;
     // False once nothing more printed can change the rows before the
     // end, so a long output is not read over and over for nothing.
     bool more(String printed) {
@@ -370,16 +374,17 @@ class ScriptsSource implements SearchSource {
           home: home,
           folder: asked.command.folder,
         );
-      } on ScriptFailure {
+      } on ScriptFailure catch (failure) {
         // Said once the run ends, as whatever is wrong is still there.
+        broken = failure;
         return false;
       }
-      if (items.length > given) {
-        given = items.length;
+      if (items.length > given.length) {
+        given = items;
         onRows(_rows(asked.command, items));
       }
       // Past the most shown, more lines change nothing.
-      return given < scriptItemLimit;
+      return given.length < scriptItemLimit;
     }
 
     try {
@@ -398,6 +403,24 @@ class ScriptsSource implements SearchSource {
         folder: asked.command.folder,
       );
       return items.isEmpty ? null : _rows(asked.command, items);
+    } on ScriptTimedOut catch (failure) {
+      if (broken != null || given.isEmpty) {
+        return [_failed(asked.command, (broken ?? failure).message)];
+      }
+      // A slow script printing a line at a time is the likeliest to run
+      // too long: what it found is kept, and the last row says why
+      // there is no more. One fewer than the most shown are kept, so
+      // that row has a place in the list.
+      final kept = given.take(scriptItemLimit - 1).toList();
+      return [
+        ..._rows(asked.command, kept),
+        _failed(
+          asked.command,
+          failure.message,
+          title: '${asked.command.name} was stopped',
+          place: kept.length,
+        ),
+      ];
     } on ScriptFailure catch (failure) {
       return [_failed(asked.command, failure.message)];
     } on Exception catch (error) {
@@ -440,16 +463,22 @@ class ScriptsSource implements SearchSource {
     ];
   }
 
-  /// One row that says what went wrong; Enter copies all of it.
-  SearchResult _failed(ScriptCommand command, String message) {
+  /// One row that says what went wrong; Enter copies all of it. It
+  /// comes after [place] rows of the script's own.
+  SearchResult _failed(
+    ScriptCommand command,
+    String message, {
+    String? title,
+    int place = 0,
+  }) {
     final first = message.split('\n').first.trim();
     return SearchResult(
       id: 'script:${command.keyword}:error',
-      title: '${command.name} did not work',
+      title: title ?? '${command.name} did not work',
       subtitle: first.length <= 200 ? first : '${first.substring(0, 199)}…',
       kind: ResultKind.script,
       action: CopyText(message),
-      score: listScore,
+      score: listScore - place,
       remembered: false,
       exclusive: true,
     );

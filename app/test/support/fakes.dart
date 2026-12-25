@@ -511,6 +511,10 @@ class FakeScriptRunner implements ScriptRunner {
   /// when nothing came. Broadcast, for more than one run.
   Stream<String>? feed;
 
+  /// When set, a run with a [feed] is ended for running too long once
+  /// the feed ends, as the real runner ends it at its time.
+  bool timesOut = false;
+
   /// How many times a run gave its lines so far.
   int linesGiven = 0;
 
@@ -560,6 +564,7 @@ class FakeScriptRunner implements ScriptRunner {
       await ended.future;
       await listening.cancel();
       if (stopped) throw const ScriptFailure('Stopped.');
+      if (timesOut) throw ScriptTimedOut(timeout);
       if (printed.isNotEmpty) return printed;
     }
     await hold?.future;
