@@ -63,6 +63,14 @@ class ScriptsSource implements SearchSource {
   _Asked? _entered;
   List<SearchResult>? _enteredAnswer;
 
+  /// Runs Enter started that have not ended, even those no longer
+  /// shown: the same words typed again show the run going on, rather
+  /// than offer to start a second.
+  final _going = <_Asked>{};
+
+  /// The rows each of [_going] has printed so far, a line at a time.
+  final _goingRows = <_Asked, List<SearchResult>>{};
+
   /// The paths [newIconPaths] has already given.
   final _iconsGiven = <String>{};
 
@@ -182,6 +190,12 @@ class ScriptsSource implements SearchSource {
     if (asked == _entered) {
       return _enteredAnswer ?? [_runningRow(command)];
     }
+    if (_going.lookup(asked) case final going?) {
+      // Shown again: its end is shown as if it had never been let go.
+      _entered = going;
+      _enteredAnswer = _goingRows[going];
+      return _enteredAnswer ?? [_runningRow(command)];
+    }
     final icon = _shown(_defaultIcon(command));
     return [
       SearchResult(
@@ -217,9 +231,10 @@ class ScriptsSource implements SearchSource {
   /// bar closing, since it may be part way through doing something;
   /// only by [enterTimeout].
   ///
-  /// Until it ends, [search] shows it running. Says how it ended:
+  /// Until it ends, [search] shows it running, even once its words
+  /// are typed again after something else. Says how it ended:
   /// [EnterRun.replaced] when what it gave is not to be shown, since
-  /// other words were typed or Enter started another run.
+  /// other words are typed or Enter started another run.
   ///
   /// [onMore] is called each time a run printing a line at a time has
   /// printed more items, while they are shown.
@@ -234,16 +249,25 @@ class ScriptsSource implements SearchSource {
     if (command == null) return EnterRun.replaced;
     final asked = _entered = _Asked(command, words);
     _enteredAnswer = null;
-    final results = await _run(
-      asked,
-      enterTimeout,
-      Completer<void>().future,
-      onRows: (rows) {
-        if (!identical(_entered, asked)) return;
-        _enteredAnswer = rows;
-        onMore?.call();
-      },
-    );
+    _going.add(asked);
+    final List<SearchResult>? results;
+    try {
+      results = await _run(
+        asked,
+        enterTimeout,
+        Completer<void>().future,
+        onRows: (rows) {
+          // Kept while not shown, for its words typed again.
+          _goingRows[asked] = rows;
+          if (!identical(_entered, asked)) return;
+          _enteredAnswer = rows;
+          onMore?.call();
+        },
+      );
+    } finally {
+      _going.remove(asked);
+      _goingRows.remove(asked);
+    }
     if (!identical(_entered, asked)) return EnterRun.replaced;
     final done = results == null;
     _enteredAnswer =

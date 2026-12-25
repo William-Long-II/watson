@@ -146,6 +146,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again with the keyword `wiki` and the address
   `https://en.wikipedia.org/w/index.php?search={query}`. Restore is not
   the way, since it also takes away the searches you added.
+- **A script ended on Windows ends what it started (#183)** - A batch
+  file that ran too long, or was no longer wanted, was ended, but a
+  program it had started went on running.
 
 ## [2.4.5] - 2026-12-07
 
