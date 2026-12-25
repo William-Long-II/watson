@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version 2 of what a script prints; version 1, with one `action`, still
   works. See Script commands in the README.
 
+### Fixed
+
+- **A script that cuts an emoji in half** - A title or subtitle a
+  script cut in the middle of an emoji, as JavaScript's `slice` can,
+  stopped its row being drawn. The half now shows as `�`, in preview
+  text too.
+
 ## [2.5.0] - 2026-12-24
 
 ### Added

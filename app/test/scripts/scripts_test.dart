@@ -222,6 +222,29 @@ void main() {
       );
     });
 
+    test('text a script cut in the middle of an emoji becomes a mark, in '
+        'a document or a line at a time', () {
+      // What JavaScript prints for "abc 😀".slice(0, 5): half the emoji.
+      const half = r'"abc \ud83d"';
+      final document = parseScriptOutput(
+        '[{"title": $half, "subtitle": $half, "preview": $half}]',
+      ).single;
+      final line = parseScriptOutput(
+        '{"title": $half, "subtitle": $half, "preview": $half}\n'
+        '{"title": "B"}\n',
+      ).first;
+      for (final item in [document, line]) {
+        expect(item.title, 'abc \uFFFD');
+        expect(item.subtitle, 'abc \uFFFD');
+        expect(item.preview, 'abc \uFFFD');
+      }
+      // A whole emoji is left as it is.
+      expect(
+        parseScriptOutput(r'[{"title": "\ud83d\ude00"}]').single.title,
+        '😀',
+      );
+    });
+
     test('may give each row text for the preview pane, in a document or '
         'a line at a time', () {
       final items = parseScriptOutput('''
@@ -1495,6 +1518,29 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       expect(find.text('Nothing to preview'), findsOneWidget);
+    });
+
+    testWidgets('a row and its preview draw when the script cut an emoji '
+        'in half', (tester) async {
+      await showRow(
+        tester,
+        r'[{"title": "Big \ud83d", "subtitle": "sub \ud83d", '
+        r'"preview": "abc \ud83d"}]',
+      );
+      expect(find.text('Big \uFFFD'), findsOneWidget);
+      expect(find.text('sub \uFFFD'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.descendant(
+          of: find.byType(PreviewPane),
+          matching: find.text('abc \uFFFD'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a long action list scrolls, keeping the chosen one in view', (

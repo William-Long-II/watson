@@ -329,7 +329,7 @@ List<ScriptItem> parseScriptOutput(
   }
   final Object? json;
   try {
-    json = jsonDecode(text);
+    json = _decode(text);
   } on FormatException catch (error) {
     throw ScriptFailure(
       'What it printed is not JSON (${error.message}). '
@@ -391,9 +391,18 @@ List<String>? _lineItems(String text) {
   return null;
 }
 
+/// [text] read as JSON, with half an emoji in any string (a script that
+/// cut its text in the middle of one, as JavaScript's `slice` can) made
+/// `�`, since Flutter cannot draw text that is not well-formed UTF-16.
+Object? _decode(String text) => jsonDecode(
+  text,
+  reviver: (_, value) =>
+      value is String ? utf8.decode(utf8.encode(value)) : value,
+);
+
 Object? _lineJson(String line, int number) {
   try {
-    return jsonDecode(line);
+    return _decode(line);
   } on FormatException catch (error) {
     throw ScriptFailure(
       'Line $number is not JSON (${error.message}). Printing a line at a '
