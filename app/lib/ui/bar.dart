@@ -122,7 +122,6 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
   /// Scrolls just far enough to bring the highlighted row into view,
   /// keeping its heading visible when it is the first under one.
   void _reveal(int index) {
-    if (!_scroll.hasClients) return;
     var y = Metrics.listPadding;
     var i = 0;
     double? top;
@@ -139,21 +138,12 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       }
     }
     if (top == null) return;
-    final view = _scroll.position;
     final lead = firstInSection ? Metrics.headerHeight : 0.0;
-    double? target;
-    if (top - lead < view.pixels) {
-      target = index == 0 ? 0 : top - lead;
-    } else if (top + Metrics.rowHeight > view.pixels + view.viewportDimension) {
-      target =
-          top +
-          Metrics.rowHeight +
-          Metrics.listPadding -
-          view.viewportDimension;
-    }
-    if (target != null) {
-      _scroll.jumpTo(target.clamp(0.0, view.maxScrollExtent));
-    }
+    reveal(
+      _scroll,
+      index == 0 ? 0 : top - lead,
+      top + Metrics.rowHeight + Metrics.listPadding,
+    );
   }
 
   /// Opens the highlighted result's action list. False when it offers
@@ -748,9 +738,15 @@ class _Row extends StatelessWidget {
             const SizedBox(width: 10),
             const KeyCap('Enter'),
             const SizedBox(width: 6),
-            Text(
-              result.action.label,
-              style: TextStyle(fontSize: 11.5, color: palette.text),
+            // A script names its own actions, so the label may be long.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                result.action.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: palette.text),
+              ),
             ),
           ],
           const SizedBox(width: 10),
@@ -868,7 +864,16 @@ class _Footer extends ConsumerWidget {
         children: [
           KeyCap(keys),
           const SizedBox(width: 5),
-          Text(label, style: TextStyle(fontSize: 11.5, color: palette.faint)),
+          // A script's labels may be long; the hints after it stay.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: palette.faint),
+            ),
+          ),
         ],
       ),
     );

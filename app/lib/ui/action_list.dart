@@ -36,6 +36,7 @@ typedef _Entry = ({ResultAction action, String? keys});
 class _ActionListState extends State<ActionList> {
   final _filter = TextEditingController();
   final _focus = FocusNode(debugLabel: 'actions');
+  final _scroll = ScrollController();
   var _selected = 0;
 
   /// The action whose [ResultAction.confirm] is showing, which the
@@ -64,6 +65,7 @@ class _ActionListState extends State<ActionList> {
   void dispose() {
     _filter.dispose();
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -77,6 +79,7 @@ class _ActionListState extends State<ActionList> {
       ];
       _choose(0);
     });
+    _show();
     _sayChosen();
   }
 
@@ -99,7 +102,14 @@ class _ActionListState extends State<ActionList> {
   void _move(int delta) {
     if (_shown.isEmpty) return;
     setState(() => _choose((_selected + delta) % _shown.length));
+    _show();
     _sayChosen();
+  }
+
+  /// Keeps the chosen row in view when there are more than fit.
+  void _show() {
+    final top = _selected * ActionList.rowHeight;
+    reveal(_scroll, top, top + ActionList.rowHeight);
   }
 
   void _sayChosen() => announce(
@@ -208,7 +218,19 @@ class _ActionListState extends State<ActionList> {
                 style: TextStyle(fontSize: 11, color: palette.faint),
               ),
             ),
-            for (final (i, entry) in _shown.indexed) _row(palette, i, entry),
+            // Scrolls when a script gives more than the window holds;
+            // the title above and the field below stay put.
+            Flexible(
+              child: ListView(
+                controller: _scroll,
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final (i, entry) in _shown.indexed)
+                    _row(palette, i, entry),
+                ],
+              ),
+            ),
             if (_shown.isEmpty)
               SizedBox(
                 height: ActionList.rowHeight,

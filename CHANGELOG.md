@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Search inside notes (#174)** - `n` and words now lists the notes
   that say them anywhere, not only in the title, and shows the line
   that matched. Notes with the words in their title come first.
+- **Several actions on a script's row (#180)** - A script may give an
+  item `actions`, a list: Enter does the first and the rest are in the
+  row's action list, each with the `label` the script gives it. This is
+  version 2 of what a script prints; version 1, with one `action`, still
+  works. See Script commands in the README.
 
 ## [2.5.0] - 2026-12-24
 
