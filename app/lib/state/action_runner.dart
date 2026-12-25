@@ -57,7 +57,11 @@ class ActionRunner {
               ? await clipboard.read()
               : null,
         );
-        await _paste(clipboard.copy(text));
+        // What was typed for a field may be a password: not for any
+        // clipboard history, Watson's or another's.
+        await _paste(
+          clipboard.copy(text, concealed: snippetInputs(template).isNotEmpty),
+        );
       case PasteFiles(:final paths):
         await _paste(clipboard.copyFiles(paths));
       case PasteImage(:final path):

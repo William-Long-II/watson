@@ -29,6 +29,7 @@ enum BarPage { search, settings, note, welcome }
 class SnippetFill {
   const SnippetFill({
     required this.snippet,
+    required this.id,
     required this.template,
     required this.fields,
     required this.cameFrom,
@@ -37,6 +38,9 @@ class SnippetFill {
 
   /// The snippet's name, to say what is being filled in.
   final String snippet;
+
+  /// The snippet's row, highlighted again if the user stops.
+  final String id;
   final String template;
 
   /// Each name asked for, once, in order; see `snippetInputs`.
@@ -55,6 +59,7 @@ class SnippetFill {
 
   SnippetFill filled(String value) => SnippetFill(
     snippet: snippet,
+    id: id,
     template: template,
     fields: fields,
     cameFrom: cameFrom,
@@ -739,6 +744,7 @@ class BarController extends Notifier<BarState> {
         state = state.copyWith(
           filling: SnippetFill(
             snippet: result.title,
+            id: result.id,
             template: template,
             fields: snippetInputs(template),
             cameFrom: state.query,
@@ -820,13 +826,14 @@ class BarController extends Notifier<BarState> {
 
   /// Escape while a snippet's fields are being asked for: nothing is
   /// pasted, what was typed for them is forgotten, and the bar goes
-  /// back to the words that found the snippet. False when no snippet
-  /// was being filled in.
+  /// back to the words that found the snippet, with the snippet
+  /// highlighted. False when no snippet was being filled in.
   bool stopFilling() {
     final filling = state.filling;
     if (filling == null) return false;
     state = state.copyWith(filling: null);
     _search(filling.cameFrom);
+    select(state.results.indexWhere((row) => row.id == filling.id));
     return true;
   }
 

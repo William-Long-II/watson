@@ -278,6 +278,18 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         pasteboardCount = board.changeCount
       }
       result(nil)
+    case "copyConcealed":
+      let text = (call.arguments as? String) ?? ""
+      let board = NSPasteboard.general
+      board.clearContents()
+      board.setString(text, forType: .string)
+      // How password managers mark a copy that history tools are to
+      // leave out (nspasteboard.org); readPasteboardIfChanged skips it.
+      for marked in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+        board.setData(Data(), forType: NSPasteboard.PasteboardType(marked))
+      }
+      pasteboardCount = board.changeCount
+      result(nil)
     case "copyFiles":
       let paths = (call.arguments as? [String]) ?? []
       let board = NSPasteboard.general

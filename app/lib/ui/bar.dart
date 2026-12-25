@@ -30,7 +30,9 @@ class Bar extends ConsumerStatefulWidget {
 }
 
 class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
-  final _query = TextEditingController();
+  /// Replaced, not cleared, to forget its undo history; see
+  /// [_forgetUndo].
+  var _query = TextEditingController();
   final _focus = FocusNode(debugLabel: 'bar');
   final _scroll = ScrollController();
   late final _appear = AnimationController(
@@ -85,6 +87,15 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     _scroll.dispose();
     _appear.dispose();
     super.dispose();
+  }
+
+  /// Starts the field's undo history afresh, so Ctrl+Z cannot bring
+  /// back a value typed for a snippet field. The history belongs to the
+  /// field's controller, so a new controller is the only way to drop it.
+  void _forgetUndo() {
+    final old = _query;
+    setState(() => _query = TextEditingController.fromValue(old.value));
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _onChanged(String text) {
@@ -290,6 +301,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         );
       }
       if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+    // A snippet field asked for, taken, stopped or closed: what was
+    // typed for it is not to come back with Ctrl+Z.
+    ref.listen(barControllerProvider.select((s) => s.filling), (_, _) {
+      _forgetUndo();
     });
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
@@ -841,6 +857,9 @@ class _Footer extends ConsumerWidget {
         (s) => s.selectedResult?.more.firstOrNull?.label,
       ),
     );
+    final filling = ref.watch(
+      barControllerProvider.select((s) => s.filling != null),
+    );
 
     Widget pair(String keys, String label) => Padding(
       padding: const EdgeInsets.only(right: 14),
@@ -877,7 +896,7 @@ class _Footer extends ConsumerWidget {
                         pair('$mainKey+Enter', second),
                         pair('$mainKey+K', 'Actions'),
                       ],
-                      pair('Esc', 'Close'),
+                      pair('Esc', filling ? 'Back' : 'Close'),
                     ],
                   ),
                 ),

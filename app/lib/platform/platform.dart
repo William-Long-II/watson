@@ -200,7 +200,11 @@ abstract interface class SignInLaunch {
 
 /// The system clipboard.
 abstract interface class TextClipboard {
-  Future<void> copy(String text);
+  /// Copies [text]. A [concealed] copy is marked, where the OS has a
+  /// way, so that Watson's own clipboard history and other clipboard
+  /// tools (Win+V, history apps) leave it out: it may hold what was
+  /// typed for a snippet field, a password say.
+  Future<void> copy(String text, {bool concealed = false});
 
   /// The text on the clipboard now, if it holds any.
   Future<String?> read();

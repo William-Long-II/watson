@@ -237,6 +237,8 @@ void main() {
       await controller().openSelected();
 
       expect(fakes.clipboard.copied, ['2026-03-07 re: invoice 42']);
+      // Nothing was typed, and the text is in Settings already.
+      expect(fakes.clipboard.concealed, [false]);
       expect(fakes.window.hides, 1);
       expect(fakes.window.pastes, 1);
     });
@@ -272,6 +274,8 @@ void main() {
       await controller().openSelected();
 
       expect(fakes.clipboard.copied, ['Hi Ada, about the bill. Bye Ada']);
+      // So no clipboard history keeps what was typed.
+      expect(fakes.clipboard.concealed, [true]);
       expect(fakes.window.hides, 1);
       expect(fakes.window.pastes, 1);
       expect(state().filling, isNull);
@@ -319,6 +323,26 @@ void main() {
       expect(state().query, 'pw');
       expect(controller().recallEarlier(), isTrue);
       expect(state().query, 'pw');
+    });
+
+    test('stopping partway highlights the snippet again, not the row '
+        'that comes first', () async {
+      await start(const [
+        Snippet(name: 'Signature', keyword: 'sg', text: 'From {input:Name}'),
+      ]);
+      controller().setQuery('sig');
+      expect(state().results.first.title, 'Signal');
+      controller().select(
+        state().results.indexWhere((row) => row.title == 'Signature'),
+      );
+      expect(state().selectedResult?.title, 'Signature');
+      await controller().openSelected();
+      expect(state().filling, isNotNull);
+
+      controller().stopFilling();
+
+      expect(state().query, 'sig');
+      expect(state().selectedResult?.title, 'Signature');
     });
 
     test('closing the bar partway forgets the fields', () async {

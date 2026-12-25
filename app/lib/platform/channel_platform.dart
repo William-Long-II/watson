@@ -149,8 +149,14 @@ class SystemClipboard implements TextClipboard {
   static const _channel = MethodChannel('watson/window');
 
   @override
-  Future<void> copy(String text) =>
-      Clipboard.setData(ClipboardData(text: text));
+  Future<void> copy(String text, {bool concealed = false}) {
+    // Linux has no such mark that clipboard tools agree on, and Watson's
+    // own history already skips what Watson copied there.
+    if (concealed && (Platform.isWindows || Platform.isMacOS)) {
+      return _channel.invokeMethod<void>('copyConcealed', text);
+    }
+    return Clipboard.setData(ClipboardData(text: text));
+  }
 
   @override
   Future<String?> read() async =>
