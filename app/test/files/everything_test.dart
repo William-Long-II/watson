@@ -388,9 +388,9 @@ void main() {
   });
 
   test('asks a window that answers as Everything does', () async {
-    const name = 'WatsonEverythingStandIn';
+    final name = standInName('StandIn');
     final served = Isolate.run(() => _standIn(name, 'answers'));
-    final finder = EverythingFinder(windows: const [name]);
+    final finder = EverythingFinder(windows: [name]);
     for (var i = 0; i < 200 && !finder.ready; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
@@ -416,9 +416,9 @@ void main() {
   }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
 
   test('nothing from one still reading its index', () async {
-    const name = 'WatsonEverythingLoading';
+    final name = standInName('Loading');
     final served = Isolate.run(() => _standIn(name, 'loading'));
-    final finder = EverythingFinder(windows: const [name]);
+    final finder = EverythingFinder(windows: [name]);
     for (var i = 0; i < 200 && !finder.ready; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
@@ -427,9 +427,9 @@ void main() {
   }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
 
   test('nothing from one that takes the query and never answers', () async {
-    const name = 'WatsonEverythingSilent';
+    final name = standInName('Silent');
     final served = Isolate.run(() => _standIn(name, 'silent'));
-    final finder = EverythingFinder(windows: const [name]);
+    final finder = EverythingFinder(windows: [name]);
     for (var i = 0; i < 200 && !finder.ready; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
@@ -440,6 +440,11 @@ void main() {
     expect(await served, hasLength(1));
   }, skip: Platform.isWindows ? false : 'Everything is on Windows only');
 }
+
+/// A stand-in's window class, of this test run alone: a window is found
+/// by its class from any program, so another test run going on at the
+/// same time would otherwise be asked, or ask this run's stand-in.
+String standInName(String kind) => 'WatsonEverything$kind$pid';
 
 final _user32 = DynamicLibrary.open('user32.dll');
 final _register = _user32
