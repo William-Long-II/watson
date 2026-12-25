@@ -73,7 +73,8 @@ class Settings {
   /// The sites the bar can search, in the order Settings lists them.
   final List<WebSearch> webSearches;
 
-  /// Whether the first of [webSearches] is offered for anything typed.
+  /// Whether the first of [webSearches] that takes words is offered for
+  /// anything typed; see [WebSearch.offered].
   final bool webOffer;
 
   /// Whether what is copied is remembered for `cb`.

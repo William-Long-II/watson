@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   web searches' addresses (only the host, and whether it takes words)
   and the apps never recorded from. It is plain text, to read before it
   goes anywhere; Watson sends nothing.
+- **Quicklinks (#188)** - A web search may now be an address with no
+  `{query}` in it, such as your inbox. Its keyword alone opens the
+  page, so it cannot share a keyword with a scene or a snippet. Add
+  one in Settings, Web searches, as any other search.
 
 ## [2.5.0] - 2026-12-24
 

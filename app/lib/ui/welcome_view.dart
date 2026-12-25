@@ -198,11 +198,17 @@ class _TypingStep extends ConsumerWidget {
             title: 'The web',
             children: [
               for (final search in web)
-                row(
-                  search.keyword,
-                  'Search ${search.name}',
-                  '${search.keyword}, a space and the words to look for.',
-                ),
+                search.takesWords
+                    ? row(
+                        search.keyword,
+                        'Search ${search.name}',
+                        '${search.keyword}, a space and the words to look for.',
+                      )
+                    : row(
+                        search.keyword,
+                        'Open ${search.name}',
+                        'The keyword alone opens it.',
+                      ),
             ],
           ),
       ],
