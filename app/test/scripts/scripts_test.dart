@@ -16,6 +16,8 @@ import 'package:watson/state/icons.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/settings/controls.dart';
+import 'package:watson/ui/settings/scripts_page.dart';
 
 import '../support/fakes.dart';
 
@@ -527,6 +529,27 @@ void main() {
       );
       expect(source.waiting, isFalse);
     });
+
+    test(
+      'rows still come as they are printed after blank first lines',
+      () async {
+        final feed = StreamController<String>.broadcast();
+        runner.feed = feed.stream;
+        source.search('case x');
+        final answered = source.answer();
+        await pumpEventQueue();
+
+        feed.add('\n');
+        await pumpEventQueue();
+        feed.add('  \n{"title": "One"}\n');
+        await pumpEventQueue();
+        expect([for (final row in source.search('case x')) row.title], ['One']);
+
+        await feed.close();
+        await answered;
+        expect([for (final row in source.search('case x')) row.title], ['One']);
+      },
+    );
 
     test('lines are no longer read once the list is full, or when the '
         'output is one document', () async {
@@ -1578,6 +1601,20 @@ void main() {
       await press(tester, find.text('Save'));
       final saved = fakes.settings.read().scripts.single;
       expect((saved.interpreter, saved.icon), ('py -3', '🦊'));
+    });
+
+    testWidgets('the example scripts are a click away', (tester) async {
+      await pumpPage(tester);
+      final row = find.ancestor(
+        of: find.text('Example scripts'),
+        matching: find.byType(SettingsRow),
+      );
+      await press(
+        tester,
+        find.descendant(of: row, matching: find.text('Open')),
+      );
+
+      expect(fakes.opener.opened, [exampleScriptsPage]);
     });
 
     testWidgets('a script may be set to run only on Enter', (tester) async {

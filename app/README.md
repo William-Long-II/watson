@@ -462,7 +462,9 @@ the newest. What the workflow needs set up is written at its top.
 
 A script command gives a keyword to a script of your own. Typing the
 keyword, a space and some words runs the script and lists what it
-prints. Add one in Settings under Scripts.
+prints. Add one in Settings under Scripts. There are [example
+scripts](../examples/scripts/README.md) to start from, in Python, Node.js,
+PowerShell and sh, with how to add them.
 
 A script that does something rather than lists something, such as
 turning the lights off, can be set in Settings to run only when Enter
@@ -537,9 +539,9 @@ arrives:
 {"title": "Paris: 17 degrees, sunny"}
 ```
 
-Watson reads output this way when its first line is an item, with a
-`title` and no `items`, on its own; anything else is read as one
-document, set out over as many lines as it likes. While you type on,
+Watson reads output this way when its first line that is not blank
+is an item, with a `title` and no `items`, on its own; anything else
+is read as one document, set out over as many lines as it likes. While you type on,
 the rows already shown stay, marked as waiting, until the run for the new
 words prints its first item: Enter, the number keys and the action
 list do nothing on them, as they are for the words typed before. A run
