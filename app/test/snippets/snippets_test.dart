@@ -331,6 +331,13 @@ void main() {
         Snippet(name: 'Signature', keyword: 'sg', text: 'From {input:Name}'),
       ]);
       controller().setQuery('sig');
+      // Used far more than the snippet, so Signal stays first even
+      // after choosing Signature counts as a use.
+      final signal = state().results.first.id;
+      for (var i = 0; i < 30; i++) {
+        fakes.usage.record(signal, typed: 'sig');
+      }
+      controller().setQuery('sig');
       expect(state().results.first.title, 'Signal');
       controller().select(
         state().results.indexWhere((row) => row.title == 'Signature'),
@@ -342,6 +349,7 @@ void main() {
       controller().stopFilling();
 
       expect(state().query, 'sig');
+      expect(state().results.first.title, 'Signal');
       expect(state().selectedResult?.title, 'Signature');
     });
 
