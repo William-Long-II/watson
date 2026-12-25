@@ -1,3 +1,4 @@
+import '../search/engine.dart';
 import '../search/fuzzy.dart';
 import '../search/result.dart';
 import '../search/source.dart';
@@ -25,6 +26,11 @@ class NotesSource implements SearchSource {
 
   static const _newScore = 13000;
   static const _listScore = 12000;
+
+  /// Below every note with the words in its title, however often a note
+  /// found by its text has been opened.
+  static const _textScore =
+      _listScore - listed - SearchEngine.maxUsageBonus - 1;
 
   final NoteStore _store;
 
@@ -103,7 +109,7 @@ class NotesSource implements SearchSource {
         inText.add(
           _result(
             note,
-            _listScore - listed - inText.length,
+            _textScore - inText.length,
             highlights: lit.toList()..sort(),
             exclusive: true,
             subtitle: note.lineWith(rest),

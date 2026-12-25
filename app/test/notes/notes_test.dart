@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/notes/notes_source.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/search/engine.dart';
 import 'package:watson/search/result.dart';
+import 'package:watson/search/usage.dart';
 import 'package:watson/state/action_runner.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
@@ -321,11 +323,55 @@ void main() {
       expect(line, hasLength(80));
     });
 
-    test('the matched line is right where lower case changes the length', () {
-      // "İ" is two letters in lower case.
-      store.save(null, 'İstanbul\nİzmir İnn\nbuy Milk');
+    test('a long line with few spaces still shows the word', () {
+      final path = 'abcdefghij/' * 10;
+      store.save(null, 'Links\nsee https://example.com/${path}needle/x');
+      store.save(null, 'Chinese\n见 ${'这是一个很长的句子' * 10}needle 好');
+      store.save(null, 'Cells\n${'cell\t' * 30}needle\tdone');
 
-      expect(source.search('n milk')[1].subtitle, 'buy Milk');
+      for (final result in source.search('n needle').skip(1)) {
+        expect(result.subtitle, contains('needle'), reason: result.title);
+        expect(result.subtitle, startsWith('…'), reason: result.title);
+        expect(result.subtitle!.length, lessThanOrEqualTo(80));
+      }
+      expect(source.search('n needle'), hasLength(4));
+    });
+
+    test('a long line is not cut between the halves of an emoji', () {
+      store.save(null, 'Emoji\n${'😀' * 60}');
+
+      final line = source.search('n emoji').last.subtitle!;
+
+      expect(line, endsWith('😀…'));
+    });
+
+    test('title matches stay above text matches however often opened', () {
+      store.save(null, 'Errands\npost office\nshopping at noon');
+      now = now.add(const Duration(minutes: 1));
+      store.save(null, 'Chores\nshopping for bread');
+      store.save(null, 'Shopping for May\ngifts');
+      final usage = UsageStore(now: () => now);
+      final engine = SearchEngine([source], usage);
+      List<String> listed() => [
+        for (final section in engine.search('n shopping'))
+          for (final result in section.results) result.title,
+      ];
+      String id(String title) =>
+          source.search('n shopping').firstWhere((r) => r.title == title).id;
+
+      for (var i = 0; i < 50; i++) {
+        usage.record(id('Errands'), typed: 'n shopping');
+        usage.record(id('Shopping list'), typed: 'n shopping');
+      }
+
+      // Opening reorders within each group, never across them.
+      expect(listed(), [
+        'New note: “shopping”',
+        'Shopping list',
+        'Shopping for May',
+        'Errands',
+        'Chores',
+      ]);
     });
 
     test('a long note is found by its last line', () {

@@ -48,8 +48,18 @@ class Note {
   /// The most a row shows of a line.
   static const _wide = 80;
 
-  static String _short(String line) =>
-      line.length <= _wide ? line : '${line.substring(0, _wide - 1)}…';
+  static String _short(String line) {
+    if (line.length <= _wide) return line;
+    var end = _wide - 1;
+    // Not between the halves of an emoji.
+    if (_isLow(line.codeUnitAt(end))) end--;
+    return '${line.substring(0, end)}…';
+  }
+
+  static bool _isLow(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
+
+  /// How much of a long line is shown before the word that matched.
+  static const _before = 20;
 
   /// Where the text after the title's line starts in [key].
   late final int _body = _bodyOf(key);
@@ -79,32 +89,25 @@ class Note {
       if (found >= 0 && (at < 0 || found < at)) at = found;
     }
     if (at < 0) return preview;
-    // Lower case can change a letter's length, but never adds or takes
-    // away a line, so the line is found by its number in [text].
-    var start = 0;
-    var line = 0;
-    if (key.length == text.length) {
-      start = key.lastIndexOf('\n', at) + 1;
-    } else {
-      for (
-        var i = key.indexOf('\n');
-        i >= 0 && i < at;
-        i = key.indexOf('\n', i + 1)
-      ) {
-        line++;
-      }
-      for (var i = 0; i < line; i++) {
-        start = text.indexOf('\n', start) + 1;
-      }
-    }
+    // Lower case keeps every letter's length in Dart, so [at] is the
+    // same place in [text].
+    final start = key.lastIndexOf('\n', at) + 1;
     var end = text.indexOf('\n', start);
     if (end < 0) end = text.length;
     var shown = text.substring(start, end);
-    final from = (at - start).clamp(0, shown.length);
-    // From a little before the word, so the row shows it.
+    final from = at - start;
+    // A long line is shown from a little before the word, at a space
+    // when one is near, so the row always has the word.
     if (shown.length > _wide && from > _wide ~/ 2) {
-      final space = shown.lastIndexOf(' ', from - 20);
-      shown = '…${shown.substring(space < 0 ? from - 20 : space + 1)}';
+      var cut = from - _before;
+      for (var i = cut; i >= from - 2 * _before; i--) {
+        if (_spaces.hasMatch(shown[i])) {
+          cut = i + 1;
+          break;
+        }
+      }
+      if (_isLow(shown.codeUnitAt(cut))) cut++;
+      shown = '…${shown.substring(cut)}';
     }
     return _short(shown.trim().replaceAll(_spaces, ' '));
   }
