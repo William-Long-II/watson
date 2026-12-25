@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Name in the bar before it is pasted; Enter goes on to the next
   field, and a name used twice is asked once. Escape partway pastes
   nothing and goes back to what found the snippet.
+- **Search inside notes (#174)** - `n` and words now lists the notes
+  that say them anywhere, not only in the title, and shows the line
+  that matched. Notes with the words in their title come first.
 
 ## [2.5.0] - 2026-12-24
 
