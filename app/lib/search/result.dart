@@ -332,6 +332,17 @@ final class ShowQuery extends ResultAction {
   String get label => 'Show';
 }
 
+/// Runs the script command with [keyword], one set to run on Enter,
+/// with [words]; the bar stays open to say how it went.
+final class RunScript extends ResultAction {
+  const RunScript(this.keyword, this.words);
+  final String keyword;
+  final String words;
+
+  @override
+  String get label => 'Run';
+}
+
 /// Something Watson does itself.
 enum BarCommand { settings, quit, update, reindex }
 

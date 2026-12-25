@@ -27,6 +27,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
   final _script = TextEditingController();
   final _interpreter = TextEditingController();
   final _icon = TextEditingController();
+  bool _onEnter = false;
   String? _problem;
 
   /// The command the form is changing; null when it is adding one.
@@ -53,6 +54,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
   void _fill(ScriptCommand? command) {
     setState(() {
       _editing = command;
+      _onEnter = command?.onEnter ?? false;
       _problem = null;
     });
     _keyword.text = command?.keyword ?? '';
@@ -85,6 +87,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
       script: _path,
       interpreter: _interpreter.text.trim(),
       icon: _unquoted(_icon.text),
+      onEnter: _onEnter,
     );
     final editing = _editing;
     final problem = command.problem(
@@ -246,6 +249,24 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
                       'Icon (optional): an emoji, a picture, or a file '
                       'whose icon it shows',
                   onSubmitted: _save,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Run it only when Enter is pressed, for a script '
+                        'that does something; it may take a minute',
+                        style: TextStyle(fontSize: 12, color: palette.text),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SettingsSwitch(
+                      label: 'Run it only when Enter is pressed',
+                      value: _onEnter,
+                      onChanged: (value) => setState(() => _onEnter = value),
+                    ),
+                  ],
                 ),
                 if (runs != null) ...[
                   const SizedBox(height: 8),
