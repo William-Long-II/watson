@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../platform/platform.dart';
+import '../platform/windows/process_tree.dart';
 import 'script_command.dart';
 
 /// Runs scripts as processes of the user's own, with no window.
@@ -135,12 +136,6 @@ class ProcessScriptRunner implements ScriptRunner {
       process.kill();
       return;
     }
-    unawaited(
-      Process.run('taskkill', ['/PID', '${process.pid}', '/T', '/F']).then((
-        result,
-      ) {
-        if (result.exitCode != 0) process.kill();
-      }, onError: (Object _) => process.kill()),
-    );
+    if (!endWindowsProcessTree(process.pid)) process.kill();
   }
 }

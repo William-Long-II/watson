@@ -1992,7 +1992,29 @@ void main() {
       expect(told.last.trim().split(RegExp(r'\r?\n')), hasLength(2));
     });
 
-    test('that runs too long is ended with what it started', () async {
+    test('that runs too long is ended and told apart', () async {
+      final script = File('${folder.path}\\s.bat')
+        ..writeAsStringSync('@echo off\r\nping -n 60 127.0.0.1 >nul\r\n');
+
+      await expectLater(
+        runner.run(
+          script.path,
+          const [],
+          query: '',
+          timeout: const Duration(seconds: 3),
+        ),
+        // Told apart from other failures, so rows printed are kept.
+        throwsA(
+          isA<ScriptTimedOut>().having(
+            (failure) => failure.message,
+            'message',
+            'It was still running after 3 seconds.',
+          ),
+        ),
+      );
+    });
+
+    test('that is stopped is ended with what it started', () async {
       // The helper adds to `ticks` about once a second until told to
       // stop; ending only the script's shell would leave it going.
       final started = File('${folder.path}\\started');
@@ -2023,25 +2045,31 @@ void main() {
         ..writeAsStringSync(
           '@echo off\r\nstart /b helper.bat\r\nping -n 60 127.0.0.1 >nul\r\n',
         );
+      // Ended once the helper is going, however long a busy PC takes to
+      // start it; running too long ends it the same way.
+      final end = Completer<void>();
+      final ran = runner.run(
+        script.path,
+        const [],
+        query: '',
+        timeout: const Duration(seconds: 60),
+        stop: end.future,
+      );
+      await until(started.existsSync);
+      end.complete();
 
       await expectLater(
-        runner.run(
-          script.path,
-          const [],
-          query: '',
-          timeout: const Duration(seconds: 3),
-        ),
-        // Told apart from other failures, so rows printed are kept.
+        ran,
         throwsA(
-          isA<ScriptTimedOut>().having(
+          isA<ScriptFailure>().having(
             (failure) => failure.message,
             'message',
-            'It was still running after 3 seconds.',
+            'Stopped.',
           ),
         ),
       );
-      expect(started.existsSync(), isTrue);
-      // Long enough for taskkill to have ended it, then for two ticks.
+      // Ended before the failure is told, so a tick under way has long
+      // finished by then; then long enough for two more.
       await Future<void>.delayed(const Duration(seconds: 2));
       final then = ticks.lengthSync();
       await Future<void>.delayed(const Duration(seconds: 3));
