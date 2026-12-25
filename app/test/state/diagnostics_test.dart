@@ -107,6 +107,50 @@ void main() {
     expect(text, isNot(contains('Slack')));
   });
 
+  test('keeps no host for a web search whose address does not parse to a '
+      'plain host name', () {
+    final json = written(
+      const Settings(
+        webSearches: [
+          WebSearch(
+            keyword: 'amp',
+            name: 'No slash',
+            url: 'https://h.corp&k=AMPSECRET',
+          ),
+          WebSearch(
+            keyword: 'gap',
+            name: 'A space',
+            url: 'https://h.corp SPACESECRET/x?q={query}',
+          ),
+          WebSearch(
+            keyword: 'pct',
+            name: 'Escaped',
+            url: 'https://h.corp%3Fk%3DPCTSECRET/{query}',
+          ),
+          WebSearch(keyword: 'none', name: 'No host', url: 'h.corp/{query}'),
+          WebSearch(
+            keyword: 'ip',
+            name: 'IPv6',
+            url: 'http://[::1]:8080/s?q={query}',
+          ),
+        ],
+      ),
+    );
+    final settings = json['settings']! as Map<String, Object?>;
+    final text = jsonEncode(json);
+
+    expect(settings['webSearches'], [
+      {'keyword': 'amp', 'takesQuery': false},
+      {'keyword': 'gap', 'takesQuery': true},
+      {'keyword': 'pct', 'takesQuery': true},
+      {'keyword': 'none', 'takesQuery': true},
+      {'keyword': 'ip', 'host': '::1', 'takesQuery': true},
+    ]);
+    for (final secret in ['AMPSECRET', 'SPACESECRET', 'PCTSECRET', 'h.corp']) {
+      expect(text, isNot(contains(secret)), reason: secret);
+    }
+  });
+
   test('keeps of each web search only its keyword, its host and whether it '
       'takes words', () {
     final json = written(

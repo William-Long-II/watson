@@ -17,8 +17,9 @@ abstract final class Diagnostics {
   /// text of each snippet, what each scene opens, of which only the
   /// kind is kept, and each web search's address, of which only the
   /// host is kept, with whether it takes words: a path, query string or
-  /// user name can name a private page or carry a key. Quicklinks are
-  /// web searches and go by the same rule.
+  /// user name can name a private page or carry a key. An address
+  /// whose host is not plainly a host name keeps no host at all (see
+  /// [_host]). Quicklinks are web searches and go by the same rule.
   ///
   /// [problems] holds only what is wrong now, by what it is about.
   /// [fileFinder], when there is one in use, says how it is.
@@ -46,7 +47,7 @@ abstract final class Diagnostics {
       for (final search in settings.webSearches)
         {
           'keyword': search.keyword,
-          'host': Uri.tryParse(search.url)?.host ?? '',
+          'host': ?_host(search.url),
           'takesQuery': search.url.contains(WebSearch.placeholder),
         },
     ];
@@ -77,4 +78,16 @@ abstract final class Diagnostics {
       'settings': shared,
     });
   }
+
+  /// The host of [url], or null when the address does not parse to a
+  /// plain host name: a mistyped address with no `/` after the host,
+  /// such as `https://h.corp&k=SECRET`, reads as all host, so it would
+  /// carry whatever follows. Only letters, digits, dots, hyphens and
+  /// colons (an IPv6 address) pass.
+  static String? _host(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    return _plainHost.hasMatch(host) ? host : null;
+  }
+
+  static final _plainHost = RegExp(r'^[A-Za-z0-9.:-]+$');
 }
