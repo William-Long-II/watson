@@ -305,11 +305,13 @@ const scriptOutputVersion = 2;
 /// The most rows taken from one run.
 const scriptItemLimit = 50;
 
-/// Reads what a script printed: `{"version": 2, "items": [...]}`, or
-/// the list of items alone. Version 1 is read the same way: version 2
-/// only added `actions`. Nothing printed is no rows. [home] stands in
-/// for `~` at the start of a path, and an icon's path that is not whole
-/// starts from [folder], the script's own.
+/// Reads what a script printed: `{"version": 2, "items": [...]}`, the
+/// list of items alone, or one item per line, each line an object with
+/// a `title`, as a script prints them while it is still finding more.
+/// Version 1 is read the same way: version 2 only added `actions`.
+/// Nothing printed is no rows. [home] stands in for `~` at the start of
+/// a path, and an icon's path that is not whole starts from [folder],
+/// the script's own.
 ///
 /// Throws [ScriptFailure] when it cannot be read. Fields not known are
 /// passed over, so a script written for a later Watson still runs.
@@ -320,6 +322,12 @@ List<ScriptItem> parseScriptOutput(
 }) {
   final text = printed.trim();
   if (text.isEmpty) return const [];
+  if (_lineItems(text) case final lines?) {
+    return [
+      for (final (index, line) in lines.take(scriptItemLimit).indexed)
+        _item(_lineJson(line, index + 1), index + 1, home, folder),
+    ];
+  }
   final Object? json;
   try {
     json = jsonDecode(text);
@@ -353,6 +361,46 @@ List<ScriptItem> parseScriptOutput(
     for (final (index, item) in items.take(scriptItemLimit).indexed)
       _item(item, index + 1, home, folder),
   ];
+}
+
+/// Whether what a script printed is one item per line: true when its
+/// first line is an item, an object with a `title` and no `items`, on
+/// its own.
+bool scriptPrintsLines(String printed) => _lineItems(printed.trim()) != null;
+
+/// The lines of [text] that are not blank, when its first is an item on
+/// its own; otherwise null, as for a document set out over many lines.
+List<String>? _lineItems(String text) {
+  final lines = [
+    for (final line in const LineSplitter().convert(text))
+      if (line.trim().isNotEmpty) line,
+  ];
+  if (lines.isEmpty || !lines.first.trimLeft().startsWith('{')) return null;
+  try {
+    final first = jsonDecode(lines.first);
+    // A whole document on one line may have a title of its own, as
+    // fields Watson does not know are passed over; its items say what
+    // it is.
+    if (first is Map &&
+        first.containsKey('title') &&
+        !first.containsKey('items')) {
+      return lines;
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
+
+Object? _lineJson(String line, int number) {
+  try {
+    return jsonDecode(line);
+  } on FormatException catch (error) {
+    throw ScriptFailure(
+      'Line $number is not JSON (${error.message}). Printing a line at a '
+      'time, each line is one item, such as {"title": "…"}.',
+    );
+  }
 }
 
 ScriptItem _item(Object? json, int number, String home, String folder) {

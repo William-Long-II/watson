@@ -20,6 +20,8 @@ class ProcessScriptRunner implements ScriptRunner {
   /// As much of what it wrote to stderr as an error row keeps.
   static const _mostError = 16 * 1024;
 
+  static const _newline = 0x0A;
+
   @override
   Future<String> run(
     String program,
@@ -27,6 +29,7 @@ class ProcessScriptRunner implements ScriptRunner {
     required String query,
     required Duration timeout,
     Future<void>? stop,
+    bool Function(String printed)? onLines,
   }) async {
     final script = arguments.isEmpty ? program : arguments.last;
     final folder = File(script).parent;
@@ -51,15 +54,30 @@ class ProcessScriptRunner implements ScriptRunner {
     unawaited(process.stdin.close().catchError((Object _) {}));
 
     var tooMuch = false;
+    var stopped = false;
     final printed = BytesBuilder(copy: false);
     final errors = BytesBuilder(copy: false);
+    var onLinesWanted = onLines != null;
     final out = process.stdout.listen((bytes) {
       if (tooMuch) return;
+      final from = printed.length;
       printed.add(bytes);
       if (printed.length > _most) {
         tooMuch = true;
         _end(process);
+        return;
       }
+      if (!onLinesWanted || stopped) return;
+      final end = bytes.lastIndexOf(_newline);
+      if (end < 0) return;
+      // A newline is never part of a longer character, so the lines up
+      // to one are whole UTF-8 when the script's output is.
+      onLinesWanted = onLines!(
+        utf8.decode(
+          Uint8List.sublistView(printed.toBytes(), 0, from + end + 1),
+          allowMalformed: true,
+        ),
+      );
     });
     // Read to the end, so a script that says a lot there is not left
     // waiting for room.
@@ -70,7 +88,6 @@ class ProcessScriptRunner implements ScriptRunner {
     // Asked for now: a stream that has ended tells nobody who asks after.
     final read = Future.wait([out.asFuture<void>(), err.asFuture<void>()]);
 
-    var stopped = false;
     unawaited(
       stop?.then((_) {
         stopped = true;

@@ -1073,13 +1073,25 @@ class BarController extends Notifier<BarState> {
     // What the finder or recent files gave may be of kinds no look
     // through the chosen folders has shown.
     _loadUnseen(source.iconPaths);
+    // The rows above the files stay where they are.
+    _searchAgain(query);
+  }
+
+  /// Searches again for [query] if it is still what is typed, with the
+  /// highlight left where it is if it has been moved, in the same change
+  /// as the new rows, so nothing sees it go to the top and back. A row
+  /// kept from words typed before is unrelated to what replaces it, so
+  /// the highlight on one goes back to the top.
+  void _searchAgain(String query) {
     if (state.query != query) return;
-    // The rows above the files stay where they are, and so does the
-    // highlight if it has been moved.
-    final selected = state.selected;
-    _search(query);
-    if (selected < state.results.length) {
-      state = state.copyWith(selected: selected);
+    final kept = state.selectedResult?.id.startsWith(keptRowPrefix) ?? false;
+    _search(query, keep: kept ? 0 : state.selected);
+  }
+
+  /// Loads the icons of rows a script has just given.
+  void _loadScriptIcons(ScriptsSource source) {
+    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
+      _loadUnseen(paths);
     }
   }
 
@@ -1089,14 +1101,20 @@ class BarController extends Notifier<BarState> {
     final source = ref.read(scriptsSourceProvider);
     // Each search, as the rows a script gave or its icon in Settings
     // may name a file no row has shown; each is read once.
-    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
-      _loadUnseen(paths);
-    }
+    _loadScriptIcons(source);
     if (!source.waiting) return source.stop();
     // True when what is typed now still wants this answer, though it
     // may not be letter for letter what was typed when it was asked.
-    if (!await source.answer() || !ref.mounted) return;
-    _search(state.query);
+    final answered = await source.answer(
+      // Items printed a line at a time join the list below the rows
+      // already there, which stay put under the highlight.
+      onMore: () {
+        if (ref.mounted) _searchAgain(state.query);
+      },
+    );
+    if (!answered || !ref.mounted) return;
+    // The rows it printed a line at a time stay put as it ends.
+    _searchAgain(state.query);
   }
 
   /// Runs a script set to run on Enter, showing it running; then, if
@@ -1104,7 +1122,15 @@ class BarController extends Notifier<BarState> {
   /// when it printed nothing and nothing else is open in it.
   Future<void> _enterScript(RunScript action) async {
     final source = ref.read(scriptsSourceProvider);
-    final ran = source.enter(action.keyword, action.words);
+    final ran = source.enter(
+      action.keyword,
+      action.words,
+      // Called only while the run is shown, though the words may not be
+      // letter for letter those typed when Enter was pressed.
+      onMore: () {
+        if (ref.mounted) _searchAgain(state.query);
+      },
+    );
     _search(state.query);
     final end = await ran;
     if (!ref.mounted) return;
@@ -1114,11 +1140,14 @@ class BarController extends Notifier<BarState> {
     if (end == EnterRun.done && state.visible && state.page == BarPage.search) {
       return dismiss();
     }
-    // The search finds what the rows name, icons included.
-    _search(state.query);
+    // The search finds what the rows name, icons included; the rows it
+    // printed a line at a time stay put as it ends.
+    _searchAgain(state.query);
   }
 
-  void _search(String query) {
+  /// Shows what [query] finds, with the highlight on the row at [keep]
+  /// if there is one, else on the first.
+  void _search(String query, {int keep = 0}) {
     if (state.filling case final filling?) {
       state = state.copyWith(
         query: query,
@@ -1129,10 +1158,15 @@ class BarController extends Notifier<BarState> {
       );
       return;
     }
+    final sections = ref.read(searchEngineProvider).search(query);
+    final count = sections.fold(
+      0,
+      (sum, section) => sum + section.results.length,
+    );
     state = state.copyWith(
       query: query,
-      sections: ref.read(searchEngineProvider).search(query),
-      selected: 0,
+      sections: sections,
+      selected: keep < count ? keep : 0,
     );
     unawaited(_runScript());
     unawaited(_findFiles());

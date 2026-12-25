@@ -66,6 +66,80 @@ void main() {
   });
 
   group('what a script prints', () {
+    test('may be one item per line, read as the list is', () {
+      final items = parseScriptOutput(
+        '{"title": "One", "icon": "🦊", "actions": '
+        '[{"type": "open_url", "url": "https://a.test/1"}]}\n'
+        '\n'
+        '  {"id": 2, "title": "Two", "subtitle": "second"}\r\n',
+      );
+
+      expect([for (final item in items) item.title], ['One', 'Two']);
+      expect(items[0].icon, isA<ScriptEmoji>());
+      expect((items[0].action as OpenUrl).url, 'https://a.test/1');
+      expect(items[1].id, '2');
+      expect(items[1].subtitle, 'second');
+      expect((items[1].action as CopyText).text, 'Two');
+    });
+
+    test('a document set out over lines, or on one, is not read as '
+        'lines', () {
+      expect(scriptPrintsLines('{\n  "items": [{"title": "A"}]\n}'), isFalse);
+      expect(scriptPrintsLines('{"items": [{"title": "A"}]}\n'), isFalse);
+      expect(scriptPrintsLines('[{"title": "A"}]\n[{"title": "B"}]'), isFalse);
+      expect(scriptPrintsLines('{"title": "A"}\n'), isTrue);
+      expect(
+        [
+          for (final item in parseScriptOutput(
+            '{\n  "version": 2,\n  "items": [{"title": "A"}]\n}',
+          ))
+            item.title,
+        ],
+        ['A'],
+      );
+    });
+
+    test('a document on one line with a title of its own is read as a '
+        'document', () {
+      const printed =
+          '{"version": 2, "title": "Weather", "items": '
+          '[{"title": "A"}, {"title": "B"}]}\n';
+      expect(scriptPrintsLines(printed), isFalse);
+      expect(
+        [for (final item in parseScriptOutput(printed)) item.title],
+        ['A', 'B'],
+      );
+    });
+
+    test('a line that is not an item says which it is', () {
+      expect(
+        () => parseScriptOutput('{"title": "A"}\n{"title": "B"\n'),
+        throwsA(
+          isA<ScriptFailure>().having(
+            (failure) => failure.message,
+            'message',
+            startsWith('Line 2 is not JSON'),
+          ),
+        ),
+      );
+      expect(
+        () => parseScriptOutput('{"title": "A"}\n{"name": "B"}\n'),
+        throwsA(
+          isA<ScriptFailure>().having(
+            (failure) => failure.message,
+            'message',
+            'Item 2 has no title.',
+          ),
+        ),
+      );
+    });
+
+    test('takes at most 50 lines', () {
+      final printed = [for (var i = 0; i < 60; i++) '{"title": "$i"}']
+          .join('\n');
+      expect(parseScriptOutput(printed), hasLength(scriptItemLimit));
+    });
+
     test('is rows, each with what Enter does', () {
       final items = parseScriptOutput('''
         {"version": 1, "items": [
@@ -420,6 +494,125 @@ void main() {
         expect(rows.first.kind, ResultKind.script);
         expect(rows.every((row) => row.exclusive && !row.remembered), isTrue);
         expect(rows.first.score, greaterThan(rows.last.score));
+      },
+    );
+
+    test('rows printed a line at a time are shown as they come', () async {
+      final feed = StreamController<String>.broadcast();
+      runner.feed = feed.stream;
+      var told = 0;
+      source.search('case x');
+      final answered = source.answer(onMore: () => told++);
+      await pumpEventQueue();
+
+      feed.add('{"title": "One"}\n{"title": "Tw');
+      await pumpEventQueue();
+      expect([for (final row in source.search('case x')) row.title], ['One']);
+      expect(told, 1);
+
+      feed.add('o"}\n');
+      await pumpEventQueue();
+      expect(
+        [for (final row in source.search('case x')) row.title],
+        ['One', 'Two'],
+      );
+      expect(told, 2);
+      expect(source.waiting, isTrue);
+
+      await feed.close();
+      expect(await answered, isTrue);
+      expect(
+        [for (final row in source.search('case x')) row.title],
+        ['One', 'Two'],
+      );
+      expect(source.waiting, isFalse);
+    });
+
+    test('lines are no longer read once the list is full, or when the '
+        'output is one document', () async {
+      final feed = StreamController<String>.broadcast();
+      runner.feed = feed.stream;
+      source.search('case x');
+      final answered = source.answer();
+      await pumpEventQueue();
+      for (var i = 0; i < 60; i++) {
+        feed.add('{"title": "$i"}\n');
+        await pumpEventQueue();
+      }
+      expect(runner.linesGiven, scriptItemLimit);
+      await feed.close();
+      await answered;
+      expect(source.search('case x'), hasLength(scriptItemLimit));
+
+      final document = StreamController<String>.broadcast();
+      runner
+        ..feed = document.stream
+        ..linesGiven = 0;
+      source.search('case y');
+      final read = source.answer();
+      await pumpEventQueue();
+      document.add('{\n  "items": [\n');
+      await pumpEventQueue();
+      document.add('{"title": "A"}\n]}\n');
+      await pumpEventQueue();
+      expect(runner.linesGiven, 1);
+      await document.close();
+      await read;
+      expect(source.search('case y').single.title, 'A');
+    });
+
+    test('what was shown stays while a run for other words starts, and '
+        'the run for words no longer typed is stopped', () async {
+      source.search('case a');
+      await source.answer();
+      expect(
+        [for (final row in source.search('case a')) row.title],
+        ['A', 'a!'],
+      );
+
+      final feed = StreamController<String>.broadcast();
+      runner.feed = feed.stream;
+      var told = 0;
+      // Not Running Case…, which would flash between the two lists.
+      expect(
+        [for (final row in source.search('case ab')) row.title],
+        ['A', 'a!'],
+      );
+      unawaited(source.answer(onMore: () => told++));
+      await pumpEventQueue();
+
+      runner.feed = StreamController<String>.broadcast().stream;
+      source.search('case abc');
+      unawaited(source.answer());
+      await pumpEventQueue();
+      expect(runner.stops, 1);
+      feed.add('{"title": "late"}\n');
+      await pumpEventQueue();
+      expect(told, 0);
+      expect([
+        for (final row in source.search('case abc')) row.title,
+      ], isNot(contains('late')));
+      await feed.close();
+    });
+
+    test(
+      'a run printing a line at a time that then goes wrong says so',
+      () async {
+        final feed = StreamController<String>.broadcast();
+        runner.feed = feed.stream;
+        source.search('case x');
+        final answered = source.answer();
+        await pumpEventQueue();
+        feed.add('{"title": "One"}\n');
+        await pumpEventQueue();
+        feed.add('not json\n');
+        await pumpEventQueue();
+        // What was shown stays until the run ends.
+        expect([for (final row in source.search('case x')) row.title], ['One']);
+
+        await feed.close();
+        await answered;
+        expect(source.search('case x').single.title, 'Case did not work');
       },
     );
 
@@ -795,6 +988,137 @@ void main() {
       await pumpEventQueue();
 
       expect(titles(), ['big-kebab']);
+      expect(fakes.scripts.runs, hasLength(1));
+    });
+
+    test('a line arriving leaves the highlight where it is throughout, '
+        'so an open action list stays open', () async {
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts.feed = feed.stream;
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      feed.add('{"title": "One"}\n{"title": "Two"}\n');
+      await pumpEventQueue();
+      controller().move(1);
+
+      final seen = <int>[];
+      container.listen(
+        barControllerProvider.select((state) => state.selected),
+        (_, selected) => seen.add(selected),
+      );
+      feed.add('{"title": "Three"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['One', 'Two', 'Three']);
+      expect(seen, isEmpty);
+      await feed.close();
+    });
+
+    test('rows kept from the words typed before do nothing, and the '
+        'highlight goes to the top when the new rows come', () async {
+      fakes.scripts.printed = (query) =>
+          '{"items": [{"title": "$query one", "action": {"type": '
+          '"open_url", "url": "https://a.test/$query"}}, '
+          '{"title": "$query two"}, {"title": "$query three"}]}';
+      controller().setQuery('case london');
+      await pumpEventQueue();
+      expect(titles(), ['london one', 'london two', 'london three']);
+
+      fakes.scripts.hold = Completer<void>();
+      controller().setQuery('case paris');
+      await pumpEventQueue();
+      expect(titles(), ['london one', 'london two', 'london three']);
+      expect(state().selectedResult!.subtitle, 'Waiting for the new words…');
+      expect(state().selectedResult!.more, isEmpty);
+      await controller().openSelected();
+      expect(fakes.opener.opened, isEmpty);
+      expect(state().visible, isTrue);
+
+      controller().move(2);
+      fakes.scripts.hold!.complete();
+      await pumpEventQueue();
+      expect(titles(), ['paris one', 'paris two', 'paris three']);
+      expect(state().selected, 0);
+      await controller().openSelected();
+      expect(fakes.opener.opened, ['https://a.test/paris']);
+    });
+
+    test('lines join the list without moving the highlight', () async {
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts.feed = feed.stream;
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      expect(titles(), ['Running Case…']);
+
+      feed.add('{"title": "One"}\n{"title": "Two"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['One', 'Two']);
+      controller().move(1);
+
+      feed.add('{"title": "Three"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['One', 'Two', 'Three']);
+      expect(state().selected, 1);
+
+      await feed.close();
+      await pumpEventQueue();
+      expect(titles(), ['One', 'Two', 'Three']);
+      expect(state().selected, 1);
+    });
+
+    test('the rows shown stay while the next words run', () async {
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      expect(titles(), ['big-kebab']);
+
+      fakes.scripts.hold = Completer<void>();
+      controller().setQuery('case bigg');
+      expect(titles(), ['big-kebab']);
+      await pumpEventQueue();
+      expect(titles(), ['big-kebab']);
+
+      fakes.scripts.hold!.complete();
+      await pumpEventQueue();
+      expect(titles(), ['bigg-kebab']);
+    });
+
+    test('a script run on Enter shows its lines as they come', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts.feed = feed.stream;
+      controller().setQuery('lights all');
+      final entered = controller().openSelected();
+      await pumpEventQueue();
+      feed.add('{"title": "Kitchen off"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['Kitchen off']);
+
+      feed.add('{"title": "Hall off"}\n');
+      await feed.close();
+      await entered;
+      expect(titles(), ['Kitchen off', 'Hall off']);
+      expect(fakes.window.hides, 0);
+    });
+
+    test('its words typed again show the lines it printed meanwhile, and '
+        'those after', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts.feed = feed.stream;
+      controller().setQuery('lights all');
+      final entered = controller().openSelected();
+      await pumpEventQueue();
+      controller().setQuery('cas');
+      feed.add('{"title": "Kitchen off"}\n');
+      await pumpEventQueue();
+      controller().setQuery('lights all');
+      expect(titles(), ['Kitchen off']);
+
+      feed.add('{"title": "Hall off"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['Kitchen off', 'Hall off']);
+      await feed.close();
+      await entered;
+      expect(titles(), ['Kitchen off', 'Hall off']);
       expect(fakes.scripts.runs, hasLength(1));
     });
 
@@ -1342,6 +1666,42 @@ void main() {
       expect(printed, contains('done'));
       // It did start, so it was still holding the output then.
       await until(started.existsSync);
+    });
+
+    test('gives each line as it is printed', () async {
+      final go = File('${folder.path}\\go');
+      final script = File('${folder.path}\\s.bat')
+        ..writeAsStringSync(
+          '@echo off\r\n'
+          'echo {"title": "One"}\r\n'
+          ':wait\r\n'
+          'if exist "${go.path}" goto end\r\n'
+          'ping -n 2 127.0.0.1 >nul\r\n'
+          'goto wait\r\n'
+          ':end\r\n'
+          'echo {"title": "Two"}\r\n',
+        );
+      final told = <String>[];
+      final printed = runner.run(
+        script.path,
+        const [],
+        query: 'x',
+        timeout: const Duration(seconds: 30),
+        onLines: (printed) {
+          told.add(printed);
+          return true;
+        },
+      );
+      // The script waits for go, so One arrives while it still runs.
+      await until(() => told.isNotEmpty);
+      expect(told.single.trim(), '{"title": "One"}');
+      go.writeAsStringSync('');
+
+      expect(
+        [for (final item in parseScriptOutput(await printed)) item.title],
+        ['One', 'Two'],
+      );
+      expect(told.last.trim().split(RegExp(r'\r?\n')), hasLength(2));
     });
 
     test('that runs too long is ended with what it started', () async {
