@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/files/file_catalog.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/platform/windows/everything.dart';
@@ -173,20 +174,59 @@ void main() {
       );
     }, testOn: 'windows');
 
-    test('leaves out what the walk leaves out', () {
+    test('leaves out drives and hidden and system files', () {
       final found = readEverythingReply(
         reply([
           ('C:', '', 0x2, 0),
           ('hidden.txt', r'C:\a', 0, 0x2),
           ('pagefile.sys', 'C:', 0, 0x4),
-          ('Word.lnk', r'C:\a', 0, 0),
-          ('node_modules', r'C:\a', 0x1, 0),
-          ('index.js', r'C:\a\node_modules\x', 0, 0),
-          ('kept.txt', r'C:\a', 0, 0),
-          ('also kept.txt', r'C:\a\node_modules_old', 0, 0),
+          ('kept.txt', r'C:\a', 0, 0x20),
         ]),
       );
-      expect([for (final f in found) f.name], ['kept.txt', 'also kept.txt']);
+      expect([for (final f in found) f.name], ['kept.txt']);
+    });
+
+    test('leaves out the names and folders the walk leaves out', () {
+      const names = [
+        'report.pdf',
+        'Word.lnk',
+        'old.TMP',
+        'Thumbs.db',
+        'desktop.ini',
+        r'~$report.docx',
+        '.git',
+        r'$Recycle.Bin',
+        'node_modules',
+        '__pycache__',
+        'node_modules_old',
+        'Projects',
+      ];
+      final items = [
+        for (final name in names) ...[
+          (name, r'C:\a', 0, 0),
+          (name, r'C:\a', 0x1, 0),
+          ('inside.txt', 'C:\\a\\$name\\b', 0, 0),
+        ],
+      ];
+      final found = readEverythingReply(reply(items));
+      expect(
+        [for (final f in found) (f.name, f.folder, f.isFolder)],
+        [
+          for (final (name, folder, flags, _) in items)
+            if (!skippedName(name, isFolder: flags & 0x1 != 0) &&
+                !folder.split('\\').any((f) => skippedName(f, isFolder: true)))
+              (name, folder, flags & 0x1 != 0),
+        ],
+      );
+      // Those Everything kept before and the walk does not are gone.
+      final files = [
+        for (final f in found)
+          if (!f.isFolder) (f.folder, f.name),
+      ];
+      expect(files, isNot(contains((r'C:\a', 'Thumbs.db'))));
+      expect(files, isNot(contains((r'C:\a', 'old.TMP'))));
+      expect(files, isNot(contains((r'C:\a\.git\b', 'inside.txt'))));
+      expect(files, contains((r'C:\a\node_modules_old\b', 'inside.txt')));
     });
 
     test('folders beside each other share one string', () {

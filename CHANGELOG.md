@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Everything leaves out what the file walk leaves out (#275)** -
+  Files found through Everything now skip the same names as the walk
+  and Spotlight: `.tmp` files, `thumbs.db`, `__pycache__` folders and
+  names starting with `.`, `$` or `~`, and anything inside such a
+  folder.
 - **Megabits are not taken for megabytes (#274)** - "100 Mb to MB"
   answered 100 MB, though Mb is megabits, an eighth as much. Kb, Mb,
   Gb, Tb and Pb, and Kib to Pib, now get no answer rather than a wrong
