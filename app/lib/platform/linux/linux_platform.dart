@@ -370,8 +370,16 @@ class LinuxSystemControl implements SystemControl {
   LinuxSystemControl({this.runProgram = Process.run});
 
   /// Runs a program and waits for it; a stand-in in tests.
-  final Future<ProcessResult> Function(String program, List<String> arguments)
+  final Future<ProcessResult> Function(
+    String program,
+    List<String> arguments, {
+    Map<String, String>? environment,
+  })
   runProgram;
+
+  /// PulseAudio before 16.0 wrote numbers in JSON with the language's
+  /// decimal sign, as in `"balance":0,00`, which is not JSON.
+  static const _pactlNumbers = {'LC_NUMERIC': 'C'};
 
   static const _sink = '@DEFAULT_SINK@';
 
@@ -473,7 +481,11 @@ class LinuxSystemControl implements SystemControl {
   Future<String?> _first(List<(String, List<String>)> ways) async {
     for (final (program, arguments) in ways) {
       try {
-        final result = await runProgram(program, arguments);
+        final result = await runProgram(
+          program,
+          arguments,
+          environment: program == 'pactl' ? _pactlNumbers : null,
+        );
         if (result.exitCode == 0) return result.stdout as String;
       } on ProcessException {
         // Not there; the next way may be.

@@ -316,10 +316,12 @@ XDG_TEMPLATES_DIR="\$HOME/"
   group('the computer\'s settings', () {
     final ran = <String>[];
     final said = <String, String>{};
+    final numbers = <String, String?>{};
     final control = LinuxSystemControl(
-      runProgram: (program, arguments) async {
+      runProgram: (program, arguments, {environment}) async {
         final line = [program, ...arguments].join(' ');
         ran.add(line);
+        numbers[line] = environment?['LC_NUMERIC'];
         final answer = said[line];
         return ProcessResult(0, answer == null ? 1 : 0, answer ?? '', '');
       },
@@ -327,6 +329,22 @@ XDG_TEMPLATES_DIR="\$HOME/"
     setUp(() {
       ran.clear();
       said.clear();
+      numbers.clear();
+    });
+
+    test('pactl writes numbers with a dot whatever the language', () async {
+      said['pactl get-default-sink'] = 'sink\n';
+      await control.outputs();
+      await control.level(Level.volume);
+      await control.level(Level.brightness);
+
+      expect(numbers.keys.where((line) => line.startsWith('pactl')), [
+        'pactl -f json list sinks',
+        'pactl get-sink-volume @DEFAULT_SINK@',
+      ]);
+      expect(numbers['pactl -f json list sinks'], 'C');
+      expect(numbers['pactl get-sink-volume @DEFAULT_SINK@'], 'C');
+      expect(numbers['brightnessctl -m -c backlight'], isNull);
     });
 
     test('the volume is read from pactl and set with the sound on', () async {

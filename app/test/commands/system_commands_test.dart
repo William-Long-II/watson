@@ -132,6 +132,29 @@ void main() {
       expect(found('eakers'), isEmpty);
     });
 
+    test('what is typed is divided into words as the name is', () {
+      final more = CommandsSource(
+        clipboardHistory: false,
+        outputs: () => const [
+          SoundOutput(id: 'b', name: 'Headphones (WH-1000XM4)'),
+          SoundOutput(id: 'c', name: 'S/PDIF-Ausgang'),
+        ],
+      );
+      List<String> named(String query) => [
+        for (final result in more.search(query))
+          if (result.action is UseSoundOutput) result.title,
+      ];
+
+      for (final typed in ['wh-1000', 'wh-1000xm4', '(wh', 'sound wh-1000']) {
+        expect(named(typed), ['Headphones (WH-1000XM4)'], reason: typed);
+      }
+      expect(named('s/pdif'), ['S/PDIF-Ausgang']);
+      expect(named('pdif-aus'), ['S/PDIF-Ausgang']);
+      // Nothing but marks begins no word.
+      expect(named('('), isEmpty);
+      expect(named('sound -'), isEmpty);
+    });
+
     test('the one in use says so, and Enter uses the one chosen', () {
       final [speakers, headphones] = [
         for (final result in outputs.search('sound'))

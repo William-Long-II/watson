@@ -57,8 +57,13 @@ class CommandsSource implements SearchSource {
   /// Whether the first word of [typed] begins a word of [title]. A
   /// bracket or dash ends a word too: "realtek" is in "Speakers
   /// (Realtek)".
+  /// Both are divided alike, at anything not a letter or digit, so
+  /// "wh-1000" begins "WH" in "Headphones (WH-1000XM4)".
   static bool _startsAWord(String typed, String title) {
-    final first = typed.split(' ').first;
+    final first = typed
+        .split(_notInAWord)
+        .firstWhere((part) => part.isNotEmpty, orElse: () => '');
+    if (first.isEmpty) return false;
     return title.split(_notInAWord).any((word) => word.startsWith(first));
   }
 

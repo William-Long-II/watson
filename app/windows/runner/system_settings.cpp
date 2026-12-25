@@ -174,6 +174,10 @@ void UseOutput(const std::string& id) {
   }
 }
 
+// The longest WMI is waited on for one answer, so a stuck WMI service
+// costs a moment, not Watson.
+constexpr long kWmiWait = 2000;
+
 // A laptop's own screen, which Windows sets through WMI.
 ComPtr<IWbemServices> Wmi() {
   ComPtr<IWbemLocator> locator;
@@ -184,7 +188,8 @@ ComPtr<IWbemServices> Wmi() {
   }
   BSTR space = SysAllocString(L"ROOT\\WMI");
   const HRESULT connected = locator->ConnectServer(
-      space, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services);
+      space, nullptr, nullptr, nullptr, WBEM_FLAG_CONNECT_USE_MAX_WAIT,
+      nullptr, nullptr, &services);
   SysFreeString(space);
   if (FAILED(connected) ||
       FAILED(CoSetProxyBlanket(services.Get(), RPC_C_AUTHN_WINNT,
@@ -210,7 +215,7 @@ ComPtr<IWbemClassObject> First(IWbemServices* services, const wchar_t* query) {
   ComPtr<IWbemClassObject> object;
   ULONG count = 0;
   if (FAILED(asked) ||
-      found->Next(WBEM_INFINITE, 1, &object, &count) != WBEM_S_NO_ERROR ||
+      found->Next(kWmiWait, 1, &object, &count) != WBEM_S_NO_ERROR ||
       count == 0) {
     return nullptr;
   }
@@ -267,8 +272,16 @@ void SetBuiltInBrightness(int percent) {
     level.bVal = static_cast<BYTE>(percent);
     given->Put(L"Timeout", 0, &timeout, 0);
     given->Put(L"Brightness", 0, &level, 0);
-    services->ExecMethod(path.bstrVal, method, 0, nullptr, given.Get(),
-                         nullptr, nullptr);
+    // Asked to answer at once, then waited on for no longer than the
+    // rest.
+    ComPtr<IWbemCallResult> call;
+    if (SUCCEEDED(services->ExecMethod(path.bstrVal, method,
+                                       WBEM_FLAG_RETURN_IMMEDIATELY, nullptr,
+                                       given.Get(), nullptr, &call)) &&
+        call) {
+      LONG status = 0;
+      call->GetCallStatus(kWmiWait, &status);
+    }
   }
   SysFreeString(kind);
   SysFreeString(method);
@@ -366,34 +379,43 @@ EncodableValue OrNull(std::optional<int> percent) {
 
 bool HandleSystemSetting(
     const flutter::MethodCall<EncodableValue>& call,
-    flutter::MethodResult<EncodableValue>& result) {
+    std::unique_ptr<flutter::MethodResult<EncodableValue>>& result,
+    const OffThread& off_thread) {
   const std::string& name = call.method_name();
   const EncodableValue* argument = call.arguments();
   if (name == "getVolume") {
-    result.Success(OrNull(GetVolume()));
+    result->Success(OrNull(GetVolume()));
   } else if (name == "setVolume") {
     SetVolume(Percent(argument));
-    result.Success();
+    result->Success();
   } else if (name == "setMuted") {
     const bool* muted = argument ? std::get_if<bool>(argument) : nullptr;
     SetMuted(muted && *muted);
-    result.Success();
+    result->Success();
   } else if (name == "getBrightness") {
-    result.Success(OrNull(GetBrightness()));
+    // WMI and each screen's cable take a while.
+    off_thread([] { return OrNull(GetBrightness()); });
   } else if (name == "setBrightness") {
-    SetBrightness(Percent(argument));
-    result.Success();
+    const int percent = Percent(argument);
+    off_thread([percent] {
+      SetBrightness(percent);
+      return EncodableValue();
+    });
   } else if (name == "listOutputs") {
-    result.Success(EncodableValue(Outputs()));
+    result->Success(EncodableValue(Outputs()));
   } else if (name == "useOutput") {
     const std::string* id =
         argument ? std::get_if<std::string>(argument) : nullptr;
     if (id) UseOutput(*id);
-    result.Success();
+    result->Success();
   } else if (name == "setDark") {
+    // Every open window is told, and slow ones add up.
     const bool* dark = argument ? std::get_if<bool>(argument) : nullptr;
-    SetDark(dark && *dark);
-    result.Success();
+    const bool on = dark && *dark;
+    off_thread([on] {
+      SetDark(on);
+      return EncodableValue();
+    });
   } else {
     return false;
   }

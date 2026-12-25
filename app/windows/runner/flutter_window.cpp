@@ -711,7 +711,11 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
-        if (HandleSystemSetting(call, *result)) return;
+        const OffThread off_thread =
+            [this, &result](std::function<flutter::EncodableValue()> work) {
+              AnswerOffThread(GetHandle(), std::move(result), std::move(work));
+            };
+        if (HandleSystemSetting(call, result, off_thread)) return;
         if (call.method_name() == "hide") {
           HideBar();
           result->Success();

@@ -387,8 +387,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     case "listOutputs":
       result(SystemSettings.outputs())
     case "useOutput":
-      if let id = (call.arguments as? String).flatMap({ AudioDeviceID($0) }) {
-        SystemSettings.useOutput(id)
+      if let uid = call.arguments as? String {
+        SystemSettings.useOutput(uid)
       }
       result(nil)
     case "quit":
@@ -1000,8 +1000,8 @@ enum SystemSettings {
     return status == noErr ? id : nil
   }
 
-  /// Each device that plays sound, by the name Sound settings shows.
-  static func outputs() -> [[String: Any]] {
+  /// Every audio device there is now.
+  private static func devices() -> [AudioDeviceID] {
     var devices = address(kAudioHardwarePropertyDevices)
     var size: UInt32 = 0
     guard AudioObjectGetPropertyDataSize(system, &devices, 0, nil, &size) == noErr else {
@@ -1012,27 +1012,47 @@ enum SystemSettings {
     guard AudioObjectGetPropertyData(system, &devices, 0, nil, &size, &ids) == noErr else {
       return []
     }
+    return ids
+  }
+
+  /// A string property of [id], such as its name or its UID.
+  private static func text(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector)
+    -> String?
+  {
+    var place = address(selector)
+    var value: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(id, &place, 0, nil, &size, &value) == noErr,
+      let said = value?.takeRetainedValue()
+    else { return nil }
+    return said as String
+  }
+
+  /// Each device that plays sound, by the name Sound settings shows.
+  /// Its id is its UID, which stays the same when it is plugged in
+  /// again or the Mac restarts; its AudioDeviceID may not.
+  static func outputs() -> [[String: Any]] {
     let inUse = defaultOutput()
-    return ids.compactMap { id in
+    return devices().compactMap { id in
       // A microphone has no streams out.
       var streams = address(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput)
       var streamsSize: UInt32 = 0
       guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamsSize) == noErr,
         streamsSize > 0
       else { return nil }
-      var named = address(kAudioObjectPropertyName)
-      var name: Unmanaged<CFString>?
-      var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-      guard AudioObjectGetPropertyData(id, &named, 0, nil, &nameSize, &name) == noErr,
-        let said = name?.takeRetainedValue()
+      guard let name = text(id, kAudioObjectPropertyName),
+        let uid = text(id, kAudioDevicePropertyDeviceUID)
       else { return nil }
-      return ["id": String(id), "name": said as String, "inUse": id == inUse]
+      return ["id": uid, "name": name, "inUse": id == inUse]
     }
   }
 
-  static func useOutput(_ id: AudioDeviceID) {
+  /// Makes the device whose UID is [uid] the output, if it is there.
+  static func useOutput(_ uid: String) {
+    guard let found = devices().first(where: { text($0, kAudioDevicePropertyDeviceUID) == uid })
+    else { return }
     var place = address(kAudioHardwarePropertyDefaultOutputDevice)
-    var chosen = id
+    var chosen = found
     _ = AudioObjectSetPropertyData(
       system, &place, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &chosen)
   }
