@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Apple's password apps are known in every language (#273)** - On a
+  Mac not set to English, Passwords and Keychain Access go by
+  translated names, so copies made in them could be recorded. The
+  clipboard history now knows an app by its bundle identifier as well
+  as its name, and leaves them out whatever the language.
 - **Everything leaves out what the file walk leaves out (#275)** -
   Files found through Everything now skip the same names as the walk
   and Spotlight: `.tmp` files, `thumbs.db`, `__pycache__` folders and

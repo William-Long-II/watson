@@ -116,12 +116,17 @@ final class SettingsRequested extends BarWindowEvent {
 /// The user copied [text] somewhere. Not sent for copies an app marked
 /// as private, as password managers do.
 final class ClipboardCopied extends BarWindowEvent {
-  const ClipboardCopied(this.text, {this.app = ''});
+  const ClipboardCopied(this.text, {this.app = '', this.appId = ''});
   final String text;
 
   /// The program it was copied in, as the OS names it; empty when that
   /// could not be told.
   final String app;
+
+  /// The program's identifier, which unlike [app] is not translated:
+  /// its bundle identifier on a Mac, such as `com.apple.Passwords`.
+  /// Empty on Windows and Linux, and when it could not be told.
+  final String appId;
 }
 
 /// The user copied a picture somewhere; [png] is the whole of it.
@@ -131,6 +136,7 @@ final class ClipboardImageCopied extends BarWindowEvent {
     this.width,
     this.height, {
     this.app = '',
+    this.appId = '',
   });
   final Uint8List png;
   final int width;
@@ -138,15 +144,21 @@ final class ClipboardImageCopied extends BarWindowEvent {
 
   /// See [ClipboardCopied.app].
   final String app;
+
+  /// See [ClipboardCopied.appId].
+  final String appId;
 }
 
 /// The user copied files or folders in the file manager.
 final class ClipboardFilesCopied extends BarWindowEvent {
-  const ClipboardFilesCopied(this.paths, {this.app = ''});
+  const ClipboardFilesCopied(this.paths, {this.app = '', this.appId = ''});
   final List<String> paths;
 
   /// See [ClipboardCopied.app].
   final String app;
+
+  /// See [ClipboardCopied.appId].
+  final String appId;
 }
 
 /// The bar's native window.

@@ -992,11 +992,14 @@ class BarController extends Notifier<BarState> {
 
   Future<void> quit() => ref.read(barWindowProvider).quit();
 
-  /// Whether a copy made in [app] goes in the history.
-  bool _records(String app) {
+  /// Whether a copy made in [app], whose identifier is [appId], goes in
+  /// the history. Either may be listed: on a Mac not set to English the
+  /// name is translated, and the identifier is not.
+  bool _records(String app, String appId) {
     final settings = ref.read(settingsProvider);
     return settings.clipboardHistory &&
-        !isUnrecorded(settings.unrecordedApps, app);
+        !isUnrecorded(settings.unrecordedApps, app) &&
+        !isUnrecorded(settings.unrecordedApps, appId);
   }
 
   void _onEvent(BarWindowEvent event) {
@@ -1032,19 +1035,23 @@ class BarController extends Notifier<BarState> {
         unawaited(dismiss());
       case SettingsRequested():
         openSettings();
-      case ClipboardCopied(:final text, :final app):
-        if (_records(app)) ref.read(clipboardHistoryProvider).addText(text);
+      case ClipboardCopied(:final text, :final app, :final appId):
+        if (_records(app, appId)) {
+          ref.read(clipboardHistoryProvider).addText(text);
+        }
       case ClipboardImageCopied(
         :final png,
         :final width,
         :final height,
         :final app,
+        :final appId,
       ):
-        if (_records(app) && ref.read(settingsProvider).clipboardImages) {
+        if (_records(app, appId) &&
+            ref.read(settingsProvider).clipboardImages) {
           ref.read(clipboardHistoryProvider).addImage(png, width, height);
         }
-      case ClipboardFilesCopied(:final paths, :final app):
-        if (_records(app) && ref.read(settingsProvider).clipboardFiles) {
+      case ClipboardFilesCopied(:final paths, :final app, :final appId):
+        if (_records(app, appId) && ref.read(settingsProvider).clipboardFiles) {
           ref.read(clipboardHistoryProvider).addFiles(paths);
         }
     }

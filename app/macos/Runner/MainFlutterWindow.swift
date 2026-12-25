@@ -410,20 +410,24 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     // The pasteboard does not say who wrote to it, so the app in front is
     // taken to have: one switched away from within the half second, or a
     // menu-bar helper, is not seen.
-    let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+    // The name is translated where macOS is not set to English; the
+    // bundle identifier is not, so both are sent.
+    let front = NSWorkspace.shared.frontmostApplication
+    let app = front?.localizedName ?? ""
+    let appId = front?.bundleIdentifier ?? ""
     if wantFiles,
       let urls = board.readObjects(
         forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
       !urls.isEmpty
     {
       channel.invokeMethod(
-        "clipboardFiles", arguments: ["paths": urls.map { $0.path }, "app": app] as [String: Any])
+        "clipboardFiles", arguments: ["paths": urls.map { $0.path }, "app": app, "appId": appId] as [String: Any])
       return
     }
     // Text before a picture: a spreadsheet's cells are copied as both.
     if let text = board.string(forType: .string), !text.isEmpty {
       if wantText {
-        channel.invokeMethod("clipboard", arguments: ["text": text, "app": app])
+        channel.invokeMethod("clipboard", arguments: ["text": text, "app": app, "appId": appId])
       }
       return
     }
@@ -435,7 +439,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       if let png = png {
         channel.invokeMethod(
           "clipboardImage",
-          arguments: ["png": FlutterStandardTypedData(bytes: png), "app": app] as [String: Any])
+          arguments: [
+            "png": FlutterStandardTypedData(bytes: png), "app": app, "appId": appId,
+          ] as [String: Any])
       }
     }
   }
