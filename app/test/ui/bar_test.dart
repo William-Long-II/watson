@@ -10,6 +10,8 @@ import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/preview.dart';
+import 'package:watson/ui/settings/controls.dart';
 import 'package:watson/ui/words.dart';
 
 import '../support/fakes.dart';
@@ -44,7 +46,7 @@ void main() {
   // Titles are rich text, so the matched letters can be picked out.
   Finder title(String text) => find.text(text, findRichText: true);
   Finder row(String text) =>
-      find.ancestor(of: title(text), matching: find.byType(Row)).first;
+      find.ancestor(of: title(text), matching: find.byType(ChoiceRow));
   Finder highlighted(String text) =>
       find.descendant(of: row(text), matching: find.text('Enter'));
 
@@ -695,6 +697,123 @@ void main() {
       find.text('${Hotkey.altSpace.label} is used by another app'),
       findsOneWidget,
     );
+  });
+
+  group('the preview pane', () {
+    Future<void> ctrlP(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> escape(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+
+    Finder pane() => find.byType(PreviewPane);
+
+    testWidgets('Ctrl+P shows a copied text in full at the right, and the '
+        'list gives up the room', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final fakes = await pumpBar(tester);
+      fakes.history.addText('first line\nsecond line');
+      await tester.enterText(find.byType(TextField), 'cb');
+      await tester.pump();
+      expect(find.text('Preview'), findsOneWidget);
+      tester.takeAnnouncements();
+
+      await ctrlP(tester);
+
+      expect(find.text('first line\nsecond line'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(ListView)).width,
+        720 - PreviewPane.width - 1,
+      );
+      expect(tester.getSize(find.byType(Scaffold)), const Size(720, 468));
+      expect(find.text('Hide preview'), findsOneWidget);
+      // Esc comes first, so it is the last hint clipped.
+      expect(
+        tester.getTopLeft(find.text('Back')).dx,
+        lessThan(tester.getTopLeft(find.text('Hide preview')).dx),
+      );
+      expect([
+        for (final a in tester.takeAnnouncements()) a.message,
+      ], contains('Preview shown'));
+      semantics.dispose();
+    });
+
+    testWidgets('stays open from row to row, saying when one has nothing '
+        'to show, until Ctrl+P again', (tester) async {
+      await pumpBar(tester);
+      await tester.enterText(find.byType(TextField), 'calc');
+      await tester.pump();
+      // An app has nothing more to show, so the key is not offered.
+      expect(find.text('Preview'), findsNothing);
+
+      await ctrlP(tester);
+      expect(find.text('Nothing to preview'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'paint');
+      await tester.pumpAndSettle();
+      expect(pane(), findsOneWidget);
+
+      await ctrlP(tester);
+      expect(pane(), findsNothing);
+      expect(tester.getSize(find.byType(ListView)).width, 720);
+    });
+
+    testWidgets('follows the chosen row', (tester) async {
+      final fakes = await pumpBar(tester);
+      fakes.history.addText('older copy');
+      fakes.history.addText('newer copy');
+      await tester.enterText(find.byType(TextField), 'cb');
+      await tester.pump();
+      await ctrlP(tester);
+      final shown = find.descendant(of: pane(), matching: find.byType(Text));
+      expect(tester.widget<Text>(shown).data, 'newer copy');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Text>(shown).data, 'older copy');
+    });
+
+    testWidgets('the bar going away while it is open puts it away', (
+      tester,
+    ) async {
+      final fakes = await pumpBar(tester);
+      await ctrlP(tester);
+      expect(pane(), findsOneWidget);
+
+      fakes.window.emit(const BarBlurred());
+      await tester.pumpAndSettle();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+
+      expect(fakes.window.hides, 1);
+      expect(pane(), findsNothing);
+    });
+
+    testWidgets('Escape puts it away before it closes the bar, and the bar '
+        'opens again without it', (tester) async {
+      final fakes = await pumpBar(tester);
+      await ctrlP(tester);
+      expect(find.text('Back'), findsOneWidget);
+
+      await escape(tester);
+      expect(pane(), findsNothing);
+      expect(fakes.window.hides, 0);
+      expect(find.text('Close'), findsOneWidget);
+
+      await ctrlP(tester);
+      await escape(tester);
+      await escape(tester);
+      expect(fakes.window.hides, 1);
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+      expect(pane(), findsNothing);
+    });
   });
 
   group('the action list', () {

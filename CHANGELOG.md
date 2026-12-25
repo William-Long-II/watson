@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A preview pane (#189)** - Ctrl+P (Cmd+P on a Mac) shows the chosen
+  row at the right of the window: a picture file as a picture, the
+  start of a text file, what a folder holds, a clipboard entry in full
+  or a note's whole text. The list narrows to make room and the window
+  keeps its size. Ctrl+P again, or Esc, puts it away.
 - **Example scripts (#185)** - Seven short scripts to add as they are
   or start from, in `examples/scripts`: new IDs, emoji by name, the
   time in a city, Base64 both ways, new passwords, a to-do list that

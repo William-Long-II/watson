@@ -21,6 +21,7 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 | Open what is chosen | Enter | Enter |
 | What else a result can do | Ctrl+K, or → at the end of what is typed | Cmd+K, or → |
 | The first of those (a file: show it in its folder) | Ctrl+Enter | Cmd+Enter |
+| Show the chosen file, clipboard entry or note at the right | Ctrl+P | Cmd+P |
 | Settings | Ctrl+, | Cmd+, |
 | Close the bar | Esc | Esc |
 

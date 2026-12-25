@@ -242,21 +242,9 @@ final class ScriptEmoji extends ScriptIcon {
   int get hashCode => text.hashCode;
 }
 
-/// The image files drawn as they are, rather than by the icon the OS
-/// gives them: those Flutter can read.
-const scriptPictureExtensions = {
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'webp',
-  'bmp',
-  'ico',
-};
-
 /// Reads an `icon` as a script or Settings gives it: one character,
 /// such as an emoji, is shown as it is; a path ending in a
-/// [scriptPictureExtensions] is that picture; any other path is the
+/// [pictureExtensions] is that picture; any other path is the
 /// file whose icon the OS shows. A path may start with `~`, which
 /// [home] stands in for, and one that is not whole starts from
 /// [folder]. Empty is no icon.
@@ -267,7 +255,7 @@ ScriptIcon? scriptIcon(String text, {String home = '', String folder = ''}) {
   final path = _wholePath(given, home, folder);
   final dot = path.lastIndexOf('.');
   final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-  return scriptPictureExtensions.contains(extension)
+  return pictureExtensions.contains(extension)
       ? ScriptPicture(path)
       : ScriptFileIcon(path);
 }
