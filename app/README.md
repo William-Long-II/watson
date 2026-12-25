@@ -538,10 +538,12 @@ arrives:
 ```
 
 Watson reads output this way when its first line is an item, with a
-`title`, on its own; anything else is read as one document, set out
-over as many lines as it likes. While you type on, the rows already
-shown stay until the run for the new words prints its first item, and
-a run for words no longer typed is ended. Flush output after each line
+`title` and no `items`, on its own; anything else is read as one
+document, set out over as many lines as it likes. While you type on,
+the rows already shown stay, marked as waiting, until the run for the new
+words prints its first item: Enter, the number keys and the action
+list do nothing on them, as they are for the words typed before. A run
+for words no longer typed is ended. Flush output after each line
 (Python's `print(..., flush=True)`), or it may arrive all at once.
 At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found, or for a script run

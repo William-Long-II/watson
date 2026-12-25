@@ -1078,14 +1078,14 @@ class BarController extends Notifier<BarState> {
   }
 
   /// Searches again for [query] if it is still what is typed, with the
-  /// highlight left where it is if it has been moved.
+  /// highlight left where it is if it has been moved, in the same change
+  /// as the new rows, so nothing sees it go to the top and back. A row
+  /// kept from words typed before is unrelated to what replaces it, so
+  /// the highlight on one goes back to the top.
   void _searchAgain(String query) {
     if (state.query != query) return;
-    final selected = state.selected;
-    _search(query);
-    if (selected < state.results.length) {
-      state = state.copyWith(selected: selected);
-    }
+    final kept = state.selectedResult?.id.startsWith(keptRowPrefix) ?? false;
+    _search(query, keep: kept ? 0 : state.selected);
   }
 
   /// Loads the icons of rows a script has just given.
@@ -1145,7 +1145,9 @@ class BarController extends Notifier<BarState> {
     _searchAgain(state.query);
   }
 
-  void _search(String query) {
+  /// Shows what [query] finds, with the highlight on the row at [keep]
+  /// if there is one, else on the first.
+  void _search(String query, {int keep = 0}) {
     if (state.filling case final filling?) {
       state = state.copyWith(
         query: query,
@@ -1156,10 +1158,15 @@ class BarController extends Notifier<BarState> {
       );
       return;
     }
+    final sections = ref.read(searchEngineProvider).search(query);
+    final count = sections.fold(
+      0,
+      (sum, section) => sum + section.results.length,
+    );
     state = state.copyWith(
       query: query,
-      sections: ref.read(searchEngineProvider).search(query),
-      selected: 0,
+      sections: sections,
+      selected: keep < count ? keep : 0,
     );
     unawaited(_runScript());
     unawaited(_findFiles());

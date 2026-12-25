@@ -511,6 +511,9 @@ class FakeScriptRunner implements ScriptRunner {
   /// when nothing came. Broadcast, for more than one run.
   Stream<String>? feed;
 
+  /// How many times a run gave its lines so far.
+  int linesGiven = 0;
+
   /// Each run, as the program, its arguments and the query.
   final runs = <List<String>>[];
 
@@ -524,7 +527,7 @@ class FakeScriptRunner implements ScriptRunner {
     required String query,
     required Duration timeout,
     Future<void>? stop,
-    void Function(String printed)? onLines,
+    bool Function(String printed)? onLines,
   }) async {
     runs.add([program, ...arguments, query]);
     timeouts.add(timeout);
@@ -539,13 +542,15 @@ class FakeScriptRunner implements ScriptRunner {
     );
     if (feed case final feed?) {
       var printed = '';
+      var wanted = onLines != null;
       final listening = feed.listen(
         (piece) {
           if (stopped) return;
           printed += piece;
           final end = printed.lastIndexOf('\n');
-          if (piece.contains('\n')) {
-            onLines?.call(printed.substring(0, end + 1));
+          if (wanted && piece.contains('\n')) {
+            linesGiven++;
+            wanted = onLines!(printed.substring(0, end + 1));
           }
         },
         onDone: () {

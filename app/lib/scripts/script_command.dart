@@ -364,7 +364,8 @@ List<ScriptItem> parseScriptOutput(
 }
 
 /// Whether what a script printed is one item per line: true when its
-/// first line is an item, an object with a `title`, on its own.
+/// first line is an item, an object with a `title` and no `items`, on
+/// its own.
 bool scriptPrintsLines(String printed) => _lineItems(printed.trim()) != null;
 
 /// The lines of [text] that are not blank, when its first is an item on
@@ -377,7 +378,14 @@ List<String>? _lineItems(String text) {
   if (lines.isEmpty || !lines.first.trimLeft().startsWith('{')) return null;
   try {
     final first = jsonDecode(lines.first);
-    if (first is Map && first.containsKey('title')) return lines;
+    // A whole document on one line may have a title of its own, as
+    // fields Watson does not know are passed over; its items say what
+    // it is.
+    if (first is Map &&
+        first.containsKey('title') &&
+        !first.containsKey('items')) {
+      return lines;
+    }
   } on FormatException {
     return null;
   }

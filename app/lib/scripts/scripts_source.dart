@@ -135,7 +135,7 @@ class ScriptsSource implements SearchSource {
         return _show(command, _partial!);
       }
       if (_lastShown case (final shown, final rows) when shown == command) {
-        return rows;
+        return [for (final row in rows) _kept(row)];
       }
       return [_runningRow(command)];
     }
@@ -167,6 +167,23 @@ class ScriptsSource implements SearchSource {
     }
     return results;
   }
+
+  /// [row], given for the words typed before, kept on screen while the
+  /// run for the words typed now has none: it says so, and does nothing,
+  /// as what it would do is for those other words.
+  SearchResult _kept(SearchResult row) => SearchResult(
+    id: '$keptRowPrefix${row.id}',
+    title: row.title,
+    subtitle: 'Waiting for the new words…',
+    kind: row.kind,
+    action: const NoAction(),
+    score: row.score,
+    iconPath: row.iconPath,
+    picturePath: row.picturePath,
+    emoji: row.emoji,
+    remembered: false,
+    exclusive: true,
+  );
 
   List<SearchResult> _show(ScriptCommand command, List<SearchResult> rows) {
     _lastShown = (command, rows);
@@ -338,8 +355,11 @@ class ScriptsSource implements SearchSource {
     required void Function(List<SearchResult> rows) onRows,
   }) async {
     var given = 0;
-    void more(String printed) {
-      if (!scriptPrintsLines(printed)) return;
+    // False once nothing more printed can change the rows before the
+    // end, so a long output is not read over and over for nothing.
+    bool more(String printed) {
+      // A document, read whole once the run ends.
+      if (!scriptPrintsLines(printed)) return false;
       final List<ScriptItem> items;
       try {
         items = parseScriptOutput(
@@ -349,12 +369,14 @@ class ScriptsSource implements SearchSource {
         );
       } on ScriptFailure {
         // Said once the run ends, as whatever is wrong is still there.
-        return;
+        return false;
+      }
+      if (items.length > given) {
+        given = items.length;
+        onRows(_rows(asked.command, items));
       }
       // Past the most shown, more lines change nothing.
-      if (items.length <= given) return;
-      given = items.length;
-      onRows(_rows(asked.command, items));
+      return given < scriptItemLimit;
     }
 
     try {
@@ -430,6 +452,9 @@ class ScriptsSource implements SearchSource {
     );
   }
 }
+
+/// How the id of a row kept from words typed before starts.
+const keptRowPrefix = 'kept:';
 
 /// Where a row finds [icon]: a file the OS gives the icon of, a
 /// picture, or a character.

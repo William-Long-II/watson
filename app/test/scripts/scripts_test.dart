@@ -99,6 +99,18 @@ void main() {
       );
     });
 
+    test('a document on one line with a title of its own is read as a '
+        'document', () {
+      const printed =
+          '{"version": 2, "title": "Weather", "items": '
+          '[{"title": "A"}, {"title": "B"}]}\n';
+      expect(scriptPrintsLines(printed), isFalse);
+      expect(
+        [for (final item in parseScriptOutput(printed)) item.title],
+        ['A', 'B'],
+      );
+    });
+
     test('a line that is not an item says which it is', () {
       expect(
         () => parseScriptOutput('{"title": "A"}\n{"title": "B"\n'),
@@ -514,6 +526,39 @@ void main() {
         ['One', 'Two'],
       );
       expect(source.waiting, isFalse);
+    });
+
+    test('lines are no longer read once the list is full, or when the '
+        'output is one document', () async {
+      final feed = StreamController<String>.broadcast();
+      runner.feed = feed.stream;
+      source.search('case x');
+      final answered = source.answer();
+      await pumpEventQueue();
+      for (var i = 0; i < 60; i++) {
+        feed.add('{"title": "$i"}\n');
+        await pumpEventQueue();
+      }
+      expect(runner.linesGiven, scriptItemLimit);
+      await feed.close();
+      await answered;
+      expect(source.search('case x'), hasLength(scriptItemLimit));
+
+      final document = StreamController<String>.broadcast();
+      runner
+        ..feed = document.stream
+        ..linesGiven = 0;
+      source.search('case y');
+      final read = source.answer();
+      await pumpEventQueue();
+      document.add('{\n  "items": [\n');
+      await pumpEventQueue();
+      document.add('{"title": "A"}\n]}\n');
+      await pumpEventQueue();
+      expect(runner.linesGiven, 1);
+      await document.close();
+      await read;
+      expect(source.search('case y').single.title, 'A');
     });
 
     test('what was shown stays while a run for other words starts, and '
@@ -944,6 +989,57 @@ void main() {
 
       expect(titles(), ['big-kebab']);
       expect(fakes.scripts.runs, hasLength(1));
+    });
+
+    test('a line arriving leaves the highlight where it is throughout, '
+        'so an open action list stays open', () async {
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts.feed = feed.stream;
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      feed.add('{"title": "One"}\n{"title": "Two"}\n');
+      await pumpEventQueue();
+      controller().move(1);
+
+      final seen = <int>[];
+      container.listen(
+        barControllerProvider.select((state) => state.selected),
+        (_, selected) => seen.add(selected),
+      );
+      feed.add('{"title": "Three"}\n');
+      await pumpEventQueue();
+      expect(titles(), ['One', 'Two', 'Three']);
+      expect(seen, isEmpty);
+      await feed.close();
+    });
+
+    test('rows kept from the words typed before do nothing, and the '
+        'highlight goes to the top when the new rows come', () async {
+      fakes.scripts.printed = (query) =>
+          '{"items": [{"title": "$query one", "action": {"type": '
+          '"open_url", "url": "https://a.test/$query"}}, '
+          '{"title": "$query two"}, {"title": "$query three"}]}';
+      controller().setQuery('case london');
+      await pumpEventQueue();
+      expect(titles(), ['london one', 'london two', 'london three']);
+
+      fakes.scripts.hold = Completer<void>();
+      controller().setQuery('case paris');
+      await pumpEventQueue();
+      expect(titles(), ['london one', 'london two', 'london three']);
+      expect(state().selectedResult!.subtitle, 'Waiting for the new words…');
+      expect(state().selectedResult!.more, isEmpty);
+      await controller().openSelected();
+      expect(fakes.opener.opened, isEmpty);
+      expect(state().visible, isTrue);
+
+      controller().move(2);
+      fakes.scripts.hold!.complete();
+      await pumpEventQueue();
+      expect(titles(), ['paris one', 'paris two', 'paris three']);
+      expect(state().selected, 0);
+      await controller().openSelected();
+      expect(fakes.opener.opened, ['https://a.test/paris']);
     });
 
     test('lines join the list without moving the highlight', () async {
@@ -1591,7 +1687,10 @@ void main() {
         const [],
         query: 'x',
         timeout: const Duration(seconds: 30),
-        onLines: told.add,
+        onLines: (printed) {
+          told.add(printed);
+          return true;
+        },
       );
       // The script waits for go, so One arrives while it still runs.
       await until(() => told.isNotEmpty);

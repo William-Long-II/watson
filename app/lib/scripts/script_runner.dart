@@ -29,7 +29,7 @@ class ProcessScriptRunner implements ScriptRunner {
     required String query,
     required Duration timeout,
     Future<void>? stop,
-    void Function(String printed)? onLines,
+    bool Function(String printed)? onLines,
   }) async {
     final script = arguments.isEmpty ? program : arguments.last;
     final folder = File(script).parent;
@@ -57,6 +57,7 @@ class ProcessScriptRunner implements ScriptRunner {
     var stopped = false;
     final printed = BytesBuilder(copy: false);
     final errors = BytesBuilder(copy: false);
+    var onLinesWanted = onLines != null;
     final out = process.stdout.listen((bytes) {
       if (tooMuch) return;
       final from = printed.length;
@@ -66,12 +67,12 @@ class ProcessScriptRunner implements ScriptRunner {
         _end(process);
         return;
       }
-      if (onLines == null || stopped) return;
+      if (!onLinesWanted || stopped) return;
       final end = bytes.lastIndexOf(_newline);
       if (end < 0) return;
       // A newline is never part of a longer character, so the lines up
       // to one are whole UTF-8 when the script's output is.
-      onLines(
+      onLinesWanted = onLines!(
         utf8.decode(
           Uint8List.sublistView(printed.toBytes(), 0, from + end + 1),
           allowMalformed: true,
