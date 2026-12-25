@@ -180,11 +180,15 @@ class ScriptItem {
     this.id,
     this.subtitle,
     this.icon,
+    this.preview,
     this.more = const [],
   });
 
   final String title;
   final String? subtitle;
+
+  /// Text for the preview pane, if the item gave any.
+  final String? preview;
 
   /// What the row shows in place of an icon, if the item gave one.
   final ScriptIcon? icon;
@@ -325,7 +329,7 @@ List<ScriptItem> parseScriptOutput(
   }
   final Object? json;
   try {
-    json = jsonDecode(text);
+    json = _decode(text);
   } on FormatException catch (error) {
     throw ScriptFailure(
       'What it printed is not JSON (${error.message}). '
@@ -387,9 +391,18 @@ List<String>? _lineItems(String text) {
   return null;
 }
 
+/// [text] read as JSON, with half an emoji in any string (a script that
+/// cut its text in the middle of one, as JavaScript's `slice` can) made
+/// `�`, since Flutter cannot draw text that is not well-formed UTF-16.
+Object? _decode(String text) => jsonDecode(
+  text,
+  reviver: (_, value) =>
+      value is String ? utf8.decode(utf8.encode(value)) : value,
+);
+
 Object? _lineJson(String line, int number) {
   try {
-    return jsonDecode(line);
+    return _decode(line);
   } on FormatException catch (error) {
     throw ScriptFailure(
       'Line $number is not JSON (${error.message}). Printing a line at a '
@@ -410,10 +423,15 @@ ScriptItem _item(Object? json, int number, String home, String folder) {
   if (icon != null && icon is! String) {
     throw ScriptFailure('Item $number: icon is not a string.');
   }
+  final preview = json['preview'];
+  if (preview != null && preview is! String) {
+    throw ScriptFailure('Item $number: preview is not a string.');
+  }
   final actions = _actions(json['actions'], number, home);
   return ScriptItem(
     title: title,
     subtitle: subtitle is String && subtitle.isNotEmpty ? subtitle : null,
+    preview: preview is String && preview.trim().isNotEmpty ? preview : null,
     id: switch (id) {
       String() => id,
       num() => '$id',

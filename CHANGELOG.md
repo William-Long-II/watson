@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   start of a text file, what a folder holds, a clipboard entry in full
   or a note's whole text. The list narrows to make room and the window
   keeps its size. Ctrl+P again, or Esc, puts it away.
+- **Preview text from a script (#182)** - A script's item may give
+  `preview` text, which the preview pane shows for its row: a whole
+  message, a file's text or anything longer than a row holds.
 - **Example scripts (#185)** - Seven short scripts to add as they are
   or start from, in `examples/scripts`: new IDs, emoji by name, the
   time in a city, Base64 both ways, new passwords, a to-do list that
@@ -59,6 +62,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row's action list, each with the `label` the script gives it. This is
   version 2 of what a script prints; version 1, with one `action`, still
   works. See Script commands in the README.
+
+### Fixed
+
+- **A script that cuts an emoji in half** - A title or subtitle a
+  script cut in the middle of an emoji, as JavaScript's `slice` can,
+  stopped its row being drawn. The half now shows as `�`, in preview
+  text too.
 
 ## [2.5.0] - 2026-12-24
 
