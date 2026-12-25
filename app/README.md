@@ -501,6 +501,8 @@ icon given in Settings is shown by every row that gives none, and by
 the row that offers the script. A picture that is missing or cannot be
 read, or a file the system has no icon for, shows the Scripts icon;
 the row is still shown and works.
+A picture is kept in memory once drawn, so give a changed picture a
+new name rather than writing over the old one.
 At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found. A script that fails,
 runs too long or prints something else gets one row saying so, and

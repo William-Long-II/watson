@@ -934,8 +934,6 @@ class _Footer extends ConsumerWidget {
   }
 }
 
-/// A small copy of a copied picture, a page for copied files, and a
-/// clipboard for text.
 /// What a script asked its row to show; the Scripts icon when it asked
 /// for none, or for a picture that is missing or cannot be read. A
 /// file the OS has no icon for comes here too, by having none.
@@ -970,6 +968,8 @@ Widget _scriptIcon(SearchResult result, Palette palette) {
   return standing;
 }
 
+/// A small copy of a copied picture, a page for copied files, and a
+/// clipboard for text.
 Widget _clipboardIcon(SearchResult result, Palette palette) {
   Widget icon(IconData data) =>
       Icon(data, size: Metrics.iconSize - 3, color: palette.dim);

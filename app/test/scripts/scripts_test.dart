@@ -24,6 +24,10 @@ const _case = ScriptCommand(
   script: r'C:\scripts\case.py',
 );
 
+/// [path] as Watson gives it on this system: with `\` on Windows.
+String _system(String path) =>
+    Platform.isWindows ? path.replaceAll('/', r'\') : path;
+
 void main() {
   group('how a script is started', () {
     List<String> started(String script, String interpreter) {
@@ -100,10 +104,22 @@ void main() {
           const ScriptEmoji('🦊'),
           const ScriptEmoji('👨‍👩‍👧'),
           const ScriptEmoji('★'),
-          ScriptPicture('C:\\scripts${sep}icons/up.PNG'),
-          const ScriptPicture(r'C:\Users\sam/pics/me.jpg'),
-          const ScriptFileIcon('C:/Windows/notepad.exe'),
-          const ScriptFileIcon('/Applications/Notes.app'),
+          ScriptPicture(
+            Platform.isWindows
+                ? r'C:\scripts\icons\up.PNG'
+                : 'C:\\scripts${sep}icons/up.PNG',
+          ),
+          ScriptPicture(
+            Platform.isWindows
+                ? r'C:\Users\sam\pics\me.jpg'
+                : r'C:\Users\sam/pics/me.jpg',
+          ),
+          ScriptFileIcon(
+            Platform.isWindows
+                ? r'C:\Windows\notepad.exe'
+                : 'C:/Windows/notepad.exe',
+          ),
+          ScriptFileIcon(_system('/Applications/Notes.app')),
           null,
           null,
         ],
@@ -118,6 +134,46 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('gives an icon path whole and in the system\'s own form', () {
+      final windows = Platform.isWindows;
+      final home = windows ? r'C:\Users\sam' : '/home/sam';
+      final folder = windows ? r'C:\scripts\bin' : '/scripts/bin';
+      String? path(String icon) =>
+          switch (scriptIcon(icon, home: home, folder: folder)) {
+            ScriptFileIcon(:final path) => path,
+            _ => null,
+          };
+
+      expect(
+        [
+          for (final icon in [
+            '~/x.exe',
+            'icons/x.exe',
+            './x.exe',
+            '../x.exe',
+            windows ? 'C:/apps/x.exe' : '/apps/./x.exe',
+          ])
+            path(icon),
+        ],
+        windows
+            ? [
+                r'C:\Users\sam\x.exe',
+                r'C:\scripts\bin\icons\x.exe',
+                r'C:\scripts\bin\x.exe',
+                r'C:\scripts\x.exe',
+                r'C:\apps\x.exe',
+              ]
+            : [
+                '/home/sam/x.exe',
+                '/scripts/bin/icons/x.exe',
+                '/scripts/bin/x.exe',
+                '/scripts/x.exe',
+                '/apps/x.exe',
+              ],
+      );
+      if (windows) expect(path(r'~\..\x.exe'), r'C:\Users\x.exe');
     });
 
     test('may be the list alone, or nothing', () {
@@ -213,7 +269,9 @@ void main() {
       );
       expect(
         problem('~/gone.exe'),
-        r'There is no file at C:\Users\sam/gone.exe for its icon.',
+        Platform.isWindows
+            ? r'There is no file at C:\Users\sam\gone.exe for its icon.'
+            : r'There is no file at C:\Users\sam/gone.exe for its icon.',
       );
     });
 
@@ -305,13 +363,16 @@ void main() {
           [for (final row in rows) (row.emoji, row.iconPath, row.picturePath)],
           [
             ('🦊', null, null),
-            (null, 'C:/apps/case.exe', null),
-            (null, 'C:/apps/x.exe', null),
-            (null, null, 'C:/pics/d.png'),
+            (null, _system('C:/apps/case.exe'), null),
+            (null, _system('C:/apps/x.exe'), null),
+            (null, null, _system('C:/pics/d.png')),
           ],
         );
         // So does the row that offers the script.
-        expect(source.search('case').single.iconPath, 'C:/apps/case.exe');
+        expect(
+          source.search('case').single.iconPath,
+          _system('C:/apps/case.exe'),
+        );
       },
     );
 
@@ -326,10 +387,10 @@ void main() {
           icon: 'C:/apps/case.exe',
         ),
       ];
-      expect(source.newIconPaths(), ['C:/apps/case.exe']);
+      expect(source.newIconPaths(), [_system('C:/apps/case.exe')]);
       source.search('case x');
       await source.answer();
-      expect(source.newIconPaths(), ['C:/apps/x.exe']);
+      expect(source.newIconPaths(), [_system('C:/apps/x.exe')]);
       expect(source.newIconPaths(), isEmpty);
     });
 
@@ -477,9 +538,13 @@ void main() {
       'the icon of a file a row names is read once, with the rest',
       () async {
         fakes.scripts.printed = (_) =>
-            '[{"title": "A", "icon": "C:/apps/x.exe"}, '
-            '{"title": "B", "icon": "C:/apps/gone.exe"}]';
-        fakes.icons.icons['C:/apps/x.exe'] = IconPixels(Uint8List(4), 1, 1);
+            '[{"title": "A", "icon": "C:/tools/x.exe"}, '
+            '{"title": "B", "icon": "C:/tools/gone.exe"}]';
+        fakes.icons.icons[_system('C:/tools/x.exe')] = IconPixels(
+          Uint8List(4),
+          1,
+          1,
+        );
         controller().setQuery('case big');
         await pumpEventQueue();
         controller().setQuery('case big ');
@@ -488,11 +553,17 @@ void main() {
         final asked = [
           for (final paths in fakes.icons.asked)
             for (final path in paths)
-              if (path.startsWith('C:/apps/')) path,
+              if (path.startsWith(_system('C:/tools/'))) path,
         ];
         // The OS has no icon for gone.exe, and is not asked again.
-        expect(asked, ['C:/apps/x.exe', 'C:/apps/gone.exe']);
-        expect(container.read(iconsProvider).keys, contains('C:/apps/x.exe'));
+        expect(asked, [
+          _system('C:/tools/x.exe'),
+          _system('C:/tools/gone.exe'),
+        ]);
+        expect(
+          container.read(iconsProvider).keys,
+          contains(_system('C:/tools/x.exe')),
+        );
       },
     );
 
@@ -694,6 +765,14 @@ void main() {
       await tester.enterText(fields.at(4), '🦊');
       await press(tester, find.text('Add'));
       expect(fakes.settings.read().scripts.single.icon, '🦊');
+
+      // Change fills it in, so saving keeps it.
+      await press(tester, find.bySemanticsLabel('Change Change case'));
+      expect(tester.widget<TextField>(fields.at(4)).controller!.text, '🦊');
+      await tester.enterText(fields.at(3), 'py -3');
+      await press(tester, find.text('Save'));
+      final saved = fakes.settings.read().scripts.single;
+      expect((saved.interpreter, saved.icon), ('py -3', '🦊'));
     });
 
     testWidgets('a keyword in use elsewhere is not accepted', (tester) async {
