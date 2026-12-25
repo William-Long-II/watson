@@ -1992,37 +1992,9 @@ void main() {
       expect(told.last.trim().split(RegExp(r'\r?\n')), hasLength(2));
     });
 
-    test('that runs too long is ended with what it started', () async {
-      // The helper adds to `ticks` about once a second until told to
-      // stop; ending only the script's shell would leave it going.
-      final started = File('${folder.path}\\started');
-      final ticks = File('${folder.path}\\ticks');
-      final stop = File('${folder.path}\\stop');
-      File('${folder.path}\\helper.bat').writeAsStringSync(
-        '@echo off\r\n'
-        'echo.>"${started.path}"\r\n'
-        ':wait\r\n'
-        'if exist "${stop.path}" goto :eof\r\n'
-        'echo.>>"${ticks.path}"\r\n'
-        'ping -n 2 127.0.0.1 >nul\r\n'
-        'goto wait\r\n',
-      );
-      addTearDown(() async {
-        stop.writeAsStringSync('');
-        await until(() {
-          try {
-            folder.deleteSync(recursive: true);
-            folder.createSync(); // the group's tearDown deletes it
-            return true;
-          } on FileSystemException {
-            return false;
-          }
-        });
-      });
+    test('that runs too long is ended and told apart', () async {
       final script = File('${folder.path}\\s.bat')
-        ..writeAsStringSync(
-          '@echo off\r\nstart /b helper.bat\r\nping -n 60 127.0.0.1 >nul\r\n',
-        );
+        ..writeAsStringSync('@echo off\r\nping -n 60 127.0.0.1 >nul\r\n');
 
       await expectLater(
         runner.run(
@@ -2040,13 +2012,134 @@ void main() {
           ),
         ),
       );
-      expect(started.existsSync(), isTrue);
-      // Long enough for taskkill to have ended it, then for two ticks.
+    });
+
+    /// Runs a script that starts `helper.bat`, which adds to `ticks`
+    /// about once a second until told to stop, stops the script once the
+    /// helper is going, and expects the helper to have been ended too.
+    ///
+    /// [script] writes the script into the folder it is given and gives
+    /// the program and arguments it is run by. Ending only the script's
+    /// own process would leave the helper going.
+    Future<void> expectStoppedWithHelper(
+      (String, List<String>) Function(String helper) script,
+    ) async {
+      final started = File('${folder.path}\\started');
+      final ticks = File('${folder.path}\\ticks');
+      final stop = File('${folder.path}\\stop');
+      final helper = File('${folder.path}\\helper.bat')
+        ..writeAsStringSync(
+          '@echo off\r\n'
+          'echo.>"${started.path}"\r\n'
+          ':wait\r\n'
+          'if exist "${stop.path}" goto :eof\r\n'
+          'echo.>>"${ticks.path}"\r\n'
+          'ping -n 2 127.0.0.1 >nul\r\n'
+          'goto wait\r\n',
+        );
+      addTearDown(() async {
+        stop.writeAsStringSync('');
+        await until(() {
+          try {
+            folder.deleteSync(recursive: true);
+            folder.createSync(); // the group's tearDown deletes it
+            return true;
+          } on FileSystemException {
+            return false;
+          }
+        });
+      });
+      final (program, arguments) = script(helper.path);
+      // Ended once the helper is going, however long a busy PC takes to
+      // start it; running too long ends it the same way.
+      final end = Completer<void>();
+      final ran = runner.run(
+        program,
+        arguments,
+        query: '',
+        timeout: const Duration(seconds: 60),
+        stop: end.future,
+      );
+      await until(started.existsSync);
+      end.complete();
+
+      await expectLater(
+        ran,
+        throwsA(
+          isA<ScriptFailure>().having(
+            (failure) => failure.message,
+            'message',
+            'Stopped.',
+          ),
+        ),
+      );
+      // Ended before the failure is told, so a tick under way has long
+      // finished by then; then long enough for two more.
       await Future<void>.delayed(const Duration(seconds: 2));
       final then = ticks.lengthSync();
       await Future<void>.delayed(const Duration(seconds: 3));
 
       expect(ticks.lengthSync(), then);
+    }
+
+    test('that is stopped is ended with what it started', () async {
+      await expectStoppedWithHelper((helper) {
+        final script = File('${folder.path}\\s.bat')
+          ..writeAsStringSync(
+            '@echo off\r\nstart /b helper.bat\r\nping -n 60 127.0.0.1 >nul\r\n',
+          );
+        return (script.path, const []);
+      });
+    });
+
+    test('that is stopped is ended with what was started by a program that '
+        'ends along with it', () async {
+      // The script starts a middle program that starts the helper, and
+      // puts the middle one in a job that ends it as the script ends, as
+      // `py.exe` does with the Python it starts. Gone before it can be
+      // looked for, it no longer links the helper to the script, unless
+      // the whole tree was found before any of it was ended.
+      try {
+        await Process.run('python', const ['--version']);
+      } on ProcessException {
+        markTestSkipped('python not installed');
+        return;
+      }
+      await expectStoppedWithHelper((helper) {
+        File('${folder.path}\\middle.py').writeAsStringSync(
+          'import subprocess, sys, time\n'
+          'subprocess.Popen(["cmd", "/c", sys.argv[1]], '
+          'stdin=subprocess.DEVNULL)\n'
+          'time.sleep(60)\n',
+        );
+        final script = File('${folder.path}\\s.py')
+          ..writeAsStringSync(
+            'import ctypes, subprocess, sys, time\n'
+            'from ctypes import wintypes as w\n'
+            'k = ctypes.WinDLL("kernel32")\n'
+            'k.CreateJobObjectW.restype = w.HANDLE\n'
+            'k.SetInformationJobObject.argtypes = '
+            '[w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]\n'
+            'k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]\n'
+            'class Limits(ctypes.Structure):\n'
+            '    _fields_ = [("times", ctypes.c_int64 * 2), '
+            '("flags", w.DWORD), ("sets", ctypes.c_size_t * 2), '
+            '("most", w.DWORD), ("affinity", ctypes.c_size_t), '
+            '("classes", w.DWORD * 2), ("io", ctypes.c_uint64 * 6), '
+            '("memory", ctypes.c_size_t * 4)]\n'
+            'job = k.CreateJobObjectW(None, None)\n'
+            '# Ended when the script is; what is started from it is not.\n'
+            'limits = Limits(flags=0x2000 | 0x1000)\n'
+            'assert k.SetInformationJobObject('
+            'job, 9, ctypes.byref(limits), ctypes.sizeof(limits))\n'
+            'middle = subprocess.Popen([sys.executable, "middle.py", '
+            'sys.argv[1]], stdin=subprocess.DEVNULL, '
+            'stdout=subprocess.DEVNULL)\n'
+            'assert k.AssignProcessToJobObject(job, int(middle._handle))\n'
+            'time.sleep(60)\n',
+          );
+        return ('python', [script.path, helper]);
+      });
     });
 
     test('that fails gives its status and what it said', () async {

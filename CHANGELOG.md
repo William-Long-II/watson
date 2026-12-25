@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A script stopped on Windows is ended at once (#270)** - Ending a
+  script that ran too long, or was no longer wanted, together with what
+  it started, could take seconds on a busy PC, and that went on running
+  all that time. It now takes a moment.
 - **Apple's password apps are known in every language (#273)** - On a
   Mac not set to English, Passwords and Keychain Access go by
   translated names, so copies made in them could be recorded. The
