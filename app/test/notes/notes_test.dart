@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/notes/notes_source.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/search/engine.dart';
 import 'package:watson/search/result.dart';
+import 'package:watson/search/usage.dart';
 import 'package:watson/state/action_runner.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
@@ -273,6 +275,109 @@ void main() {
       expect((results.first.action as EditNote).text, 'Eggs and MILK');
       expect(titles('n zebra'), ['New note: “zebra”']);
       expect(source.search('n list').last.highlights, [9, 10, 11, 12]);
+    });
+
+    test('n words finds what a note says, and shows the line that matched', () {
+      final result = source.search('n flights').last;
+
+      expect(result.title, 'Trip to Lisbon');
+      expect(result.subtitle, 'book flights');
+      expect(result.highlights, isEmpty);
+      now = now.add(const Duration(minutes: 1));
+      store.save(null, 'Packing\nsocks\nhats\n  more   eggs please\nend');
+      expect(source.search('n EGGS')[1].subtitle, 'more eggs please');
+      // Words in the title show the note as it always is.
+      expect(source.search('n trip').last.subtitle, 'book flights');
+    });
+
+    test('notes with the words in their title come before the rest', () {
+      now = now.add(const Duration(minutes: 1));
+      // Newer, but it has "shopping" only in what it says.
+      store.save(null, 'Errands\npost office\nshopping at noon');
+
+      final results = source.search('n shopping');
+
+      expect(
+        [for (final r in results) r.title],
+        ['New note: “shopping”', 'Shopping list', 'Errands'],
+      );
+      expect(results[1].subtitle, 'milk and eggs');
+      expect(results[2].subtitle, 'shopping at noon');
+      expect(results[1].score, greaterThan(results[2].score));
+    });
+
+    test('words split between title and text show the line of the rest', () {
+      expect(source.search('n lisbon book').last.subtitle, 'book flights');
+      expect(source.search('n lisbon book').last.highlights, [
+        for (var i = 8; i < 14; i++) i,
+      ]);
+    });
+
+    test('a long line is shown from near the word', () {
+      store.save(null, 'Long\n${'blah ' * 40}needle here ${'tail ' * 40}');
+
+      final line = source.search('n needle').last.subtitle!;
+
+      expect(line, startsWith('…'));
+      expect(line, contains('needle here'));
+      expect(line, hasLength(80));
+    });
+
+    test('a long line with few spaces still shows the word', () {
+      final path = 'abcdefghij/' * 10;
+      store.save(null, 'Links\nsee https://example.com/${path}needle/x');
+      store.save(null, 'Chinese\n见 ${'这是一个很长的句子' * 10}needle 好');
+      store.save(null, 'Cells\n${'cell\t' * 30}needle\tdone');
+
+      for (final result in source.search('n needle').skip(1)) {
+        expect(result.subtitle, contains('needle'), reason: result.title);
+        expect(result.subtitle, startsWith('…'), reason: result.title);
+        expect(result.subtitle!.length, lessThanOrEqualTo(80));
+      }
+      expect(source.search('n needle'), hasLength(4));
+    });
+
+    test('a long line is not cut between the halves of an emoji', () {
+      store.save(null, 'Emoji\n${'😀' * 60}');
+
+      final line = source.search('n emoji').last.subtitle!;
+
+      expect(line, endsWith('😀…'));
+    });
+
+    test('title matches stay above text matches however often opened', () {
+      store.save(null, 'Errands\npost office\nshopping at noon');
+      now = now.add(const Duration(minutes: 1));
+      store.save(null, 'Chores\nshopping for bread');
+      store.save(null, 'Shopping for May\ngifts');
+      final usage = UsageStore(now: () => now);
+      final engine = SearchEngine([source], usage);
+      List<String> listed() => [
+        for (final section in engine.search('n shopping'))
+          for (final result in section.results) result.title,
+      ];
+      String id(String title) =>
+          source.search('n shopping').firstWhere((r) => r.title == title).id;
+
+      for (var i = 0; i < 50; i++) {
+        usage.record(id('Errands'), typed: 'n shopping');
+        usage.record(id('Shopping list'), typed: 'n shopping');
+      }
+
+      // Opening reorders within each group, never across them.
+      expect(listed(), [
+        'New note: “shopping”',
+        'Shopping list',
+        'Shopping for May',
+        'Errands',
+        'Chores',
+      ]);
+    });
+
+    test('a long note is found by its last line', () {
+      store.save(null, 'Big\n${'filler line\n' * 50000}the answer is here');
+
+      expect(source.search('n answer').last.subtitle, 'the answer is here');
     });
   });
 

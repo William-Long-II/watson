@@ -30,7 +30,10 @@ class Note {
   }
 
   /// What follows the title, on one line and short enough for a row.
-  String get preview {
+  /// Worked out once, as a note can be long.
+  late final String preview = _preview();
+
+  String _preview() {
     final lines = text.split('\n');
     final first = lines.indexWhere((line) => line.trim().isNotEmpty);
     if (first < 0) return '';
@@ -39,7 +42,74 @@ class Note {
         .join(' ')
         .trim()
         .replaceAll(_spaces, ' ');
-    return rest.length <= 80 ? rest : '${rest.substring(0, 79)}…';
+    return _short(rest);
+  }
+
+  /// The most a row shows of a line.
+  static const _wide = 80;
+
+  static String _short(String line) {
+    if (line.length <= _wide) return line;
+    var end = _wide - 1;
+    // Not between the halves of an emoji.
+    if (_isLow(line.codeUnitAt(end))) end--;
+    return '${line.substring(0, end)}…';
+  }
+
+  static bool _isLow(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
+
+  /// How much of a long line is shown before the word that matched.
+  static const _before = 20;
+
+  /// Where the text after the title's line starts in [key].
+  late final int _body = _bodyOf(key);
+
+  static int _bodyOf(String text) {
+    var start = 0;
+    while (start < text.length) {
+      var end = text.indexOf('\n', start);
+      if (end < 0) end = text.length;
+      if (text.substring(start, end).trim().isNotEmpty) return end;
+      start = end + 1;
+    }
+    return text.length;
+  }
+
+  /// The first line after the title with one of [words] (in lower case)
+  /// on it, on one line and short enough for a row, from near the word
+  /// when the line is long. [preview] when none is there.
+  ///
+  /// Finds the words with [String.indexOf] and reads only that line, so
+  /// a long note costs no more than a scan.
+  String lineWith(Iterable<String> words) {
+    var at = -1;
+    for (final word in words) {
+      if (word.isEmpty) continue;
+      final found = key.indexOf(word, _body);
+      if (found >= 0 && (at < 0 || found < at)) at = found;
+    }
+    if (at < 0) return preview;
+    // Lower case keeps every letter's length in Dart, so [at] is the
+    // same place in [text].
+    final start = key.lastIndexOf('\n', at) + 1;
+    var end = text.indexOf('\n', start);
+    if (end < 0) end = text.length;
+    var shown = text.substring(start, end);
+    final from = at - start;
+    // A long line is shown from a little before the word, at a space
+    // when one is near, so the row always has the word.
+    if (shown.length > _wide && from > _wide ~/ 2) {
+      var cut = from - _before;
+      for (var i = cut; i >= from - 2 * _before; i--) {
+        if (_spaces.hasMatch(shown[i])) {
+          cut = i + 1;
+          break;
+        }
+      }
+      if (_isLow(shown.codeUnitAt(cut))) cut++;
+      shown = '…${shown.substring(cut)}';
+    }
+    return _short(shown.trim().replaceAll(_spaces, ' '));
   }
 }
 

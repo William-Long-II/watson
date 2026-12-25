@@ -8,6 +8,7 @@ import 'package:watson/clipboard/unrecorded_apps.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
+import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
@@ -324,6 +325,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('“inbox” already means'), findsOneWidget);
     expect(fakes.settings.read().snippets, isEmpty);
+  });
+
+  testWidgets('a quicklink cannot take a snippet\'s keyword, nor a scene a '
+      'quicklink\'s', (tester) async {
+    final fakes = await pumpSettings(tester);
+    container.read(settingsProvider.notifier)
+      ..setSnippets([
+        const Snippet(keyword: 'mail', name: 'Mail', text: 'Hello'),
+      ])
+      ..setWebSearches([
+        const WebSearch(
+          keyword: 'inbox',
+          name: 'Inbox',
+          url: 'https://mail.example.com/inbox',
+        ),
+      ]);
+    await tester.tap(find.text('Web searches'));
+    await tester.pumpAndSettle();
+
+    var fields = find.byType(TextField, skipOffstage: false);
+    await tester.ensureVisible(fields.at(2));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(0), 'mail');
+    await tester.enterText(fields.at(1), 'Mail');
+    await tester.enterText(fields.at(2), 'https://mail.example.com/');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('“mail” is already the keyword for a scene or snippet.'),
+      findsOneWidget,
+    );
+    expect(fakes.settings.read().webSearches, hasLength(1));
+
+    await tester.tap(find.text('Scenes'));
+    await tester.pumpAndSettle();
+    fields = find.byType(TextField, skipOffstage: false);
+    await tester.enterText(fields.at(0), 'inbox');
+    await tester.enterText(fields.at(1), 'Inbox');
+    await tester.enterText(fields.at(2), 'Calc');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('“inbox” already means'), findsOneWidget);
+    expect(fakes.settings.read().scenes, isEmpty);
   });
 
   testWidgets('a snippet is added, changed and removed', (tester) async {
