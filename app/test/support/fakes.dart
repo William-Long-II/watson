@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/calc/currency_rates.dart';
 import 'package:watson/calc/dates.dart';
@@ -15,6 +16,7 @@ import 'package:watson/scenes/scene.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
+import 'package:watson/state/icons.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/update/release.dart';
@@ -681,4 +683,13 @@ class Fakes {
     ),
     if (_now case final now?) nowProvider.overrideWithValue(now),
   ];
+}
+
+/// Waits, up to two seconds, until [path]'s icon is shown. Icons are
+/// decoded by the engine in its own time, which no event queue covers.
+Future<void> untilIcon(ProviderContainer container, String path) async {
+  for (var tries = 0; tries < 100; tries++) {
+    if (container.read(iconsProvider).containsKey(path)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
 }

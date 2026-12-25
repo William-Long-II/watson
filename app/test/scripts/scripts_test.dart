@@ -737,6 +737,7 @@ void main() {
           _system('C:/tools/x.exe'),
           _system('C:/tools/gone.exe'),
         ]);
+        await untilIcon(container, _system('C:/tools/x.exe'));
         expect(
           container.read(iconsProvider).keys,
           contains(_system('C:/tools/x.exe')),
