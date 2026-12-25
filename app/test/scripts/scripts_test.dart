@@ -10,6 +10,7 @@ import 'package:watson/platform/platform.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/scripts/script_runner.dart';
 import 'package:watson/scripts/scripts_source.dart';
+import 'package:watson/search/engine.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/icons.dart';
@@ -703,7 +704,27 @@ void main() {
       source.search('case x');
       final answered = source.answer();
       await pumpEventQueue();
-      feed.add('{"title": "One"}\nnot json\n');
+      // Two pieces, so a row has been given before the bad line comes.
+      feed.add('{"title": "One"}\n');
+      await pumpEventQueue();
+      feed.add('not json\n');
+      await pumpEventQueue();
+      await feed.close();
+      await answered;
+
+      final row = source.search('case x').single;
+      expect(row.title, 'Case did not work');
+      expect(row.subtitle, startsWith('Line 2 is not JSON'));
+    });
+
+    test('a run that prints nothing and runs too long says it did not '
+        'work', () async {
+      final feed = StreamController<String>.broadcast();
+      runner
+        ..feed = feed.stream
+        ..timesOut = true;
+      source.search('case x');
+      final answered = source.answer();
       await pumpEventQueue();
       await feed.close();
       await answered;
@@ -1086,6 +1107,24 @@ void main() {
 
       expect(titles(), ['big-kebab']);
       expect(fakes.scripts.runs, hasLength(1));
+    });
+
+    test('a run that runs too long after the most rows shown still shows '
+        'that it was stopped, last', () async {
+      final feed = StreamController<String>.broadcast();
+      fakes.scripts
+        ..feed = feed.stream
+        ..timesOut = true;
+      controller().setQuery('case big');
+      await pumpEventQueue();
+      feed.add([for (var n = 1; n <= 60; n++) '{"title": "Row $n"}\n'].join());
+      await pumpEventQueue();
+      await feed.close();
+      await pumpEventQueue();
+
+      expect(titles(), hasLength(SearchEngine.limit));
+      expect(titles().last, 'Case was stopped');
+      expect(titles()[SearchEngine.limit - 2], 'Row ${SearchEngine.limit - 1}');
     });
 
     test('a line arriving leaves the highlight where it is throughout, '

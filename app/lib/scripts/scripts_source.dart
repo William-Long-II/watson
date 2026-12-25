@@ -356,9 +356,9 @@ class ScriptsSource implements SearchSource {
     required void Function(List<SearchResult> rows) onRows,
   }) async {
     var given = <ScriptItem>[];
-    // Whether a line printed could not be read: then the run says that,
-    // as it would had it ended.
-    var broken = false;
+    // What was wrong with a line printed that could not be read: the run
+    // says that, as it would had it ended, even if it then runs too long.
+    ScriptFailure? broken;
     // False once nothing more printed can change the rows before the
     // end, so a long output is not read over and over for nothing.
     bool more(String printed) {
@@ -374,9 +374,9 @@ class ScriptsSource implements SearchSource {
           home: home,
           folder: asked.command.folder,
         );
-      } on ScriptFailure {
+      } on ScriptFailure catch (failure) {
         // Said once the run ends, as whatever is wrong is still there.
-        broken = true;
+        broken = failure;
         return false;
       }
       if (items.length > given.length) {
@@ -404,19 +404,21 @@ class ScriptsSource implements SearchSource {
       );
       return items.isEmpty ? null : _rows(asked.command, items);
     } on ScriptTimedOut catch (failure) {
-      if (given.isEmpty || broken) {
-        return [_failed(asked.command, failure.message)];
+      if (broken != null || given.isEmpty) {
+        return [_failed(asked.command, (broken ?? failure).message)];
       }
       // A slow script printing a line at a time is the likeliest to run
       // too long: what it found is kept, and the last row says why
-      // there is no more.
+      // there is no more. One fewer than the most shown are kept, so
+      // that row has a place in the list.
+      final kept = given.take(scriptItemLimit - 1).toList();
       return [
-        ..._rows(asked.command, given),
+        ..._rows(asked.command, kept),
         _failed(
           asked.command,
           failure.message,
           title: '${asked.command.name} was stopped',
-          place: given.length,
+          place: kept.length,
         ),
       ];
     } on ScriptFailure catch (failure) {
