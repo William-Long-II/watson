@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,8 @@ import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/bar.dart';
+import 'package:watson/ui/hints.dart';
 import 'package:watson/ui/preview.dart';
 import 'package:watson/ui/settings/controls.dart';
 import 'package:watson/ui/words.dart';
@@ -742,6 +745,67 @@ void main() {
         for (final a in tester.takeAnnouncements()) a.message,
       ], contains('Preview shown'));
       semantics.dispose();
+    });
+
+    // In view and not cut short: inside the hints, and drawn.
+    void whole(WidgetTester tester, String label) {
+      final hint = find.text(label);
+      expect(hint.hitTestable(), findsOneWidget, reason: label);
+      final room = tester.getRect(find.byType(Hints));
+      final rect = tester.getRect(hint);
+      expect(rect.left, greaterThanOrEqualTo(room.left), reason: label);
+      expect(rect.right, lessThanOrEqualTo(room.right), reason: label);
+    }
+
+    for (final hotkeyFree in [true, false]) {
+      testWidgets('on a file row the footer keeps Esc and the preview key '
+          'whole, the pane open or shut'
+          '${hotkeyFree ? '' : ', beside the hotkey warning'}', (tester) async {
+        await pumpBar(
+          tester,
+          hotkeyFree: hotkeyFree,
+          files: const [r'C:\Users\sam\Documents\report.pdf'],
+        );
+        await tester.enterText(find.byType(TextField), 'report');
+        await tester.pump();
+        whole(tester, 'Close');
+        // Beside the warning, in the tests' wide letters, only Esc fits.
+        if (hotkeyFree) whole(tester, 'Preview');
+
+        await ctrlP(tester);
+        whole(tester, 'Back');
+        if (hotkeyFree) whole(tester, 'Hide preview');
+        // Left out whole rather than cut short: the least needed go.
+        expect(find.text('Move').hitTestable(), findsNothing);
+      });
+    }
+
+    testWidgets('a very long title ends in "…" on one line, in the list '
+        'beside the pane too', (tester) async {
+      final name = '${'quarterly report ' * 20}final.pdf';
+      await pumpBar(tester, files: ['C:\\Users\\sam\\Documents\\$name']);
+      await tester.enterText(find.byType(TextField), 'final');
+      await tester.pump();
+
+      void fits() {
+        final text = find.descendant(
+          of: find.byType(ResultRow),
+          matching: title(name),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(text.first);
+        expect(paragraph.didExceedMaxLines, isTrue);
+        expect(paragraph.maxLines, 1);
+        expect(paragraph.overflow, TextOverflow.ellipsis);
+        expect(
+          tester.getRect(text.first).right,
+          lessThanOrEqualTo(tester.getRect(find.byType(ListView)).right),
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      fits();
+      await ctrlP(tester);
+      fits();
     });
 
     testWidgets('stays open from row to row, saying when one has nothing '

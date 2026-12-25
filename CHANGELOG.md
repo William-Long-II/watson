@@ -60,6 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version 2 of what a script prints; version 1, with one `action`, still
   works. See Script commands in the README.
 
+### Fixed
+
+- **Long titles and long action names stay in their place (#252)** - A
+  very long title now ends in "…" on one line instead of running past
+  its row. Key hints at the foot of the window that do not fit are left
+  out whole, the least needed first, so what Esc does and the preview
+  key stay readable however long a script names its actions.
+
 ## [2.5.0] - 2026-12-24
 
 ### Added
