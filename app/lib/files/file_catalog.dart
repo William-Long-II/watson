@@ -64,6 +64,11 @@ bool skippedName(String name, {required bool isFolder}) {
       key.endsWith('.tmp');
 }
 
+/// Whether any of [folders], the names of the folders a file is in, is
+/// one whose files are left out of what is found.
+bool inSkippedFolder(Iterable<String> folders) =>
+    folders.any((folder) => skippedName(folder, isFolder: true));
+
 /// Everything in [roots], to [maxDepth] folders down and no more than
 /// [limit] entries. Nearer the top comes first, so it is the deepest
 /// that a limit leaves out. Links are not followed.
