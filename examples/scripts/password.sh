@@ -13,7 +13,9 @@ esac
 # Letters, digits and a few signs that need no escaping in JSON.
 printf '{"version": 2, "items": ['
 for n in 1 2 3 4 5; do
-  password=$(LC_ALL=C tr -dc 'A-Za-z0-9!#%+=?@_-' < /dev/urandom | head -c "$length")
+  # A set number of random bytes, so nothing reads on without end;
+  # about a quarter of them are kept, far more than 64.
+  password=$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9!#%+=?@_-' | cut -c "1-$length")
   [ "$n" -gt 1 ] && printf ', '
   printf '{"title": "%s", "subtitle": "%s characters: Enter copies it", "icon": "🔑", "actions": [{"type": "copy_clipboard", "content": "%s"}]}' \
     "$password" "$length" "$password"
