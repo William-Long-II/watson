@@ -492,6 +492,15 @@ It prints one JSON object, or the list of items alone:
 Only `title` is required. `action` is one of `open_url` (`url`: http,
 https or mailto), `copy_clipboard` (`content`) or `open_file` (`path`,
 where `~` is your home folder); without one, Enter copies the title.
+`icon` is shown in place of the Scripts icon: one character, such as
+an emoji (`"🌧"`); a picture (`.png`, `.jpg`, `.jpeg`, `.gif`,
+`.webp`, `.bmp` or `.ico`), drawn as it is; or any other file, folder
+or app, shown by the icon the system gives it. A path may start with
+`~`, and one that is not whole starts from the script's folder. An
+icon given in Settings is shown by every row that gives none, and by
+the row that offers the script. A picture that is missing or cannot be
+read, or a file the system has no icon for, shows the Scripts icon;
+the row is still shown and works.
 At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found. A script that fails,
 runs too long or prints something else gets one row saying so, and

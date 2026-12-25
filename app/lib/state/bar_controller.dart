@@ -1084,6 +1084,11 @@ class BarController extends Notifier<BarState> {
   /// printed if the same words are still typed.
   Future<void> _runScript() async {
     final source = ref.read(scriptsSourceProvider);
+    // Each search, as the rows a script gave or its icon in Settings
+    // may name a file no row has shown; each is read once.
+    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
+      _loadUnseen(paths);
+    }
     if (!source.waiting) return source.stop();
     // True when what is typed now still wants this answer, though it
     // may not be letter for letter what was typed when it was asked.

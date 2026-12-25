@@ -45,6 +45,9 @@ class ScriptsSource implements SearchSource {
   /// What [_running] is a run for.
   _Asked? _asking;
 
+  /// The paths [newIconPaths] has already given.
+  final _iconsGiven = <String>{};
+
   /// Whether the last [search] wanted a run that has not been made.
   bool get waiting => _wanted != null;
 
@@ -57,6 +60,25 @@ class ScriptsSource implements SearchSource {
 
   /// Forgets every answer, so a list is asked for afresh.
   void forget() => _answers.clear();
+
+  /// The files whose OS icon a row shows, now or once typed, that this
+  /// has not given before: each is read once, even one the OS has no
+  /// icon for.
+  List<String> newIconPaths() {
+    final paths = {
+      for (final command in commands)
+        if (_defaultIcon(command) case ScriptFileIcon(:final path)) path,
+      for (final rows in _answers.values)
+        for (final row in rows) ?row.iconPath,
+    };
+    return [
+      for (final path in paths)
+        if (_iconsGiven.add(path)) path,
+    ];
+  }
+
+  ScriptIcon? _defaultIcon(ScriptCommand command) =>
+      scriptIcon(command.icon, home: home, folder: command.folder);
 
   @override
   Future<void> refresh() async {}
@@ -94,6 +116,7 @@ class ScriptsSource implements SearchSource {
       final match = fuzzyMatch(words, command.name.toLowerCase());
       final exact = command.keyword == words;
       if (!exact && (match == null || match.score < _weakest)) continue;
+      final icon = _shown(_defaultIcon(command));
       results.add(
         SearchResult(
           id: 'script:${command.keyword}',
@@ -103,6 +126,9 @@ class ScriptsSource implements SearchSource {
           action: ShowQuery('${command.keyword} '),
           score: exact ? listScore : match!.score - 1,
           highlights: exact ? const [] : match!.positions,
+          iconPath: icon.file,
+          picturePath: icon.picture,
+          emoji: icon.emoji,
         ),
       );
     }
@@ -134,7 +160,10 @@ class ScriptsSource implements SearchSource {
         timeout: timeout,
         stop: stop.future,
       );
-      results = _rows(asked.command, parseScriptOutput(printed, home: home));
+      results = _rows(
+        asked.command,
+        parseScriptOutput(printed, home: home, folder: asked.command.folder),
+      );
     } on ScriptFailure catch (failure) {
       results = [_failed(asked.command, failure.message)];
     } on Exception catch (error) {
@@ -165,19 +194,24 @@ class ScriptsSource implements SearchSource {
         ),
       ];
     }
+    final standing = _defaultIcon(command);
     return [
       for (final (index, item) in items.indexed)
-        SearchResult(
-          id: 'script:${command.keyword}:${item.id ?? index}',
-          title: item.title,
-          subtitle: item.subtitle ?? command.name,
-          kind: ResultKind.script,
-          action: item.action,
-          score: listScore - index,
-          // The script chose the order.
-          remembered: false,
-          exclusive: true,
-        ),
+        if (_shown(item.icon ?? standing) case final icon)
+          SearchResult(
+            id: 'script:${command.keyword}:${item.id ?? index}',
+            title: item.title,
+            subtitle: item.subtitle ?? command.name,
+            kind: ResultKind.script,
+            action: item.action,
+            score: listScore - index,
+            iconPath: icon.file,
+            picturePath: icon.picture,
+            emoji: icon.emoji,
+            // The script chose the order.
+            remembered: false,
+            exclusive: true,
+          ),
     ];
   }
 
@@ -196,6 +230,16 @@ class ScriptsSource implements SearchSource {
     );
   }
 }
+
+/// Where a row finds [icon]: a file the OS gives the icon of, a
+/// picture, or a character.
+({String? file, String? picture, String? emoji}) _shown(ScriptIcon? icon) =>
+    switch (icon) {
+      ScriptFileIcon(:final path) => (file: path, picture: null, emoji: null),
+      ScriptPicture(:final path) => (file: null, picture: path, emoji: null),
+      ScriptEmoji(:final text) => (file: null, picture: null, emoji: text),
+      null => (file: null, picture: null, emoji: null),
+    };
 
 class _Asked {
   const _Asked(this.command, this.words);

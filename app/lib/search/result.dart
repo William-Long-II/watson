@@ -380,6 +380,7 @@ class SearchResult {
     this.highlights = const [],
     this.iconPath,
     this.picturePath,
+    this.emoji,
     this.remembered = true,
     this.exclusive = false,
     this.more = const [],
@@ -406,6 +407,9 @@ class SearchResult {
 
   /// An image file to show small in place of an icon, if any.
   final String? picturePath;
+
+  /// One character, such as an emoji, to show in place of an icon.
+  final String? emoji;
 
   /// Whether opening this counts towards usage. False for answers,
   /// which are never the same thing twice.

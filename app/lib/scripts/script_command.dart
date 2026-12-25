@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:characters/characters.dart';
+
 import '../search/result.dart';
 
 /// A script of the user's own, run with what is typed after its
@@ -11,6 +13,7 @@ class ScriptCommand {
     required this.keyword,
     required this.script,
     this.interpreter = '',
+    this.icon = '',
   });
 
   /// What the bar and Settings call it.
@@ -26,14 +29,29 @@ class ScriptCommand {
   /// `py -3`. Empty means choose by the script's extension.
   final String interpreter;
 
+  /// What its rows show when an item gives no icon of its own, written
+  /// as an item's `icon` is; see [scriptIcon]. Empty means the Scripts
+  /// icon.
+  final String icon;
+
+  /// The folder [script] is in, which an icon's relative path starts
+  /// from.
+  String get folder {
+    final cut = script.lastIndexOf(RegExp(r'[\\/]'));
+    return cut < 0 ? '' : script.substring(0, cut);
+  }
+
   /// What is wrong with this command, in words for the user; null when
   /// it can be used. [others] are the commands it must not clash with
   /// and [reserved] the keywords that already mean something. [exists],
-  /// when given, checks the script is there.
+  /// when given, checks the script is there, and [found] that the file
+  /// or folder its icon names is there. [home] stands in for `~`.
   String? problem(
     Iterable<ScriptCommand> others, {
     Set<String> reserved = const {},
     bool Function(String path)? exists,
+    bool Function(String path)? found,
+    String home = '',
   }) {
     if (keyword.isEmpty) return 'Give it a keyword to run it by.';
     if (keyword.contains(RegExp(r'\s'))) {
@@ -50,6 +68,13 @@ class ScriptCommand {
     if (exists != null && !exists(script)) {
       return 'There is no file at $script.';
     }
+    final path = switch (scriptIcon(icon, home: home, folder: folder)) {
+      ScriptPicture(:final path) || ScriptFileIcon(:final path) => path,
+      _ => null,
+    };
+    if (path != null && found != null && !found(path)) {
+      return 'There is no file at $path for its icon.';
+    }
     return null;
   }
 
@@ -62,6 +87,7 @@ class ScriptCommand {
     'keyword': keyword,
     'script': script,
     if (interpreter.isNotEmpty) 'interpreter': interpreter,
+    if (icon.isNotEmpty) 'icon': icon,
   };
 
   /// Null when [json] is not a command this version can use.
@@ -71,6 +97,7 @@ class ScriptCommand {
     final keyword = json['keyword'];
     final script = json['script'];
     final interpreter = json['interpreter'];
+    final icon = json['icon'];
     if (name is! String || keyword is! String || script is! String) {
       return null;
     }
@@ -79,6 +106,7 @@ class ScriptCommand {
       keyword: keyword,
       script: script,
       interpreter: interpreter is String ? interpreter : '',
+      icon: icon is String ? icon : '',
     );
     return command.problem(const []) == null ? command : null;
   }
@@ -89,10 +117,11 @@ class ScriptCommand {
       other.name == name &&
       other.keyword == keyword &&
       other.script == script &&
-      other.interpreter == interpreter;
+      other.interpreter == interpreter &&
+      other.icon == icon;
 
   @override
-  int get hashCode => Object.hash(name, keyword, script, interpreter);
+  int get hashCode => Object.hash(name, keyword, script, interpreter, icon);
 }
 
 /// How [script] is started: by [interpreter] when one is given, else by
@@ -138,14 +167,107 @@ class ScriptItem {
     required this.action,
     this.id,
     this.subtitle,
+    this.icon,
   });
 
   final String title;
   final String? subtitle;
 
+  /// What the row shows in place of an icon, if the item gave one.
+  final ScriptIcon? icon;
+
   /// The script's own name for the row, if it gave one.
   final String? id;
   final ResultAction action;
+}
+
+/// What a script's row shows in place of the Scripts icon.
+sealed class ScriptIcon {
+  const ScriptIcon();
+}
+
+/// An image file, drawn small.
+final class ScriptPicture extends ScriptIcon {
+  const ScriptPicture(this.path);
+  final String path;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScriptPicture && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+}
+
+/// A file, folder or app, shown by the icon the OS gives it.
+final class ScriptFileIcon extends ScriptIcon {
+  const ScriptFileIcon(this.path);
+  final String path;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScriptFileIcon && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+}
+
+/// One character, such as an emoji.
+final class ScriptEmoji extends ScriptIcon {
+  const ScriptEmoji(this.text);
+  final String text;
+
+  @override
+  bool operator ==(Object other) => other is ScriptEmoji && other.text == text;
+
+  @override
+  int get hashCode => text.hashCode;
+}
+
+/// The image files drawn as they are, rather than by the icon the OS
+/// gives them: those Flutter can read.
+const scriptPictureExtensions = {
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'ico',
+};
+
+/// Reads an `icon` as a script or Settings gives it: one character,
+/// such as an emoji, is shown as it is; a path ending in a
+/// [scriptPictureExtensions] is that picture; any other path is the
+/// file whose icon the OS shows. A path may start with `~`, which
+/// [home] stands in for, and one that is not whole starts from
+/// [folder]. Empty is no icon.
+ScriptIcon? scriptIcon(String text, {String home = '', String folder = ''}) {
+  final given = text.trim();
+  if (given.isEmpty) return null;
+  if (given.characters.length == 1) return ScriptEmoji(given);
+  final path = _wholePath(given, home, folder);
+  final dot = path.lastIndexOf('.');
+  final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+  return scriptPictureExtensions.contains(extension)
+      ? ScriptPicture(path)
+      : ScriptFileIcon(path);
+}
+
+/// [path] with [home] for a `~` it starts with.
+String _withHome(String path, String home) {
+  final tilde = path == '~' || path.startsWith('~/') || path.startsWith(r'~\');
+  return tilde && home.isNotEmpty ? '$home${path.substring(1)}' : path;
+}
+
+String _wholePath(String path, String home, String folder) {
+  if (path.startsWith('~')) return _withHome(path, home);
+  final whole =
+      path.startsWith('/') ||
+      path.startsWith(r'\') ||
+      RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
+  if (whole || folder.isEmpty) return path;
+  return '$folder${Platform.pathSeparator}$path';
 }
 
 /// Why a script's rows cannot be shown, in words for whoever wrote it.
@@ -165,11 +287,16 @@ const scriptItemLimit = 50;
 
 /// Reads what a script printed: `{"version": 1, "items": [...]}`, or
 /// the list of items alone. Nothing printed is no rows. [home] stands
-/// in for `~` at the start of a path.
+/// in for `~` at the start of a path, and an icon's path that is not
+/// whole starts from [folder], the script's own.
 ///
 /// Throws [ScriptFailure] when it cannot be read. Fields not known are
 /// passed over, so a script written for a later Watson still runs.
-List<ScriptItem> parseScriptOutput(String printed, {String home = ''}) {
+List<ScriptItem> parseScriptOutput(
+  String printed, {
+  String home = '',
+  String folder = '',
+}) {
   final text = printed.trim();
   if (text.isEmpty) return const [];
   final Object? json;
@@ -203,11 +330,11 @@ List<ScriptItem> parseScriptOutput(String printed, {String home = ''}) {
   }
   return [
     for (final (index, item) in items.take(scriptItemLimit).indexed)
-      _item(item, index + 1, home),
+      _item(item, index + 1, home, folder),
   ];
 }
 
-ScriptItem _item(Object? json, int number, String home) {
+ScriptItem _item(Object? json, int number, String home, String folder) {
   if (json is! Map) throw ScriptFailure('Item $number is not an object.');
   final title = json['title'];
   if (title is! String || title.trim().isEmpty) {
@@ -215,6 +342,10 @@ ScriptItem _item(Object? json, int number, String home) {
   }
   final id = json['id'];
   final subtitle = json['subtitle'];
+  final icon = json['icon'];
+  if (icon != null && icon is! String) {
+    throw ScriptFailure('Item $number: icon is not a string.');
+  }
   return ScriptItem(
     title: title,
     subtitle: subtitle is String && subtitle.isNotEmpty ? subtitle : null,
@@ -223,6 +354,7 @@ ScriptItem _item(Object? json, int number, String home) {
       num() => '$id',
       _ => null,
     },
+    icon: icon is String ? scriptIcon(icon, home: home, folder: folder) : null,
     action: _action(json['action'], title, number, home),
   );
 }
@@ -252,12 +384,7 @@ ResultAction _action(Object? json, String title, int number, String home) {
     case 'copy_clipboard':
       return CopyText(field('content'));
     case 'open_file':
-      final path = field('path').trim();
-      final tilde =
-          path == '~' || path.startsWith('~/') || path.startsWith(r'~\');
-      return OpenPath(
-        tilde && home.isNotEmpty ? '$home${path.substring(1)}' : path,
-      );
+      return OpenPath(_withHome(field('path').trim(), home));
     case final type:
       throw ScriptFailure(
         'Item $number: "$type" is not an action. Use open_url, '
