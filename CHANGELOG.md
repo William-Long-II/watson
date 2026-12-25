@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own icon is shown. A script may also be given an icon in Settings,
   shown by its rows that give none. A missing or broken icon shows the
   usual Scripts icon.
+- **Scripts that run on Enter (#183)** - A script may be set in
+  Settings to run once, when Enter is pressed, rather than as you
+  type: for one that does something rather than lists something. It
+  may take up to a minute. If it prints nothing, the bar closes when
+  it is done.
 - **Quicklinks (#188)** - A web search may now be an address with no
   `{query}` in it, such as your inbox. Its keyword alone opens the
   page, so it cannot share a keyword with a scene or a snippet. Add
@@ -137,6 +142,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again with the keyword `wiki` and the address
   `https://en.wikipedia.org/w/index.php?search={query}`. Restore is not
   the way, since it also takes away the searches you added.
+- **A script ended on Windows ends what it started (#183)** - A batch
+  file that ran too long, or was no longer wanted, was ended, but a
+  program it had started went on running.
 
 ## [2.4.5] - 2026-12-07
 

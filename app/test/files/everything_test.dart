@@ -93,6 +93,7 @@ void main() {
     await pumpEventQueue();
 
     expect(fakes.icons.asked.last, [found.path]);
+    await untilIcon(container, found.path);
     expect(container.read(iconsProvider).keys, contains(found.path));
   });
 

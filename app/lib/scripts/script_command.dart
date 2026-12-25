@@ -15,6 +15,7 @@ class ScriptCommand {
     required this.script,
     this.interpreter = '',
     this.icon = '',
+    this.onEnter = false,
   });
 
   /// What the bar and Settings call it.
@@ -34,6 +35,11 @@ class ScriptCommand {
   /// as an item's `icon` is; see [scriptIcon]. Empty means the Scripts
   /// icon.
   final String icon;
+
+  /// Whether it runs once, when Enter is pressed, rather than as the
+  /// words are typed: for a script that does something rather than
+  /// lists something, and so may take longer.
+  final bool onEnter;
 
   /// The folder [script] is in, which an icon's relative path starts
   /// from.
@@ -89,6 +95,7 @@ class ScriptCommand {
     'script': script,
     if (interpreter.isNotEmpty) 'interpreter': interpreter,
     if (icon.isNotEmpty) 'icon': icon,
+    if (onEnter) 'onEnter': true,
   };
 
   /// Null when [json] is not a command this version can use.
@@ -99,6 +106,7 @@ class ScriptCommand {
     final script = json['script'];
     final interpreter = json['interpreter'];
     final icon = json['icon'];
+    final onEnter = json['onEnter'];
     if (name is! String || keyword is! String || script is! String) {
       return null;
     }
@@ -108,6 +116,7 @@ class ScriptCommand {
       script: script,
       interpreter: interpreter is String ? interpreter : '',
       icon: icon is String ? icon : '',
+      onEnter: onEnter == true,
     );
     return command.problem(const []) == null ? command : null;
   }
@@ -119,10 +128,12 @@ class ScriptCommand {
       other.keyword == keyword &&
       other.script == script &&
       other.interpreter == interpreter &&
-      other.icon == icon;
+      other.icon == icon &&
+      other.onEnter == onEnter;
 
   @override
-  int get hashCode => Object.hash(name, keyword, script, interpreter, icon);
+  int get hashCode =>
+      Object.hash(name, keyword, script, interpreter, icon, onEnter);
 }
 
 /// How [script] is started: by [interpreter] when one is given, else by

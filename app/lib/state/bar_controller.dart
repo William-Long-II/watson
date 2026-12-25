@@ -9,6 +9,7 @@ import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
 import '../platform/platform.dart';
+import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
 import '../snippets/snippet.dart';
@@ -753,6 +754,8 @@ class BarController extends Notifier<BarState> {
         return _search('');
       case ShowQuery(:final query):
         return _search(query);
+      case RunScript():
+        return _enterScript(action);
       case PinCopy(:final entry):
         final pinned = ref.read(clipboardHistoryProvider).togglePin(entry);
         _search(state.query);
@@ -1093,6 +1096,25 @@ class BarController extends Notifier<BarState> {
     // True when what is typed now still wants this answer, though it
     // may not be letter for letter what was typed when it was asked.
     if (!await source.answer() || !ref.mounted) return;
+    _search(state.query);
+  }
+
+  /// Runs a script set to run on Enter, showing it running; then, if
+  /// the same words are still typed, what it printed, or the bar closes
+  /// when it printed nothing and nothing else is open in it.
+  Future<void> _enterScript(RunScript action) async {
+    final source = ref.read(scriptsSourceProvider);
+    final ran = source.enter(action.keyword, action.words);
+    _search(state.query);
+    final end = await ran;
+    if (!ref.mounted) return;
+    // The source knows whether what is typed now still wants this
+    // answer, though it may not be letter for letter what was typed.
+    if (end == EnterRun.replaced) return;
+    if (end == EnterRun.done && state.visible && state.page == BarPage.search) {
+      return dismiss();
+    }
+    // The search finds what the rows name, icons included.
     _search(state.query);
   }
 

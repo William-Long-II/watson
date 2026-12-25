@@ -58,7 +58,7 @@ class ProcessScriptRunner implements ScriptRunner {
       printed.add(bytes);
       if (printed.length > _most) {
         tooMuch = true;
-        process.kill();
+        _end(process);
       }
     });
     // Read to the end, so a script that says a lot there is not left
@@ -74,7 +74,7 @@ class ProcessScriptRunner implements ScriptRunner {
     unawaited(
       stop?.then((_) {
         stopped = true;
-        process.kill();
+        _end(process);
       }),
     );
     final int code;
@@ -91,7 +91,7 @@ class ProcessScriptRunner implements ScriptRunner {
         },
       );
     } on TimeoutException {
-      process.kill();
+      _end(process);
       unawaited(out.cancel());
       unawaited(err.cancel());
       throw ScriptFailure(
@@ -111,5 +111,21 @@ class ProcessScriptRunner implements ScriptRunner {
     } on FormatException {
       throw const ScriptFailure('What it printed is not UTF-8.');
     }
+  }
+
+  /// Ends [process] and, on Windows, what it started: ending only the
+  /// shell a batch file runs in leaves the programs it started running.
+  static void _end(Process process) {
+    if (!Platform.isWindows) {
+      process.kill();
+      return;
+    }
+    unawaited(
+      Process.run('taskkill', ['/PID', '${process.pid}', '/T', '/F']).then((
+        result,
+      ) {
+        if (result.exitCode != 0) process.kill();
+      }, onError: (Object _) => process.kill()),
+    );
   }
 }

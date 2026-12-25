@@ -25,6 +25,13 @@ const _case = ScriptCommand(
   script: r'C:\scripts\case.py',
 );
 
+const _lights = ScriptCommand(
+  name: 'Lights',
+  keyword: 'lights',
+  script: r'C:\scripts\lights.py',
+  onEnter: true,
+);
+
 /// [path] as Watson gives it on this system: with `\` on Windows.
 String _system(String path) =>
     Platform.isWindows ? path.replaceAll('/', r'\') : path;
@@ -355,11 +362,14 @@ void main() {
         script: r'C:\s\a.py',
         interpreter: 'py -3',
         icon: '🦊',
+        onEnter: true,
       );
+      expect(full.toJson()['onEnter'], isTrue);
       expect(ScriptCommand.fromJson(full.toJson()), full);
       expect(ScriptCommand.fromJson(_case.toJson()), _case);
       expect(_case.toJson().containsKey('interpreter'), isFalse);
       expect(_case.toJson().containsKey('icon'), isFalse);
+      expect(_case.toJson().containsKey('onEnter'), isFalse);
       expect(ScriptCommand.fromJson({'name': 'A', 'keyword': 'a'}), isNull);
       expect(ScriptCommand.fromJson('nonsense'), isNull);
 
@@ -585,6 +595,86 @@ void main() {
       expect(row.title, 'Case found nothing');
       expect(row.action, isA<NoAction>());
     });
+
+    test('one set to run on Enter is offered, and run only when asked, '
+        'with a minute to finish', () async {
+      source.commands = const [_lights];
+
+      final offer = source.search('lights off').single;
+      expect(offer.title, 'Run Lights');
+      expect(offer.subtitle, 'Enter runs it with “off”');
+      expect(offer.exclusive, isTrue);
+      final action = offer.action as RunScript;
+      expect((action.keyword, action.words), ('lights', 'off'));
+      expect(source.waiting, isFalse);
+      expect(await source.answer(), isFalse);
+      expect(runner.runs, isEmpty);
+
+      runner.hold = Completer<void>();
+      final ran = source.enter('lights', 'off');
+      expect(source.search('lights off').single.title, 'Running Lights…');
+      runner.hold!.complete();
+
+      expect(await ran, EnterRun.listed);
+      expect(runner.timeouts, [const Duration(minutes: 1)]);
+      expect(
+        [for (final row in source.search('lights off')) row.title],
+        ['OFF', 'off!'],
+      );
+    });
+
+    test('what a run on Enter gave is shown until something else is '
+        'typed', () async {
+      source.commands = const [_lights];
+      await source.enter('lights', 'off');
+
+      source.search('lights of');
+      expect(source.search('lights off').single.title, 'Run Lights');
+      expect(runner.runs, hasLength(1));
+    });
+
+    test('a run on Enter whose words are typed over is not shown when it '
+        'ends', () async {
+      source.commands = const [_lights, _case];
+      runner.hold = Completer<void>();
+      final ran = source.enter('lights', 'off');
+      source.search('cas');
+      runner.hold!.complete();
+
+      expect(await ran, EnterRun.replaced);
+      expect(source.search('lights off').single.title, 'Run Lights');
+      expect(runner.stops, 0);
+    });
+
+    test('a run on Enter that prints nothing is done', () async {
+      source.commands = const [_lights];
+      runner.printed = (_) => '';
+
+      expect(await source.enter('lights', ''), EnterRun.done);
+      expect(source.search('lights ').single.title, 'Lights is done');
+    });
+
+    test('a run on Enter that fails says so', () async {
+      source.commands = const [_lights];
+      runner.failure = 'No bulbs found';
+
+      expect(await source.enter('lights', 'on'), EnterRun.listed);
+      final row = source.search('lights on').single;
+      expect(row.title, 'Lights did not work');
+      expect(row.subtitle, 'No bulbs found');
+    });
+
+    test('a second Enter replaces what the first will show', () async {
+      source.commands = const [_lights];
+      runner.hold = Completer<void>();
+      final first = source.enter('lights', 'on');
+      final second = source.enter('lights', 'off');
+      runner.hold!.complete();
+
+      expect(await first, EnterRun.replaced);
+      expect(await second, EnterRun.listed);
+      expect(source.search('lights off').first.title, 'OFF');
+    });
   });
 
   group('in the bar', () {
@@ -647,6 +737,7 @@ void main() {
           _system('C:/tools/x.exe'),
           _system('C:/tools/gone.exe'),
         ]);
+        await untilIcon(container, _system('C:/tools/x.exe'));
         expect(
           container.read(iconsProvider).keys,
           contains(_system('C:/tools/x.exe')),
@@ -741,6 +832,109 @@ void main() {
       await pumpEventQueue();
 
       expect(fakes.scripts.runs, hasLength(2));
+    });
+
+    test('a script set to run on Enter runs on Enter, and shows what it '
+        'printed', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights big');
+      await pumpEventQueue();
+      expect(titles(), ['Run Lights']);
+      expect(fakes.scripts.runs, isEmpty);
+
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      expect(titles(), ['Running Lights…']);
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(titles(), ['big-kebab']);
+      expect(fakes.window.hides, 0);
+      expect(fakes.scripts.runs, hasLength(1));
+    });
+
+    test('one that prints nothing closes the bar when done', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      fakes.scripts.printed = (_) => '';
+      controller().setQuery('lights off');
+      await controller().openSelected();
+
+      expect(fakes.window.hides, 1);
+    });
+
+    test('a run on Enter is not stopped by what is typed next', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('cas');
+      await pumpEventQueue();
+      expect(fakes.scripts.stops, 0);
+
+      fakes.scripts.hold!.complete();
+      await entered;
+      expect(state().query, 'cas');
+      expect(fakes.window.hides, 0);
+    });
+
+    test('a space typed while it runs still gets what it printed', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('lights off ');
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(titles(), ['off-kebab']);
+    });
+
+    test('a space typed while it runs still closes the bar when it '
+        'printed nothing', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      fakes.scripts.printed = (_) => '';
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('lights off ');
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(fakes.window.hides, 1);
+    });
+
+    test('one that prints nothing leaves Settings open, if opened while '
+        'it ran', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      fakes.scripts.printed = (_) => '';
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().openSettings();
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(fakes.window.hides, 0);
+      expect(state().page, BarPage.settings);
+      expect(state().visible, isTrue);
+    });
+
+    test('the same words typed again while it runs show it running, and '
+        'do not start it twice', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('cas');
+      controller().setQuery('lights off');
+      expect(titles(), ['Running Lights…']);
+
+      await controller().openSelected();
+      expect(fakes.scripts.runs, hasLength(1));
+
+      fakes.scripts.hold!.complete();
+      await entered;
+      expect(titles(), ['off-kebab']);
     });
 
     test('the keyword alone offers the script beside what matches', () {
@@ -988,6 +1182,23 @@ void main() {
       expect((saved.interpreter, saved.icon), ('py -3', '🦊'));
     });
 
+    testWidgets('a script may be set to run only on Enter', (tester) async {
+      await pumpPage(tester);
+      await tester.enterText(fields.at(0), 'lights');
+      await tester.enterText(fields.at(1), 'Lights');
+      await tester.enterText(fields.at(2), r'C:\scripts\case.py');
+      final toggle = find.bySemanticsLabel('Run it only when Enter is pressed');
+      await press(tester, toggle);
+      await press(tester, find.text('Add'));
+      expect(fakes.settings.read().scripts.single.onEnter, isTrue);
+
+      // Change shows it set, so saving keeps it; turned off, it is off.
+      await press(tester, find.bySemanticsLabel('Change Lights'));
+      await press(tester, toggle);
+      await press(tester, find.text('Save'));
+      expect(fakes.settings.read().scripts.single.onEnter, isFalse);
+    });
+
     testWidgets('a keyword in use elsewhere is not accepted', (tester) async {
       await pumpPage(tester);
       await tester.enterText(fields.at(1), 'Change case');
@@ -1131,6 +1342,56 @@ void main() {
       expect(printed, contains('done'));
       // It did start, so it was still holding the output then.
       await until(started.existsSync);
+    });
+
+    test('that runs too long is ended with what it started', () async {
+      // The helper adds to `ticks` about once a second until told to
+      // stop; ending only the script's shell would leave it going.
+      final started = File('${folder.path}\\started');
+      final ticks = File('${folder.path}\\ticks');
+      final stop = File('${folder.path}\\stop');
+      File('${folder.path}\\helper.bat').writeAsStringSync(
+        '@echo off\r\n'
+        'echo.>"${started.path}"\r\n'
+        ':wait\r\n'
+        'if exist "${stop.path}" goto :eof\r\n'
+        'echo.>>"${ticks.path}"\r\n'
+        'ping -n 2 127.0.0.1 >nul\r\n'
+        'goto wait\r\n',
+      );
+      addTearDown(() async {
+        stop.writeAsStringSync('');
+        await until(() {
+          try {
+            folder.deleteSync(recursive: true);
+            folder.createSync(); // the group's tearDown deletes it
+            return true;
+          } on FileSystemException {
+            return false;
+          }
+        });
+      });
+      final script = File('${folder.path}\\s.bat')
+        ..writeAsStringSync(
+          '@echo off\r\nstart /b helper.bat\r\nping -n 60 127.0.0.1 >nul\r\n',
+        );
+
+      await expectLater(
+        runner.run(
+          script.path,
+          const [],
+          query: '',
+          timeout: const Duration(seconds: 3),
+        ),
+        throwsA(isA<ScriptFailure>()),
+      );
+      expect(started.existsSync(), isTrue);
+      // Long enough for taskkill to have ended it, then for two ticks.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final then = ticks.lengthSync();
+      await Future<void>.delayed(const Duration(seconds: 3));
+
+      expect(ticks.lengthSync(), then);
     });
 
     test('that fails gives its status and what it said', () async {
