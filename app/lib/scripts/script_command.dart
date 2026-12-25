@@ -273,14 +273,20 @@ String _withHome(String path, String home) {
 /// [path] made whole and in the system's own form: separators all
 /// one way and `.` and `..` steps gone, as Windows asks for an icon.
 String _wholePath(String path, String home, String folder) {
-  if (path.startsWith('~')) return p.normalize(_withHome(path, home));
+  if (path.startsWith('~')) return _normal(_withHome(path, home));
   final whole =
       path.startsWith('/') ||
       path.startsWith(r'\') ||
       RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
-  if (whole || folder.isEmpty) return p.normalize(path);
-  return p.normalize('$folder${Platform.pathSeparator}$path');
+  if (whole || folder.isEmpty) return _normal(path);
+  return _normal('$folder${Platform.pathSeparator}$path');
 }
+
+/// [path] with its `.` and `..` steps gone. On Windows every `/`
+/// becomes `\` first, since [p.normalize] takes only `\\` as the
+/// start of a network path, and `//server/share` would lose a slash.
+String _normal(String path) =>
+    p.normalize(Platform.isWindows ? path.replaceAll('/', r'\') : path);
 
 /// Why a script's rows cannot be shown, in words for whoever wrote it.
 class ScriptFailure implements Exception {

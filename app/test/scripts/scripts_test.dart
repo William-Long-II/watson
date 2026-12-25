@@ -289,6 +289,11 @@ void main() {
             './x.exe',
             '../x.exe',
             windows ? 'C:/apps/x.exe' : '/apps/./x.exe',
+            if (windows) ...[
+              '//server/share/x.exe',
+              r'\\server/share/./x.exe',
+              r'\\server\share\icons\..\x.exe',
+            ],
           ])
             path(icon),
         ],
@@ -299,6 +304,9 @@ void main() {
                 r'C:\scripts\bin\x.exe',
                 r'C:\scripts\x.exe',
                 r'C:\apps\x.exe',
+                r'\\server\share\x.exe',
+                r'\\server\share\x.exe',
+                r'\\server\share\x.exe',
               ]
             : [
                 '/home/sam/x.exe',
@@ -309,6 +317,12 @@ void main() {
               ],
       );
       if (windows) expect(path(r'~\..\x.exe'), r'C:\Users\x.exe');
+      if (windows) {
+        expect(
+          scriptIcon('//server/share/fox.png', folder: folder),
+          const ScriptPicture(r'\\server\share\fox.png'),
+        );
+      }
     });
 
     test('version 1, with one action an item, still reads', () {
@@ -1746,7 +1760,9 @@ void main() {
       await press(tester, find.text('Add'));
       expect(fakes.settings.read().scripts.single.icon, '🦊');
 
-      // Change fills it in, so saving keeps it.
+      // Change fills it in, over whatever the field held, so saving
+      // keeps it.
+      await tester.enterText(fields.at(4), '🐙');
       await press(tester, find.bySemanticsLabel('Change Change case'));
       expect(tester.widget<TextField>(fields.at(4)).controller!.text, '🦊');
       await tester.enterText(fields.at(3), 'py -3');
