@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/words.dart';
@@ -18,6 +20,7 @@ void main() {
     List<String> apps = const ['Calc', 'Notepad', 'Paint'],
     bool hotkeyFree = true,
     List<String> files = const [],
+    List<Snippet> snippets = const [],
   }) async {
     // The real window is 720 x 468 logical pixels and never resizes.
     tester.view.physicalSize = const Size(720, 468);
@@ -26,6 +29,7 @@ void main() {
 
     final fakes = Fakes(apps: apps)..window.hotkeyFree = hotkeyFree;
     fakes.files.files = files;
+    if (snippets.isNotEmpty) fakes.settings.write(Settings(snippets: snippets));
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -53,6 +57,38 @@ void main() {
     );
 
     expect(find.text('Finding your apps…'), findsOneWidget);
+  });
+
+  testWidgets('a snippet field is asked for in the bar, and Escape goes '
+      'back to the search before it closes the bar', (tester) async {
+    final fakes = await pumpBar(
+      tester,
+      snippets: const [
+        Snippet(name: 'Reply', keyword: 're', text: 'Hi {input:Name}'),
+      ],
+    );
+    await tester.enterText(find.byType(TextField), 're');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Name'), findsWidgets);
+    expect(find.text('Type a value for Reply'), findsOneWidget);
+    expect(find.text('SNIPPET'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Ad');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 're'), findsOneWidget);
+    expect(title('Reply'), findsOneWidget);
+    expect(fakes.window.hides, 0);
+    expect(fakes.clipboard.copied, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(fakes.window.hides, 1);
   });
 
   testWidgets('typing narrows the list', (tester) async {

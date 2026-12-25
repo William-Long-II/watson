@@ -48,9 +48,10 @@ class ActionRunner {
         await clipboard.copyFiles(paths);
       case PasteText(:final text):
         await _paste(clipboard.copy(text));
-      case PasteSnippet(:final template):
+      case PasteSnippet(:final template, :final inputs):
         final text = expandSnippet(
           template,
+          inputs: inputs,
           now: _ref.read(nowProvider)(),
           clipboard: snippetUsesClipboard(template)
               ? await clipboard.read()

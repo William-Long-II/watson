@@ -171,7 +171,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                       child: Text(
                         _problem ??
                             'The keyword is optional. {date}, {time} and '
-                                '{clipboard} are filled in when it is pasted.',
+                                '{clipboard} are filled in when it is pasted, '
+                                'and {input:Name} asks for Name first.',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,

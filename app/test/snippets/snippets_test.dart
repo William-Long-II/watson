@@ -74,6 +74,41 @@ void main() {
       expect(expand('{{clipboard}}', clipboard: 'x'), '{x}');
     });
 
+    test('an input is what was typed for its name, wherever it is used', () {
+      expect(
+        expandSnippet(
+          'Dear {input:Name}, re {input:Topic}. Thanks, {input: Name }',
+          now: now,
+          inputs: const {'Name': 'Ada', 'Topic': 'tea'},
+        ),
+        'Dear Ada, re tea. Thanks, Ada',
+      );
+    });
+
+    test('an input not given is nothing, and one with no name is left', () {
+      expect(expand('[{input:Name}]'), '[]');
+      expect(expand('{input:} {input: }'), '{input:} {input: }');
+    });
+
+    test('what is typed for an input is not expanded again', () {
+      expect(
+        expandSnippet(
+          '{input:X}',
+          now: now,
+          inputs: const {'X': '{date} {input:X}'},
+        ),
+        '{date} {input:X}',
+      );
+    });
+
+    test('each input name is asked once, in the order first used', () {
+      expect(snippetInputs('{input:B} {date} {input:A} {input: B } {input:}'), [
+        'B',
+        'A',
+      ]);
+      expect(snippetInputs('{date} {clipboard} {foo}'), isEmpty);
+    });
+
     test('only a template with {clipboard} needs the clipboard', () {
       expect(snippetUsesClipboard('x {clipboard} y'), isTrue);
       expect(snippetUsesClipboard('x {date} y'), isFalse);
@@ -204,6 +239,99 @@ void main() {
       expect(fakes.clipboard.copied, ['2026-03-07 re: invoice 42']);
       expect(fakes.window.hides, 1);
       expect(fakes.window.pastes, 1);
+    });
+
+    test('asks for each input in the bar, a name used twice once, then '
+        'pastes', () async {
+      await start(const [
+        Snippet(
+          name: 'Reply',
+          keyword: 're',
+          text: 'Hi {input:Name}, about {input:Topic}. Bye {input:Name}',
+        ),
+      ]);
+      controller().setQuery('re');
+      await controller().openSelected();
+
+      expect(fakes.window.hides, 0);
+      expect(state().filling?.field, 'Name');
+      expect(state().query, '');
+      final first = state().results.single;
+      expect(first.title, 'Name');
+      expect(first.subtitle, 'Type a value for Reply · 1 of 2');
+      expect(first.action.label, 'Next');
+
+      controller().setQuery('Ada');
+      await controller().openSelected();
+      expect(state().filling?.field, 'Topic');
+      expect(state().query, '');
+      expect(state().results.single.action.label, 'Paste');
+      expect(fakes.clipboard.copied, isEmpty);
+
+      controller().setQuery('the bill');
+      await controller().openSelected();
+
+      expect(fakes.clipboard.copied, ['Hi Ada, about the bill. Bye Ada']);
+      expect(fakes.window.hides, 1);
+      expect(fakes.window.pastes, 1);
+      expect(state().filling, isNull);
+    });
+
+    test(
+      'stopping partway pastes nothing and goes back to the search',
+      () async {
+        await start(const [
+          Snippet(name: 'Reply', keyword: 're', text: '{input:A} {input:B}'),
+        ]);
+        controller().setQuery('re');
+        await controller().openSelected();
+        controller().setQuery('first');
+        await controller().openSelected();
+
+        expect(controller().stopFilling(), isTrue);
+
+        expect(state().filling, isNull);
+        expect(state().query, 're');
+        expect(state().results.first.title, 'Reply');
+        expect(fakes.clipboard.copied, isEmpty);
+        expect(fakes.window.hides, 0);
+        // Asked again, it starts from the first field.
+        await controller().openSelected();
+        expect(state().filling?.field, 'A');
+        // With nothing being filled in, there is nothing to stop.
+        controller().stopFilling();
+        expect(controller().stopFilling(), isFalse);
+      },
+    );
+
+    test('what is typed for a field is not put back by Up', () async {
+      await start(const [
+        Snippet(name: 'Secret', keyword: 'pw', text: '{input:Password}'),
+      ]);
+      controller().setQuery('pw');
+      await controller().openSelected();
+      expect(controller().recallEarlier(), isFalse);
+      controller().setQuery('hunter2');
+      await controller().openSelected();
+      expect(fakes.clipboard.copied, ['hunter2']);
+
+      expect(controller().recallEarlier(), isTrue);
+      expect(state().query, 'pw');
+      expect(controller().recallEarlier(), isTrue);
+      expect(state().query, 'pw');
+    });
+
+    test('closing the bar partway forgets the fields', () async {
+      await start(const [
+        Snippet(name: 'Reply', keyword: 're', text: '{input:A}'),
+      ]);
+      controller().setQuery('re');
+      await controller().openSelected();
+      await controller().dismiss();
+
+      expect(state().filling, isNull);
+      controller().setQuery('re');
+      expect(state().results.first.title, 'Reply');
     });
 
     test('an app that matches as well comes first', () async {

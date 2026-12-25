@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `{query}` in it, such as your inbox. Its keyword alone opens the
   page, so it cannot share a keyword with a scene or a snippet. Add
   one in Settings, Web searches, as any other search.
+- **Snippet fields that ask (#173)** - `{input:Name}` in a snippet asks
+  for Name in the bar before it is pasted; Enter goes on to the next
+  field, and a name used twice is asked once. Escape partway pastes
+  nothing and goes back to what found the snippet.
 
 ## [2.5.0] - 2026-12-24
 

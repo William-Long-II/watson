@@ -167,12 +167,27 @@ final class PasteImage extends OutwardAction {
 }
 
 /// Fills in a snippet's variables, then pastes it as [PasteText] would.
+/// [inputs] holds what the user typed for each `{input:NAME}`; until
+/// they have, the bar asks for them first.
 final class PasteSnippet extends OutwardAction {
-  const PasteSnippet(this.template);
+  const PasteSnippet(this.template, {this.inputs = const {}});
   final String template;
+  final Map<String, String> inputs;
 
   @override
   String get label => 'Paste';
+}
+
+/// Takes what is typed as the value of the snippet field the bar is
+/// asking for, and asks the next or pastes; see `SnippetFill`.
+final class FillField extends ResultAction {
+  const FillField({required this.last});
+
+  /// Whether this is the last field, so Enter pastes.
+  final bool last;
+
+  @override
+  String get label => last ? 'Paste' : 'Next';
 }
 
 /// Opens everything in a scene, one thing after another.

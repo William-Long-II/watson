@@ -73,6 +73,8 @@ class Snippet {
 /// - `{date:FORMAT}` and `{time:FORMAT}`: [now] in a `strftime` format,
 ///   such as `{date:%d/%m/%Y}`; see [_formatTime] for what is understood
 /// - `{clipboard}`: [clipboard], or nothing when there is none
+/// - `{input:NAME}`: what the user typed for NAME in [inputs], or
+///   nothing when it is not there; see [snippetInputs]
 ///
 /// Anything else in braces is left as it is, so code and JSON paste
 /// unchanged.
@@ -80,8 +82,45 @@ String expandSnippet(
   String template, {
   required DateTime now,
   String? clipboard,
+  Map<String, String> inputs = const {},
 }) {
   final out = StringBuffer();
+  _walk(
+    template,
+    text: out.write,
+    variable: (inner) => _variable(inner, now, clipboard, inputs),
+  );
+  return out.toString();
+}
+
+/// Whether [template] needs the clipboard read before it is expanded.
+bool snippetUsesClipboard(String template) => template.contains('{clipboard}');
+
+/// The names [template] asks for with `{input:NAME}`, each once, in the
+/// order they first appear: what the bar asks the user before pasting.
+List<String> snippetInputs(String template) {
+  final names = <String>[];
+  _walk(
+    template,
+    text: (_) {},
+    variable: (inner) {
+      final name = _inputName(inner);
+      if (name == null) return null;
+      if (!names.contains(name)) names.add(name);
+      return '';
+    },
+  );
+  return names;
+}
+
+/// Goes through [template] in order, handing plain [text] on as it is
+/// and each `{inner}` to [variable]: what that gives is put in its
+/// place, and when it gives null the braces are passed on as text.
+void _walk(
+  String template, {
+  required void Function(String) text,
+  required String? Function(String inner) variable,
+}) {
   var rest = template;
   while (true) {
     final open = rest.indexOf('{');
@@ -91,26 +130,34 @@ String expandSnippet(
     // In `{ {date}` the variable starts at the second brace.
     final nested = inner.lastIndexOf('{');
     if (nested >= 0) {
-      out.write(rest.substring(0, open + 1 + nested));
+      text(rest.substring(0, open + 1 + nested));
       rest = rest.substring(open + 1 + nested);
       continue;
     }
-    out.write(rest.substring(0, open));
-    out.write(
-      _variable(inner, now, clipboard) ?? rest.substring(open, close + 1),
-    );
+    text(rest.substring(0, open));
+    text(variable(inner) ?? rest.substring(open, close + 1));
     rest = rest.substring(close + 1);
   }
-  out.write(rest);
-  return out.toString();
+  text(rest);
 }
 
-/// Whether [template] needs the clipboard read before it is expanded.
-bool snippetUsesClipboard(String template) => template.contains('{clipboard}');
+/// The name in `{input:NAME}` written as `{inner}`, trimmed, or null
+/// when it is not one: `{input:}` names nothing.
+String? _inputName(String inner) {
+  if (!inner.startsWith('input:')) return null;
+  final name = inner.substring('input:'.length).trim();
+  return name.isEmpty ? null : name;
+}
 
 /// What the variable written as `{inner}` stands for, or null when it
 /// is not one.
-String? _variable(String inner, DateTime now, String? clipboard) {
+String? _variable(
+  String inner,
+  DateTime now,
+  String? clipboard,
+  Map<String, String> inputs,
+) {
+  if (_inputName(inner) case final name?) return inputs[name] ?? '';
   final colon = inner.indexOf(':');
   final name = colon < 0 ? inner : inner.substring(0, colon);
   final format = colon < 0 ? null : inner.substring(colon + 1);

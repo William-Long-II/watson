@@ -256,7 +256,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
           _controller.complete();
         }
       case LogicalKeyboardKey.escape:
-        if (firstPress) unawaited(_controller.dismiss());
+        // Partway through a snippet's fields, Escape goes back a step
+        // rather than closing the bar.
+        if (firstPress && !_controller.stopFilling()) {
+          unawaited(_controller.dismiss());
+        }
       case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
       case final key when _numberHeld && _digits.contains(key):
@@ -331,6 +335,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     });
 
     final page = ref.watch(barControllerProvider.select((s) => s.page));
+    final field = ref.watch(
+      barControllerProvider.select((s) => s.filling?.field),
+    );
     final palette = Palette.of(context);
     final arrive = CurvedAnimation(parent: _appear, curve: Curves.easeOut);
     return Scaffold(
@@ -351,6 +358,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                   focusNode: _focus,
                   onKey: _onKey,
                   onChanged: _onChanged,
+                  field: field,
                 ),
                 Container(height: 1, color: palette.line),
                 Expanded(
@@ -403,12 +411,16 @@ class _SearchRow extends StatelessWidget {
     required this.focusNode,
     required this.onKey,
     required this.onChanged,
+    this.field,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final FocusOnKeyEventCallback onKey;
   final ValueChanged<String> onChanged;
+
+  /// The snippet field being asked for, if one is.
+  final String? field;
 
   @override
   Widget build(BuildContext context) {
@@ -419,7 +431,11 @@ class _SearchRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Icon(Icons.search_rounded, size: 18, color: palette.dim),
+            Icon(
+              field == null ? Icons.search_rounded : Icons.edit_rounded,
+              size: 18,
+              color: palette.dim,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: BareField(
@@ -427,7 +443,7 @@ class _SearchRow extends StatelessWidget {
                 focusNode: focusNode,
                 onKey: onKey,
                 onChanged: onChanged,
-                hint: 'Search apps, files and the web, or type a sum',
+                hint: field ?? 'Search apps, files and the web, or type a sum',
                 size: 15.5,
                 autofocus: true,
               ),

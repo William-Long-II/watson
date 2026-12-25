@@ -11,6 +11,7 @@ import '../notes/note_store.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
 import '../search/result.dart';
+import '../snippets/snippet.dart';
 import '../version.dart';
 import 'action_runner.dart';
 import 'diagnostics.dart';
@@ -22,6 +23,46 @@ import 'update_controller.dart';
 
 /// Which of the window's faces is up.
 enum BarPage { search, settings, note, welcome }
+
+/// A snippet whose `{input:NAME}` fields the bar is asking for, one at
+/// a time, before it is pasted.
+class SnippetFill {
+  const SnippetFill({
+    required this.snippet,
+    required this.template,
+    required this.fields,
+    required this.cameFrom,
+    this.values = const [],
+  });
+
+  /// The snippet's name, to say what is being filled in.
+  final String snippet;
+  final String template;
+
+  /// Each name asked for, once, in order; see `snippetInputs`.
+  final List<String> fields;
+
+  /// What was typed for each field asked so far.
+  final List<String> values;
+
+  /// The query that found the snippet, put back if the user stops.
+  final String cameFrom;
+
+  /// The field being asked for now.
+  String get field => fields[values.length];
+
+  bool get last => values.length == fields.length - 1;
+
+  SnippetFill filled(String value) => SnippetFill(
+    snippet: snippet,
+    template: template,
+    fields: fields,
+    cameFrom: cameFrom,
+    values: [...values, value],
+  );
+
+  Map<String, String> get inputs => Map.fromIterables(fields, values);
+}
 
 /// What the bar is showing.
 class BarState {
@@ -40,6 +81,7 @@ class BarState {
     this.filesScanning = false,
     this.note,
     this.noteText = '',
+    this.filling,
   }) : results = [for (final section in sections) ...section.results];
 
   final String query;
@@ -81,6 +123,10 @@ class BarState {
   final Note? note;
   final String noteText;
 
+  /// The snippet whose fields are being asked for, if one is: the
+  /// field then takes what is typed instead of searching.
+  final SnippetFill? filling;
+
   static const _keep = Object();
 
   SearchResult? get selectedResult =>
@@ -101,6 +147,7 @@ class BarState {
     bool? filesScanning,
     Object? note = _keep,
     String? noteText,
+    Object? filling = _keep,
   }) {
     return BarState(
       query: query ?? this.query,
@@ -117,6 +164,9 @@ class BarState {
       filesScanning: filesScanning ?? this.filesScanning,
       note: identical(note, _keep) ? this.note : note as Note?,
       noteText: noteText ?? this.noteText,
+      filling: identical(filling, _keep)
+          ? this.filling
+          : filling as SnippetFill?,
     );
   }
 }
@@ -596,6 +646,8 @@ class BarController extends Notifier<BarState> {
   /// nothing is typed; or, showing one put back, the one before it.
   /// False when Up has nothing to put back, and moves the highlight.
   bool recallEarlier() {
+    // What was searched for is not a value for a field.
+    if (state.filling != null) return false;
     final from = state.query.isEmpty
         ? _queries.length
         : _queries.lastIndexOf(state.query);
@@ -623,6 +675,7 @@ class BarController extends Notifier<BarState> {
   /// last folder, or that folder when nothing was. Any other query is
   /// left as it is.
   void goUp() {
+    if (state.filling != null) return;
     final query = state.query;
     final keyword = ref.read(settingsProvider).keywords[Keyword.files];
     if (!query.toLowerCase().startsWith('$keyword ')) return;
@@ -660,6 +713,9 @@ class BarController extends Notifier<BarState> {
   /// action is one that keeps it open.
   Future<void> run(SearchResult result, ResultAction action) async {
     if (action is NoAction) return;
+    // What is typed for a field may be private: it is neither kept to
+    // put back nor counted.
+    if (action is FillField) return _fill();
     if (result.remembered && action is! Forget) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
@@ -676,8 +732,19 @@ class BarController extends Notifier<BarState> {
       if (number != null) ref.read(lastAnswerProvider).value = number;
     }
     switch (action) {
-      case NoAction():
+      case NoAction() || FillField():
         return;
+      case PasteSnippet(:final template, inputs: Map(isEmpty: true))
+          when snippetInputs(template).isNotEmpty:
+        state = state.copyWith(
+          filling: SnippetFill(
+            snippet: result.title,
+            template: template,
+            fields: snippetInputs(template),
+            cameFrom: state.query,
+          ),
+        );
+        return _search('');
       case ShowQuery(:final query):
         return _search(query);
       case PinCopy(:final entry):
@@ -733,6 +800,34 @@ class BarController extends Notifier<BarState> {
         await dismiss();
         return ref.read(actionRunnerProvider).run(action);
     }
+  }
+
+  /// Takes what is typed for the field being asked for, then asks the
+  /// next one, or pastes once every field has a value.
+  Future<void> _fill() async {
+    final filling = state.filling;
+    if (filling == null) return;
+    final filled = filling.filled(state.query);
+    if (filled.values.length < filled.fields.length) {
+      state = state.copyWith(filling: filled);
+      return _search('');
+    }
+    await dismiss();
+    return ref
+        .read(actionRunnerProvider)
+        .run(PasteSnippet(filled.template, inputs: filled.inputs));
+  }
+
+  /// Escape while a snippet's fields are being asked for: nothing is
+  /// pasted, what was typed for them is forgotten, and the bar goes
+  /// back to the words that found the snippet. False when no snippet
+  /// was being filled in.
+  bool stopFilling() {
+    final filling = state.filling;
+    if (filling == null) return false;
+    state = state.copyWith(filling: null);
+    _search(filling.cameFrom);
+    return true;
   }
 
   /// Shows the welcome on a new installation, once: it is recorded as
@@ -873,7 +968,11 @@ class BarController extends Notifier<BarState> {
     try {
       _leaveNote();
       ref.read(clipboardMarksProvider).clear();
-      state = state.copyWith(visible: false, page: BarPage.search);
+      state = state.copyWith(
+        visible: false,
+        page: BarPage.search,
+        filling: null,
+      );
       _search('');
       await ref.read(barWindowProvider).hide();
     } finally {
@@ -986,6 +1085,16 @@ class BarController extends Notifier<BarState> {
   }
 
   void _search(String query) {
+    if (state.filling case final filling?) {
+      state = state.copyWith(
+        query: query,
+        sections: [
+          ResultSection('Snippet', [_fieldRow(filling)]),
+        ],
+        selected: 0,
+      );
+      return;
+    }
     state = state.copyWith(
       query: query,
       sections: ref.read(searchEngineProvider).search(query),
@@ -994,6 +1103,26 @@ class BarController extends Notifier<BarState> {
     unawaited(_runScript());
     unawaited(_findFiles());
     unawaited(_loadWanted());
+  }
+
+  /// The one row shown while [filling] asks for a field. Its title
+  /// stays the same as the value is typed, so a screen reader says it
+  /// once.
+  static SearchResult _fieldRow(SnippetFill filling) {
+    final count = filling.fields.length;
+    return SearchResult(
+      id: 'snippet-field:${filling.values.length}',
+      title: filling.field,
+      subtitle: [
+        'Type a value for ${filling.snippet}',
+        if (count > 1) '${filling.values.length + 1} of $count',
+      ].join(' · '),
+      kind: ResultKind.snippet,
+      action: FillField(last: filling.last),
+      score: 0,
+      remembered: false,
+      exclusive: true,
+    );
   }
 
   /// Fetches exchange rates or reads time zones the query asked for, and

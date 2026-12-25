@@ -253,7 +253,9 @@ Done:
 - Snippets: text kept in Settings, found by name or by a keyword of
   its own, or listed with `sn`; Enter pastes it, with `{date}`,
   `{time}` and `{clipboard}` filled in (`{date:%d/%m/%Y}` takes a
-  `strftime` format)
+  `strftime` format). `{input:Name}` asks for Name in the bar first,
+  once however often it is used; Escape then goes back to the search
+  and pastes nothing
 - Scenes: apps, folders, files and web addresses kept together in
   Settings, one on each line, found by name or by a keyword of their
   own, or listed with `sc` and a space; Enter opens them all in order
