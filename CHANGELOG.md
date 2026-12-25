@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Long titles and long action names stay in their place (#252)** - A
+  very long title now ends in "…" on one line instead of running past
+  its row. Key hints at the foot of the window that do not fit are left
+  out whole, the least needed first, so what Esc does and the preview
+  key stay readable however long a script names its actions.
 - **A script that cuts an emoji in half** - A title or subtitle a
   script cut in the middle of an emoji, as JavaScript's `slice` can,
   stopped its row being drawn. The half now shows as `�`, in preview

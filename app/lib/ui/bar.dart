@@ -11,6 +11,7 @@ import '../state/bar_controller.dart';
 import '../state/icons.dart';
 import '../state/providers.dart';
 import 'action_list.dart';
+import 'hints.dart';
 import 'note_view.dart';
 import 'preview.dart';
 import 'settings/controls.dart';
@@ -530,7 +531,7 @@ class _Results extends ConsumerWidget {
           final i = index++;
           final number = inView.indexOf(i) + 1;
           rows.add(
-            _Row(
+            ResultRow(
               key: ValueKey('row-${section.title}-${result.id}'),
               result: result,
               icon: icons[result.iconPath],
@@ -630,8 +631,10 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
+/// One result in the list: its icon, title (cut short with "…" when it is
+/// too long), subtitle, and at the right what Enter or a number does.
+class ResultRow extends StatelessWidget {
+  const ResultRow({
     super.key,
     required this.result,
     required this.icon,
@@ -945,33 +948,28 @@ class _Footer extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
-            // The warning on the right matters more, so the hints are
-            // clipped when the two do not fit.
+            // The warning on the right matters more, so hints that do
+            // not fit beside it are left out whole, the least needed
+            // first: what Esc does, then the preview key, stay longest.
             Expanded(
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  maxWidth: double.infinity,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      pair('↑↓', 'Move'),
-                      if (action != null && action.isNotEmpty)
-                        pair('Enter', action),
-                      if (second != null) ...[
-                        pair('$mainKey+Enter', second),
-                        pair('$mainKey+K', 'Actions'),
-                      ],
-                      // Esc before the preview hint, so what Esc does
-                      // stays in view when the hints are clipped.
-                      pair('Esc', filling || previewing ? 'Back' : 'Close'),
-                      if (previewing)
-                        pair('$mainKey+P', 'Hide preview')
-                      else if (previewable)
-                        pair('$mainKey+P', 'Preview'),
-                    ],
+              child: Hints(
+                hints: [
+                  Hint(5, pair('↑↓', 'Move')),
+                  if (action != null && action.isNotEmpty)
+                    Hint(2, pair('Enter', action)),
+                  if (second != null) ...[
+                    Hint(4, pair('$mainKey+Enter', second)),
+                    Hint(3, pair('$mainKey+K', 'Actions')),
+                  ],
+                  Hint(
+                    0,
+                    pair('Esc', filling || previewing ? 'Back' : 'Close'),
                   ),
-                ),
+                  if (previewing)
+                    Hint(1, pair('$mainKey+P', 'Hide preview'))
+                  else if (previewable)
+                    Hint(1, pair('$mainKey+P', 'Preview')),
+                ],
               ),
             ),
             const SizedBox(width: 12),
