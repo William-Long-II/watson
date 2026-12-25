@@ -25,11 +25,11 @@ sealed class OutwardAction extends ResultAction {
 
 /// Opens a file, shortcut or folder the way File Explorer would.
 final class OpenPath extends OutwardAction {
-  const OpenPath(this.path);
+  const OpenPath(this.path, {this.label = 'Open'});
   final String path;
 
   @override
-  String get label => 'Open';
+  final String label;
 }
 
 /// Shows a file or folder selected in the folder that holds it.

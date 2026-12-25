@@ -14,6 +14,7 @@ import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/icons.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
 
 import '../support/fakes.dart';
@@ -176,6 +177,59 @@ void main() {
       if (windows) expect(path(r'~\..\x.exe'), r'C:\Users\x.exe');
     });
 
+    test('version 1, with one action an item, still reads', () {
+      final items = parseScriptOutput('''
+        {"version": 1, "items": [
+          {"title": "One",
+           "action": {"type": "open_url", "url": "https://a.test/1"}}
+        ]}''');
+
+      final item = items.single;
+      expect((item.action as OpenUrl).url, 'https://a.test/1');
+      expect(item.action.label, 'Open');
+      expect(item.more, isEmpty);
+    });
+
+    test('an item may list several actions: Enter does the first, and the '
+        'rest are in its action list', () {
+      final item = parseScriptOutput('''
+        {"version": 2, "items": [
+          {"title": "Ticket 42",
+           "action": {"type": "copy_clipboard", "content": "for old Watson"},
+           "actions": [
+             {"type": "open_url", "url": "https://a.test/42",
+              "label": "Open in browser"},
+             {"type": "copy_clipboard", "content": "42", "label": " Copy number "},
+             {"type": "open_file", "path": "~/42.txt"},
+             {"type": "open_file", "path": "~/42.log", "label": "Open log"}
+           ]}
+        ]}''', home: r'C:\Users\sam').single;
+
+      expect((item.action as OpenUrl).url, 'https://a.test/42');
+      expect(item.action.label, 'Open in browser');
+      expect(
+        [for (final action in item.more) action.label],
+        ['Copy number', 'Open', 'Open log'],
+      );
+      expect((item.more[0] as CopyText).text, '42');
+      expect((item.more[1] as OpenPath).path, r'C:\Users\sam/42.txt');
+    });
+
+    test('an empty list of actions leaves the one action', () {
+      final item = parseScriptOutput(
+        '[{"title": "A", "actions": [], '
+        '"action": {"type": "copy_clipboard", "content": "a!"}}]',
+      ).single;
+      expect((item.action as CopyText).text, 'a!');
+      expect(item.more, isEmpty);
+      expect(
+        (parseScriptOutput('[{"title": "B", "actions": []}]').single.action
+                as CopyText)
+            .text,
+        'B',
+      );
+    });
+
     test('may be the list alone, or nothing', () {
       expect(parseScriptOutput('[{"title": "A"}]').single.title, 'A');
       expect(parseScriptOutput('  \n'), isEmpty);
@@ -200,7 +254,7 @@ void main() {
       expect(wrong('hello'), startsWith('What it printed is not JSON'));
       expect(wrong('7'), startsWith('Expected {"items"'));
       expect(wrong('{"items": 7}'), startsWith('Expected {"items"'));
-      expect(wrong('{"version": 2, "items": []}'), contains('version 2'));
+      expect(wrong('{"version": 3, "items": []}'), contains('version 3'));
       expect(wrong('[{"subtitle": "x"}]'), 'Item 1 has no title.');
       expect(wrong('[{"title": "a"}, 3]'), 'Item 2 is not an object.');
       expect(
@@ -217,6 +271,25 @@ void main() {
           '{"type": "open_url", "url": "file:///C:/x.exe"}}]',
         ),
         contains('http, https or mailto'),
+      );
+      expect(
+        wrong('[{"title": "a", "actions": {"type": "open_url"}}]'),
+        'Item 1: actions is not a list.',
+      );
+      expect(
+        wrong(
+          '[{"title": "a", "actions": '
+          '[{"type": "copy_clipboard", "content": "x"}, "y"]}]',
+        ),
+        'Item 1, action 2: action is not an object.',
+      );
+      expect(
+        wrong(
+          '[{"title": "a", "actions": '
+          '[{"type": "copy_clipboard", "content": "x"}, '
+          '{"type": "open_url"}]}]',
+        ),
+        'Item 1, action 2: open_url needs "url".',
       );
     });
   });
@@ -375,6 +448,20 @@ void main() {
         );
       },
     );
+
+    test('a row keeps both its icon and its action list', () async {
+      runner.printed = (_) =>
+          '{"version": 2, "items": [{"title": "A", "icon": "🦊", '
+          '"actions": [{"type": "open_url", "url": "https://a.test"}, '
+          '{"type": "copy_clipboard", "content": "a"}]}]}';
+      source.commands = [_case];
+      source.search('case x');
+      await source.answer();
+      final row = source.search('case x').single;
+
+      expect(row.emoji, '🦊');
+      expect([for (final action in row.more) action.label], ['Copy']);
+    });
 
     test('gives each file whose icon a row shows once', () async {
       runner.printed = (_) =>
@@ -577,6 +664,23 @@ void main() {
       expect(fakes.window.hides, 1);
     });
 
+    test('the other actions a row lists are in its action list', () async {
+      fakes.scripts.printed = (query) =>
+          '{"version": 2, "items": [{"title": "$query", "actions": ['
+          '{"type": "open_url", "url": "https://a.test/$query"}, '
+          '{"type": "copy_clipboard", "content": "$query!", '
+          '"label": "Copy name"}]}]}';
+      controller().setQuery('case big');
+      await pumpEventQueue();
+
+      final row = state().selectedResult!;
+      expect([for (final action in row.more) action.label], ['Copy name']);
+      await controller().openSelected(row.more.single);
+
+      expect(fakes.clipboard.copied, ['big!']);
+      expect(fakes.opener.opened, isEmpty);
+    });
+
     test('rows that come late do not replace what is typed now', () async {
       fakes.scripts.hold = Completer<void>();
       controller().setQuery('case big');
@@ -644,6 +748,115 @@ void main() {
 
       expect(titles(), containsAll(['Case', 'Case Studies']));
       expect(fakes.scripts.runs, isEmpty);
+    });
+  });
+
+  group('in the window', () {
+    Future<Fakes> showRow(WidgetTester tester, String printed) async {
+      // The real window is 720 x 468 logical pixels and never resizes.
+      tester.view.physicalSize = const Size(720, 468);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fakes = Fakes()
+        ..settings.write(const Settings(webOffer: false, scripts: [_case]))
+        ..scripts.printed = (_) => printed;
+      final container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const WatsonApp(),
+        ),
+      );
+      await container.read(barControllerProvider.notifier).start();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'case big');
+      await tester.pumpAndSettle();
+      return fakes;
+    }
+
+    testWidgets('a long action list scrolls, keeping the chosen one in view', (
+      tester,
+    ) async {
+      final links = [
+        for (var i = 1; i <= 20; i++)
+          '{"type": "open_url", "url": "https://a.test/$i", '
+              '"label": "Link $i"}',
+      ];
+      final fakes = await showRow(
+        tester,
+        '{"version": 2, "items": [{"title": "Big", '
+        '"actions": [${links.join(', ')}]}]}',
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      final window = Offset.zero & const Size(720, 468);
+      final rows = tester.getRect(
+        find.descendant(
+          of: find.byType(ActionList),
+          matching: find.byType(ListView),
+        ),
+      );
+      bool inView(String label) {
+        final row = tester.getRect(
+          find.descendant(
+            of: find.byType(ActionList),
+            matching: find.text(label),
+          ),
+        );
+        return rows.contains(row.topLeft) && rows.contains(row.bottomRight);
+      }
+
+      expect(window.contains(rows.bottomRight), isTrue);
+      final search = tester.getRect(find.text('Search actions'));
+      expect(window.contains(search.bottomRight), isTrue);
+      expect(inView('Link 1'), isTrue);
+
+      // ↑ from the first comes round to the last, out of sight until now.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(inView('Link 20'), isTrue);
+      expect(
+        find.descendant(
+          of: find.byType(ActionList),
+          matching: find.text('Link 1'),
+        ),
+        findsNothing,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(fakes.opener.opened, ['https://a.test/20']);
+    });
+
+    testWidgets('a long label beside Enter is cut short on one line', (
+      tester,
+    ) async {
+      final label = ('Open the forecast for the whole of next week ' * 2)
+          .trim();
+      await showRow(
+        tester,
+        '{"version": 2, "items": [{"title": "London", '
+        '"actions": [{"type": "open_url", "url": "https://a.test/", '
+        '"label": "$label"}]}]}',
+      );
+
+      // An overflowing row would have failed the test already. The
+      // footer names it too, and must leave room for the hints after it.
+      final shown = find.text(label);
+      expect(shown, findsNWidgets(2));
+      for (final text in tester.widgetList<Text>(shown)) {
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+      }
+      for (final element in shown.evaluate()) {
+        expect(element.size!.width, lessThanOrEqualTo(160));
+      }
+      expect(find.text('Close'), findsOneWidget);
     });
   });
 

@@ -169,6 +169,7 @@ class ScriptItem {
     this.id,
     this.subtitle,
     this.icon,
+    this.more = const [],
   });
 
   final String title;
@@ -179,7 +180,12 @@ class ScriptItem {
 
   /// The script's own name for the row, if it gave one.
   final String? id;
+
+  /// What Enter does.
   final ResultAction action;
+
+  /// What else the row offers, in its action list after [action].
+  final List<ResultAction> more;
 }
 
 /// What a script's row shows in place of the Scripts icon.
@@ -283,15 +289,16 @@ class ScriptFailure implements Exception {
 }
 
 /// The newest form of output understood.
-const scriptOutputVersion = 1;
+const scriptOutputVersion = 2;
 
 /// The most rows taken from one run.
 const scriptItemLimit = 50;
 
-/// Reads what a script printed: `{"version": 1, "items": [...]}`, or
-/// the list of items alone. Nothing printed is no rows. [home] stands
-/// in for `~` at the start of a path, and an icon's path that is not
-/// whole starts from [folder], the script's own.
+/// Reads what a script printed: `{"version": 2, "items": [...]}`, or
+/// the list of items alone. Version 1 is read the same way: version 2
+/// only added `actions`. Nothing printed is no rows. [home] stands in
+/// for `~` at the start of a path, and an icon's path that is not whole
+/// starts from [folder], the script's own.
 ///
 /// Throws [ScriptFailure] when it cannot be read. Fields not known are
 /// passed over, so a script written for a later Watson still runs.
@@ -349,6 +356,7 @@ ScriptItem _item(Object? json, int number, String home, String folder) {
   if (icon != null && icon is! String) {
     throw ScriptFailure('Item $number: icon is not a string.');
   }
+  final actions = _actions(json['actions'], number, home);
   return ScriptItem(
     title: title,
     subtitle: subtitle is String && subtitle.isNotEmpty ? subtitle : null,
@@ -358,20 +366,47 @@ ScriptItem _item(Object? json, int number, String home, String folder) {
       _ => null,
     },
     icon: icon is String ? scriptIcon(icon, home: home, folder: folder) : null,
-    action: _action(json['action'], title, number, home),
+    // A script may give both, so that a Watson from before `actions`
+    // still has something for Enter; `actions` is the newer word. That
+    // Watson refuses version 2 output, so it reaches `action` only when
+    // the output says version 1, gives none or is a bare list.
+    action:
+        actions.firstOrNull ??
+        (json['action'] == null
+            ? CopyText(title)
+            : _action(json['action'], 'Item $number', home)),
+    more: actions.skip(1).toList(),
   );
 }
 
-ResultAction _action(Object? json, String title, int number, String home) {
-  if (json == null) return CopyText(title);
+/// The actions an item lists; none when it gives no list, or an empty
+/// one.
+List<ResultAction> _actions(Object? json, int number, String home) {
+  if (json == null) return const [];
+  if (json is! List) {
+    throw ScriptFailure('Item $number: actions is not a list.');
+  }
+  return [
+    for (final (index, action) in json.indexed)
+      _action(action, 'Item $number, action ${index + 1}', home),
+  ];
+}
+
+/// [where] names the action in what is said when it is wrong.
+ResultAction _action(Object? json, String where, String home) {
   if (json is! Map) {
-    throw ScriptFailure('Item $number: action is not an object.');
+    throw ScriptFailure('$where: action is not an object.');
   }
   String field(String name) {
     final value = json[name];
     if (value is String && value.isNotEmpty) return value;
-    throw ScriptFailure('Item $number: ${json['type']} needs "$name".');
+    throw ScriptFailure('$where: ${json['type']} needs "$name".');
   }
+
+  // What the action list calls it, when the script names it.
+  final given = json['label'];
+  String label(String usual) =>
+      given is String && given.trim().isNotEmpty ? given.trim() : usual;
 
   switch (json['type']) {
     case 'open_url':
@@ -379,18 +414,21 @@ ResultAction _action(Object? json, String title, int number, String home) {
       final lower = url.toLowerCase();
       if (!['http://', 'https://', 'mailto:'].any(lower.startsWith)) {
         throw ScriptFailure(
-          'Item $number: open_url takes an http, https or mailto address, '
+          '$where: open_url takes an http, https or mailto address, '
           'not "$url".',
         );
       }
-      return OpenUrl(url, label: 'Open');
+      return OpenUrl(url, label: label('Open'));
     case 'copy_clipboard':
-      return CopyText(field('content'));
+      return CopyText(field('content'), label: label('Copy'));
     case 'open_file':
-      return OpenPath(_withHome(field('path').trim(), home));
+      return OpenPath(
+        _withHome(field('path').trim(), home),
+        label: label('Open'),
+      );
     case final type:
       throw ScriptFailure(
-        'Item $number: "$type" is not an action. Use open_url, '
+        '$where: "$type" is not an action. Use open_url, '
         'copy_clipboard or open_file.',
       );
   }

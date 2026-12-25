@@ -624,6 +624,22 @@ void announce(BuildContext context, String text) {
   );
 }
 
+/// Scrolls [scroll] just far enough to bring the span from [start] to
+/// [end] into view, as the chosen row of a list moves.
+void reveal(ScrollController scroll, double start, double end) {
+  if (!scroll.hasClients) return;
+  final view = scroll.position;
+  final double target;
+  if (start < view.pixels) {
+    target = start;
+  } else if (end > view.pixels + view.viewportDimension) {
+    target = end - view.viewportDimension;
+  } else {
+    return;
+  }
+  scroll.jumpTo(target.clamp(0.0, view.maxScrollExtent));
+}
+
 /// One row of a list chosen from by keys or pointer: the chosen one is
 /// shaded, the pointer moving over a row chooses it, a click runs it.
 class ChoiceRow extends StatelessWidget {
