@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Everything leaves out what the file walk leaves out (#275)** -
+  Files found through Everything now skip the same names as the walk
+  and Spotlight: `.tmp` files, `thumbs.db`, `__pycache__` folders and
+  names starting with `.`, `$` or `~`, and anything inside such a
+  folder.
+
 ## [2.6.0] - 2026-12-25
 
 ### Added
