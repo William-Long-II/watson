@@ -523,6 +523,21 @@ read, or a file the system has no icon for, shows the Scripts icon;
 the row is still shown and works.
 A picture is kept in memory once drawn, so give a changed picture a
 new name rather than writing over the old one.
+A script slower than a keystroke may instead print one item per line,
+each line an object such as the items above, and each is listed as it
+arrives:
+
+```text
+{"title": "London: 14 degrees, light rain", "icon": "🌧"}
+{"title": "Paris: 17 degrees, sunny"}
+```
+
+Watson reads output this way when its first line is an item, with a
+`title`, on its own; anything else is read as one document, set out
+over as many lines as it likes. While you type on, the rows already
+shown stay until the run for the new words prints its first item, and
+a run for words no longer typed is ended. Flush output after each line
+(Python's `print(..., flush=True)`), or it may arrive all at once.
 At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found. A script that fails,
 runs too long or prints something else gets one row saying so, and

@@ -248,7 +248,9 @@ abstract interface class Opener {
 abstract interface class ScriptRunner {
   /// Starts [program] with [arguments] and then [query], which is
   /// also in the environment as `WATSON_QUERY`. Ends it when it
-  /// takes longer than [timeout], or when [stop] completes.
+  /// takes longer than [timeout], or when [stop] completes. While it
+  /// runs, [onLines] is given every whole line printed so far each time
+  /// more of them arrive.
   ///
   /// Throws a `ScriptFailure` when it cannot be started, is ended,
   /// or ends with anything but success.
@@ -258,6 +260,7 @@ abstract interface class ScriptRunner {
     required String query,
     required Duration timeout,
     Future<void>? stop,
+    void Function(String printed)? onLines,
   });
 }
 

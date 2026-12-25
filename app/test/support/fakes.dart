@@ -506,6 +506,11 @@ class FakeScriptRunner implements ScriptRunner {
   /// When set, a run does not end until it completes.
   Completer<void>? hold;
 
+  /// When set, a run prints what this gives, a piece at a time, and
+  /// ends when it ends. What it printed is what [printed] gives only
+  /// when nothing came. Broadcast, for more than one run.
+  Stream<String>? feed;
+
   /// Each run, as the program, its arguments and the query.
   final runs = <List<String>>[];
 
@@ -519,10 +524,39 @@ class FakeScriptRunner implements ScriptRunner {
     required String query,
     required Duration timeout,
     Future<void>? stop,
+    void Function(String printed)? onLines,
   }) async {
     runs.add([program, ...arguments, query]);
     timeouts.add(timeout);
-    unawaited(stop?.then((_) => stops++));
+    final ended = Completer<void>();
+    var stopped = false;
+    unawaited(
+      stop?.then((_) {
+        stopped = true;
+        stops++;
+        if (!ended.isCompleted) ended.complete();
+      }),
+    );
+    if (feed case final feed?) {
+      var printed = '';
+      final listening = feed.listen(
+        (piece) {
+          if (stopped) return;
+          printed += piece;
+          final end = printed.lastIndexOf('\n');
+          if (piece.contains('\n')) {
+            onLines?.call(printed.substring(0, end + 1));
+          }
+        },
+        onDone: () {
+          if (!ended.isCompleted) ended.complete();
+        },
+      );
+      await ended.future;
+      await listening.cancel();
+      if (stopped) throw const ScriptFailure('Stopped.');
+      if (printed.isNotEmpty) return printed;
+    }
     await hold?.future;
     if (surprise case final surprise?) throw surprise;
     if (failure case final failure?) throw ScriptFailure(failure);

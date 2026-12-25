@@ -1073,13 +1073,25 @@ class BarController extends Notifier<BarState> {
     // What the finder or recent files gave may be of kinds no look
     // through the chosen folders has shown.
     _loadUnseen(source.iconPaths);
+    // The rows above the files stay where they are.
+    _searchAgain(query);
+  }
+
+  /// Searches again for [query] if it is still what is typed, with the
+  /// highlight left where it is if it has been moved.
+  void _searchAgain(String query) {
     if (state.query != query) return;
-    // The rows above the files stay where they are, and so does the
-    // highlight if it has been moved.
     final selected = state.selected;
     _search(query);
     if (selected < state.results.length) {
       state = state.copyWith(selected: selected);
+    }
+  }
+
+  /// Loads the icons of rows a script has just given.
+  void _loadScriptIcons(ScriptsSource source) {
+    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
+      _loadUnseen(paths);
     }
   }
 
@@ -1089,14 +1101,20 @@ class BarController extends Notifier<BarState> {
     final source = ref.read(scriptsSourceProvider);
     // Each search, as the rows a script gave or its icon in Settings
     // may name a file no row has shown; each is read once.
-    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
-      _loadUnseen(paths);
-    }
+    _loadScriptIcons(source);
     if (!source.waiting) return source.stop();
     // True when what is typed now still wants this answer, though it
     // may not be letter for letter what was typed when it was asked.
-    if (!await source.answer() || !ref.mounted) return;
-    _search(state.query);
+    final answered = await source.answer(
+      // Items printed a line at a time join the list below the rows
+      // already there, which stay put under the highlight.
+      onMore: () {
+        if (ref.mounted) _searchAgain(state.query);
+      },
+    );
+    if (!answered || !ref.mounted) return;
+    // The rows it printed a line at a time stay put as it ends.
+    _searchAgain(state.query);
   }
 
   /// Runs a script set to run on Enter, showing it running; then, if
@@ -1105,16 +1123,20 @@ class BarController extends Notifier<BarState> {
   Future<void> _enterScript(RunScript action) async {
     final source = ref.read(scriptsSourceProvider);
     final query = state.query;
-    final ran = source.enter(action.keyword, action.words);
+    final ran = source.enter(
+      action.keyword,
+      action.words,
+      onMore: () {
+        if (ref.mounted) _searchAgain(query);
+      },
+    );
     _search(query);
     final end = await ran;
     if (!ref.mounted) return;
-    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
-      _loadUnseen(paths);
-    }
+    _loadScriptIcons(source);
     if (end == EnterRun.replaced || state.query != query) return;
     if (end == EnterRun.done && state.visible) return dismiss();
-    _search(query);
+    _searchAgain(query);
   }
 
   void _search(String query) {
