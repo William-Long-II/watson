@@ -16,6 +16,7 @@ import 'package:watson/state/icons.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/preview.dart';
 import 'package:watson/ui/settings/controls.dart';
 import 'package:watson/ui/settings/scripts_page.dart';
 
@@ -215,6 +216,32 @@ void main() {
             (f) => f.message,
             'message',
             'Item 1: icon is not a string.',
+          ),
+        ),
+      );
+    });
+
+    test('may give each row text for the preview pane, in a document or '
+        'a line at a time', () {
+      final items = parseScriptOutput('''
+        [{"title": "A", "preview": "line one\\nline two"},
+         {"title": "Blank", "preview": "  "},
+         {"title": "None"}]''');
+      expect(
+        [for (final item in items) item.preview],
+        ['line one\nline two', null, null],
+      );
+      final lines = parseScriptOutput(
+        '{"title": "A", "preview": "first"}\n{"title": "B"}\n',
+      );
+      expect([for (final item in lines) item.preview], ['first', null]);
+      expect(
+        () => parseScriptOutput('[{"title": "A", "preview": ["x"]}]'),
+        throwsA(
+          isA<ScriptFailure>().having(
+            (f) => f.message,
+            'message',
+            'Item 1: preview is not a string.',
           ),
         ),
       );
@@ -687,6 +714,23 @@ void main() {
 
       expect(row.emoji, '🦊');
       expect([for (final action in row.more) action.label], ['Copy']);
+    });
+
+    test('a row carries its preview, also while kept for the words '
+        'typed before', () async {
+      runner.printed = (query) =>
+          '[{"title": "A", "preview": "about $query"}, {"title": "B"}]';
+      source.commands = [_case];
+      source.search('case x');
+      await source.answer();
+      final rows = source.search('case x');
+      expect([for (final row in rows) row.preview], ['about x', null]);
+      expect(previewOf(rows.first), isA<TextPreview>());
+
+      runner.feed = StreamController<String>.broadcast().stream;
+      final kept = source.search('case xy');
+      expect(kept.first.id, startsWith(keptRowPrefix));
+      expect(kept.first.preview, 'about x');
     });
 
     test('gives each file whose icon a row shows once', () async {
@@ -1316,6 +1360,29 @@ void main() {
       await tester.pumpAndSettle();
       return fakes;
     }
+
+    testWidgets('Ctrl+P shows the preview a row gives', (tester) async {
+      await showRow(
+        tester,
+        '[{"title": "Big", "preview": "big\\nin full"}, {"title": "Plain"}]',
+      );
+      expect(find.text('Preview'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(PreviewPane),
+          matching: find.text('big\nin full'),
+        ),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing to preview'), findsOneWidget);
+    });
 
     testWidgets('a long action list scrolls, keeping the chosen one in view', (
       tester,

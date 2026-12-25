@@ -180,11 +180,15 @@ class ScriptItem {
     this.id,
     this.subtitle,
     this.icon,
+    this.preview,
     this.more = const [],
   });
 
   final String title;
   final String? subtitle;
+
+  /// Text for the preview pane, if the item gave any.
+  final String? preview;
 
   /// What the row shows in place of an icon, if the item gave one.
   final ScriptIcon? icon;
@@ -403,10 +407,15 @@ ScriptItem _item(Object? json, int number, String home, String folder) {
   if (icon != null && icon is! String) {
     throw ScriptFailure('Item $number: icon is not a string.');
   }
+  final preview = json['preview'];
+  if (preview != null && preview is! String) {
+    throw ScriptFailure('Item $number: preview is not a string.');
+  }
   final actions = _actions(json['actions'], number, home);
   return ScriptItem(
     title: title,
     subtitle: subtitle is String && subtitle.isNotEmpty ? subtitle : null,
+    preview: preview is String && preview.trim().isNotEmpty ? preview : null,
     id: switch (id) {
       String() => id,
       num() => '$id',

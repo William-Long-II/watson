@@ -392,6 +392,7 @@ class SearchResult {
     this.iconPath,
     this.picturePath,
     this.emoji,
+    this.preview,
     this.remembered = true,
     this.exclusive = false,
     this.more = const [],
@@ -421,6 +422,10 @@ class SearchResult {
 
   /// One character, such as an emoji, to show in place of an icon.
   final String? emoji;
+
+  /// Text the preview pane shows for this row, given by whatever made
+  /// it; when null, the pane goes by its kind.
+  final String? preview;
 
   /// Whether opening this counts towards usage. False for answers,
   /// which are never the same thing twice.
