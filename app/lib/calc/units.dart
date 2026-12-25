@@ -61,10 +61,22 @@ Conversion? convert(String input) {
 final _spaces = RegExp(r'\s+');
 
 /// Written so, these are another unit than the one their letters name
-/// once case is set aside: a millijoule is not a megajoule.
+/// once case is set aside: a millijoule is not a megajoule, and Mb and
+/// Mib are megabits and mebibits, an eighth of MB and MiB. Written all
+/// in lower case, mb and kb are still read as bytes.
 final _letters = RegExp('[A-Za-z]+');
 
-const _otherUnits = {'mJ', 'Mbar', 'Mg', 'Mm', 'Ms', 'Ml'};
+final _otherUnits = {
+  'mJ',
+  'Mbar',
+  'Mg',
+  'Mm',
+  'Ms',
+  'Ml',
+  for (final prefix in _dataPrefixes) ...['${prefix}b', '${prefix}ib'],
+};
+
+const _dataPrefixes = ['K', 'M', 'G', 'T', 'P'];
 
 /// An amount, then a unit name: words such as `km`, `ft2`, `m/s` or
 /// `imperial gallons`. The amount is as short as it can be, so the
@@ -255,7 +267,7 @@ Map<String, _Unit> _build() {
   // rest in powers of 1024, which is what Windows shows as KB.
   const data = _Measure.data;
   add(data, 'B', 1, ['byte', 'bytes']);
-  const prefixes = ['K', 'M', 'G', 'T', 'P'];
+  const prefixes = _dataPrefixes;
   const words = ['kilo', 'mega', 'giga', 'tera', 'peta'];
   const binary = ['kibi', 'mebi', 'gibi', 'tebi', 'pebi'];
   for (var i = 0; i < prefixes.length; i++) {

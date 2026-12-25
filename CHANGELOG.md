@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Spotlight: `.tmp` files, `thumbs.db`, `__pycache__` folders and
   names starting with `.`, `$` or `~`, and anything inside such a
   folder.
+- **Megabits are not taken for megabytes (#274)** - "100 Mb to MB"
+  answered 100 MB, though Mb is megabits, an eighth as much. Kb, Mb,
+  Gb, Tb and Pb, and Kib to Pib, now get no answer rather than a wrong
+  one. Written all in lower case, as in "100 mb to kb", they are still
+  read as bytes.
 
 ## [2.6.0] - 2026-12-25
 
