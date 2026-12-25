@@ -178,6 +178,44 @@ void main() {
       expect(fakes.history.entries, hasLength(4));
     });
 
+    test(
+      'a listed app is found by its identifier when its name is translated',
+      () {
+        fakes.window
+          ..emit(
+            const ClipboardCopied(
+              'hunter2',
+              app: 'Mots de passe',
+              appId: 'com.apple.Passwords',
+            ),
+          )
+          ..emit(
+            ClipboardImageCopied(
+              png(),
+              1,
+              1,
+              app: 'Trousseau d’accès',
+              appId: 'com.apple.keychainaccess',
+            ),
+          )
+          ..emit(
+            const ClipboardFilesCopied(
+              ['/vault'],
+              app: 'Schlüsselbundverwaltung',
+              appId: 'com.apple.keychainaccess',
+            ),
+          )
+          ..emit(
+            const ClipboardCopied(
+              'notes',
+              app: 'Notizen',
+              appId: 'com.apple.Notes',
+            ),
+          );
+        expect([for (final e in fakes.history.entries) e.text], ['notes']);
+      },
+    );
+
     test('an app taken off the list is recorded again', () {
       container.read(settingsProvider.notifier).setUnrecordedApps([]);
       fakes.window.emit(const ClipboardCopied('shown', app: 'KeePassXC'));
@@ -248,9 +286,34 @@ void main() {
       expect((picture.width, picture.height, picture.app), (1, 1, 'Paint'));
     });
 
+    test('a Mac copy comes with the app\'s bundle identifier too', () async {
+      final text = await receive('clipboard', {
+        'text': 'hi',
+        'app': 'Notizen',
+        'appId': 'com.apple.Notes',
+      });
+      expect((text.single as ClipboardCopied).appId, 'com.apple.Notes');
+
+      final files = await receive('clipboardFiles', {
+        'paths': ['/a'],
+        'app': 'Finder',
+        'appId': 'com.apple.finder',
+      });
+      expect((files.single as ClipboardFilesCopied).appId, 'com.apple.finder');
+
+      final header = Uint8List(24);
+      final image = await receive('clipboardImage', {
+        'png': header,
+        'app': 'Vorschau',
+        'appId': 'com.apple.Preview',
+      });
+      expect((image.single as ClipboardImageCopied).appId, 'com.apple.Preview');
+    });
+
     test('with no app said, the app is empty', () async {
       final text = await receive('clipboard', {'text': 'hi'});
       expect((text.single as ClipboardCopied).app, '');
+      expect((text.single as ClipboardCopied).appId, '');
     });
   });
 }

@@ -161,6 +161,18 @@ void main() {
       expect(value('1 GB to MB'), 1000);
     });
 
+    test('bits are not read as bytes', () {
+      for (final bits in ['Kb', 'Mb', 'Gb', 'Tb', 'Pb', 'Kib', 'Mib', 'Gib']) {
+        expect(convert('100 $bits to MB'), isNull, reason: bits);
+        expect(convert('100 MB to $bits'), isNull, reason: bits);
+      }
+      expect(value('100 mb to MB'), 100);
+      expect(value('1 kb to b'), 1000);
+      expect(value('1 kib to b'), 1024);
+      expect(value('1 kB to b'), 1000);
+      expect(value('1 MiB to KiB'), 1024);
+    });
+
     test('converts temperatures, which do not start at the same zero', () {
       expect(value('100 c to f'), closeTo(212, 1e-9));
       expect(value('32 f to c'), closeTo(0, 1e-9));

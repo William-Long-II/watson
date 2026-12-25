@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../files/file_catalog.dart';
 import '../../files/files_source.dart';
 
 /// Files across every disk, from Everything (voidtools) when it is
@@ -93,8 +94,8 @@ String everythingQuery(List<String> words) => [
 ].join(' ');
 
 /// The files and folders in a reply, less drives, hidden and system
-/// files, shortcuts and what is under node_modules, as the walk leaves
-/// them out. Empty for a reply that is not one.
+/// files, and the names and folders the walk leaves out. Empty for a
+/// reply that is not one.
 List<FileEntry> readEverythingReply(Uint8List reply) {
   final data = ByteData.sublistView(reply);
   if (reply.length < 20 || data.getUint32(12, Endian.little) != _wanted) {
@@ -104,6 +105,7 @@ List<FileEntry> readEverythingReply(Uint8List reply) {
   if (reply.length < 20 + count * 8) return const [];
   // Files beside each other share one folder string, as the walk's do.
   final folders = <String, String>{};
+  final skippedFolders = <String, bool>{};
   final found = <FileEntry>[];
   for (var i = 0; i < count; i++) {
     final flags = data.getUint32(20 + i * 8, Endian.little);
@@ -125,14 +127,19 @@ List<FileEntry> readEverythingReply(Uint8List reply) {
     if (name == null || folder == null || at + 4 > reply.length) break;
     final attributes = data.getUint32(at, Endian.little);
     if (flags & 0x2 != 0 || attributes & 0x6 != 0) continue;
-    final lower = name.toLowerCase();
-    if (lower.endsWith('.lnk') || lower == 'node_modules') continue;
-    if ('${folder.toLowerCase()}\\'.contains(r'\node_modules\')) continue;
+    final isFolder = flags & 0x1 != 0;
+    if (skippedName(name, isFolder: isFolder)) continue;
+    if (skippedFolders.putIfAbsent(
+      folder,
+      () => inSkippedFolder(folder.split('\\')),
+    )) {
+      continue;
+    }
     found.add(
       FileEntry(
         name: name,
         folder: folders.putIfAbsent(folder, () => folder),
-        isFolder: flags & 0x1 != 0,
+        isFolder: isFolder,
       ),
     );
   }

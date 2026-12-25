@@ -155,9 +155,7 @@ List<String>? _below(String path, String home) {
     return null;
   }
   final parts = rest.split('/');
-  for (var i = 0; i < parts.length - 1; i++) {
-    if (skippedName(parts[i], isFolder: true)) return null;
-  }
+  if (inSkippedFolder(parts.take(parts.length - 1))) return null;
   final name = parts.last;
   // Left out whether it is a file or a folder: `.x`, `~x`.
   if (name.isEmpty ||
