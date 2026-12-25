@@ -329,6 +329,13 @@ Done:
   which is also Ctrl+Enter. What acts outside the bar is an
   `OutwardAction`, carried out by `lib/state/action_runner.dart` once
   the bar has gone
+- A preview pane: Ctrl+P (Cmd+P) shows the chosen row at the right
+  of the window, which keeps its size while the list narrows: a
+  picture file as a picture, the start of a text file (16 KB, if it is
+  UTF-8), what a folder holds, a clipboard entry in full and a note's
+  whole text. It stays open from row to row, saying when a row has
+  nothing to show, until Ctrl+P again or Esc; the bar opens without it.
+  `previewOf` in `lib/ui/preview.dart` decides what a row shows.
 - An app's action list: on Windows, for an app with a Start Menu
   shortcut (not one from the Store), Show install folder (where its
   shortcut points), Run as administrator, and Uninstall in Settings,

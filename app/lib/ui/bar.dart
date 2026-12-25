@@ -12,6 +12,7 @@ import '../state/icons.dart';
 import '../state/providers.dart';
 import 'action_list.dart';
 import 'note_view.dart';
+import 'preview.dart';
 import 'settings/controls.dart';
 import 'settings/settings_view.dart';
 import 'theme.dart';
@@ -20,8 +21,8 @@ import 'words.dart';
 
 /// The whole launcher: a search row, the results under their headings
 /// and a footer of key hints. ↑↓ move (and wrap), PgUp/PgDn jump, Enter
-/// runs the highlighted row, Ctrl+K or → lists what else it can do, Esc
-/// closes.
+/// runs the highlighted row, Ctrl+K or → lists what else it can do,
+/// Ctrl+P shows it in a pane at the right, Esc closes.
 class Bar extends ConsumerStatefulWidget {
   const Bar({super.key});
 
@@ -44,6 +45,10 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
 
   /// The result whose action list is open, if one is.
   SearchResult? _actionsOf;
+
+  /// Whether the preview pane is open. It stays open from row to row
+  /// until put away, or the bar hides.
+  bool _previewing = false;
 
   /// Whether Ctrl (Cmd) is down, so rows show the number that opens them.
   bool _numbered = false;
@@ -209,6 +214,12 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     unawaited(_controller.openSelected(other));
   }
 
+  void _setPreviewing(bool previewing) {
+    if (previewing == _previewing) return;
+    setState(() => _previewing = previewing);
+    announce(context, previewing ? 'Preview shown' : 'Preview hidden');
+  }
+
   void _stopAsking() {
     if (_asking != null) setState(() => _asking = null);
   }
@@ -258,10 +269,16 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         }
       case LogicalKeyboardKey.escape:
         // Partway through a snippet's fields, Escape goes back a step
-        // rather than closing the bar.
-        if (firstPress && !_controller.stopFilling()) {
+        // rather than closing the bar, and it puts the preview away
+        // first.
+        if (!firstPress) break;
+        if (_previewing) {
+          _setPreviewing(false);
+        } else if (!_controller.stopFilling()) {
           unawaited(_controller.dismiss());
         }
+      case LogicalKeyboardKey.keyP when _commandHeld:
+        if (firstPress) _setPreviewing(!_previewing);
       case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
       case final key when _numberHeld && _digits.contains(key):
@@ -332,7 +349,10 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
       } else {
         _appear.value = 0;
         // Ctrl may be let go in another window, unseen.
-        setState(() => _numbered = false);
+        setState(() {
+          _numbered = false;
+          _previewing = false;
+        });
         _stopAsking();
         // Clearing the query usually chooses another row, which closes
         // it too, but not when that row is first under Recent.
@@ -370,14 +390,27 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                 Expanded(
                   child: Stack(
                     children: [
-                      _Results(
-                        scroll: _scroll,
-                        numbered: _numbered && _actionsOf == null,
-                        asking: _asking?.question,
-                        onOpen: (i) {
-                          _controller.select(i);
-                          _openChosen();
-                        },
+                      // The window keeps its size; the list gives up the
+                      // pane's width.
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _Results(
+                              scroll: _scroll,
+                              numbered: _numbered && _actionsOf == null,
+                              asking: _asking?.question,
+                              onOpen: (i) {
+                                _controller.select(i);
+                                _openChosen();
+                              },
+                            ),
+                          ),
+                          if (_previewing) ...[
+                            Container(width: 1, color: palette.line),
+                            const _Preview(),
+                          ],
+                        ],
                       ),
                       if (_actionsOf case final result?) ...[
                         // A click anywhere else puts the list away.
@@ -401,7 +434,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                   ),
                 ),
                 Container(height: 1, color: palette.line),
-                const _Footer(),
+                _Footer(previewing: _previewing),
               ],
             ),
           },
@@ -704,22 +737,33 @@ class _Row extends StatelessWidget {
                 : RawImage(image: icon, filterQuality: FilterQuality.medium),
           ),
           const SizedBox(width: 10),
-          Flexible(
-            flex: 0,
-            child: _Title(result: result, selected: selected),
-          ),
-          if (subtitle != null && subtitle.isNotEmpty) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mono(size: 11.5, color: palette.faint),
+          // The title as long as it is, the rest for the subtitle; a
+          // title too long for the row, as in the list beside the
+          // preview, is cut short before the keys at the right are.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (_, room) => Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: room.maxWidth),
+                    child: _Title(result: result, selected: selected),
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 10),
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: mono(size: 11.5, color: palette.faint),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ] else
-            const Spacer(),
+          ),
           // A question outranks the number: it says what the key will do.
           if (asking case final asking?) ...[
             const SizedBox(width: 10),
@@ -833,8 +877,24 @@ class _Empty extends ConsumerWidget {
   }
 }
 
+/// The pane, for whichever row is chosen.
+class _Preview extends ConsumerWidget {
+  const _Preview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final result = ref.watch(
+      barControllerProvider.select((s) => s.selectedResult),
+    );
+    return PreviewPane(result: result);
+  }
+}
+
 class _Footer extends ConsumerWidget {
-  const _Footer();
+  const _Footer({required this.previewing});
+
+  /// Whether the preview pane is open.
+  final bool previewing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -851,6 +911,11 @@ class _Footer extends ConsumerWidget {
     );
     final filling = ref.watch(
       barControllerProvider.select((s) => s.filling != null),
+    );
+    final previewable = ref.watch(
+      barControllerProvider.select(
+        (s) => s.selectedResult != null && previewOf(s.selectedResult!) != null,
+      ),
     );
 
     Widget pair(String keys, String label) => Padding(
@@ -897,7 +962,11 @@ class _Footer extends ConsumerWidget {
                         pair('$mainKey+Enter', second),
                         pair('$mainKey+K', 'Actions'),
                       ],
-                      pair('Esc', filling ? 'Back' : 'Close'),
+                      if (previewing)
+                        pair('$mainKey+P', 'Hide preview')
+                      else if (previewable)
+                        pair('$mainKey+P', 'Preview'),
+                      pair('Esc', filling || previewing ? 'Back' : 'Close'),
                     ],
                   ),
                 ),

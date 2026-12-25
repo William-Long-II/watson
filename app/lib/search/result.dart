@@ -439,6 +439,11 @@ class SearchResult {
   final String? completion;
 }
 
+/// The image files Watson draws as they are, rather than by the icon
+/// the OS gives them: those Flutter can read. A script's icon and the
+/// preview of a file both go by them.
+const pictureExtensions = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico'};
+
 /// Results under one heading.
 class ResultSection {
   const ResultSection(this.title, this.results);

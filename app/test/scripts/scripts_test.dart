@@ -1608,9 +1608,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('🦊'), findsOneWidget);
-    final gonesRow = find
-        .ancestor(of: find.text('Gone'), matching: find.byType(Row))
-        .first;
+    final gonesRow = find.ancestor(
+      of: find.text('Gone'),
+      matching: find.byType(ChoiceRow),
+    );
     expect(
       find.descendant(
         of: gonesRow,
