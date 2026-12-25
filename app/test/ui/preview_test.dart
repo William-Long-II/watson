@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,6 +109,18 @@ void main() {
     });
   });
 
+  group('a long text', () {
+    test('is cut to what the pane draws', () {
+      expect(cutText('a' * (previewBytes + 5)), 'a' * previewBytes);
+      expect(cutText('short'), 'short');
+    });
+
+    test('is never cut inside an emoji', () {
+      final text = '${'a' * (previewBytes - 1)}😀 and more';
+      expect(cutText(text), 'a' * (previewBytes - 1));
+    });
+  });
+
   group('the pane', () {
     /// Shows [result] and waits, for real, until [shown] is there: the
     /// file is read off the test's fake clock, at the disk's pace.
@@ -161,6 +174,66 @@ void main() {
       expect((image.image as ResizeImage).imageProvider, isA<FileImage>());
     });
 
+    testWidgets('draws a long copied text with an emoji at the cut', (
+      tester,
+    ) async {
+      final text = '${'a' * (previewBytes - 1)}😀 and more';
+      final entry = ClipboardEntry.text(text, DateTime(2026, 12, 25));
+      await pumpPane(
+        tester,
+        copied(entry),
+        find.text('a' * (previewBytes - 1)),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reads each file afresh when the row changes to another', (
+      tester,
+    ) async {
+      final a = File('${folder.path}/a.txt')..writeAsStringSync('from a');
+      final b = File('${folder.path}/b.txt')..writeAsStringSync('from b');
+      await pumpPane(
+        tester,
+        row(ResultKind.file, OpenPath(a.path)),
+        find.text('from a'),
+      );
+      await pumpPane(
+        tester,
+        row(ResultKind.file, OpenPath(b.path)),
+        find.text('from b'),
+      );
+    });
+
+    testWidgets('shows the new picture when a file is saved again under '
+        'the same name', (tester) async {
+      final shot = File('${folder.path}/shot.png');
+      final result = row(ResultKind.file, OpenPath(shot.path));
+      Future<Size> shownSize() async {
+        final raw = find.byType(RawImage);
+        await tester.runAsync(() async {
+          for (var i = 0; i < 250; i++) {
+            if (raw.evaluate().isNotEmpty &&
+                tester.widget<RawImage>(raw).image != null) {
+              break;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+          }
+        });
+        final image = tester.widget<RawImage>(raw).image!;
+        return Size(image.width.toDouble(), image.height.toDouble());
+      }
+
+      await tester.runAsync(() => writePng(shot, 100, 100));
+      await pumpPane(tester, result, find.byType(Image));
+      expect(await shownSize(), const Size(100, 100));
+
+      await pumpPane(tester, null, find.text('Nothing to preview'));
+      await tester.runAsync(() => writePng(shot, 200, 50));
+      await pumpPane(tester, result, find.byType(Image));
+      expect(await shownSize(), const Size(200, 50));
+    });
+
     testWidgets('says there is nothing to preview for a file it cannot '
         'show, one gone, or no row', (tester) async {
       final nothing = find.text('Nothing to preview');
@@ -178,4 +251,17 @@ void main() {
       await pumpPane(tester, null, nothing);
     });
   });
+}
+
+/// Writes a [width] by [height] PNG to [file].
+Future<void> writePng(File file, int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(
+    Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+    Paint()..color = const Color(0xFF3366CC),
+  );
+  final image = await recorder.endRecording().toImage(width, height);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  file.writeAsBytesSync(png!.buffer.asUint8List());
 }

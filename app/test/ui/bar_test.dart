@@ -733,6 +733,11 @@ void main() {
       );
       expect(tester.getSize(find.byType(Scaffold)), const Size(720, 468));
       expect(find.text('Hide preview'), findsOneWidget);
+      // Esc comes first, so it is the last hint clipped.
+      expect(
+        tester.getTopLeft(find.text('Back')).dx,
+        lessThan(tester.getTopLeft(find.text('Hide preview')).dx),
+      );
       expect([
         for (final a in tester.takeAnnouncements()) a.message,
       ], contains('Preview shown'));
@@ -756,6 +761,38 @@ void main() {
       await ctrlP(tester);
       expect(pane(), findsNothing);
       expect(tester.getSize(find.byType(ListView)).width, 720);
+    });
+
+    testWidgets('follows the chosen row', (tester) async {
+      final fakes = await pumpBar(tester);
+      fakes.history.addText('older copy');
+      fakes.history.addText('newer copy');
+      await tester.enterText(find.byType(TextField), 'cb');
+      await tester.pump();
+      await ctrlP(tester);
+      final shown = find.descendant(of: pane(), matching: find.byType(Text));
+      expect(tester.widget<Text>(shown).data, 'newer copy');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Text>(shown).data, 'older copy');
+    });
+
+    testWidgets('the bar going away while it is open puts it away', (
+      tester,
+    ) async {
+      final fakes = await pumpBar(tester);
+      await ctrlP(tester);
+      expect(pane(), findsOneWidget);
+
+      fakes.window.emit(const BarBlurred());
+      await tester.pumpAndSettle();
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+
+      expect(fakes.window.hides, 1);
+      expect(pane(), findsNothing);
     });
 
     testWidgets('Escape puts it away before it closes the bar, and the bar '

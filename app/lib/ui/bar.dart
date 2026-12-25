@@ -962,11 +962,13 @@ class _Footer extends ConsumerWidget {
                         pair('$mainKey+Enter', second),
                         pair('$mainKey+K', 'Actions'),
                       ],
+                      // Esc before the preview hint, so what Esc does
+                      // stays in view when the hints are clipped.
+                      pair('Esc', filling || previewing ? 'Back' : 'Close'),
                       if (previewing)
                         pair('$mainKey+P', 'Hide preview')
                       else if (previewable)
                         pair('$mainKey+P', 'Preview'),
-                      pair('Esc', filling || previewing ? 'Back' : 'Close'),
                     ],
                   ),
                 ),

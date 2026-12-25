@@ -98,6 +98,15 @@ Future<String?> readTextStart(String path) async {
   }
 }
 
+/// [text] cut to at most [previewBytes] code units, on a whole
+/// character: half of an emoji left at the end cannot be drawn.
+String cutText(String text) {
+  if (text.length <= previewBytes) return text;
+  var end = previewBytes;
+  if (text.codeUnitAt(end - 1) & 0xFC00 == 0xD800) end--;
+  return text.substring(0, end);
+}
+
 /// The pane at the right of the list that shows the chosen row.
 class PreviewPane extends StatelessWidget {
   const PreviewPane({super.key, required this.result});
@@ -152,9 +161,7 @@ class _Text extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shown = text.length > previewBytes
-        ? text.substring(0, previewBytes)
-        : text;
+    final shown = cutText(text);
     // The keys stay in the search field, so the pane is not scrolled:
     // it shows the start, clipped where the pane ends.
     return SingleChildScrollView(
@@ -172,15 +179,20 @@ class _Picture extends StatelessWidget {
 
   final String path;
 
+  /// The picture at [path], decoded no bigger than the pane draws it
+  /// on a sharp screen.
+  static ImageProvider provider(String path) => ResizeImage(
+    FileImage(File(path)),
+    width: (PreviewPane.width * 2).round(),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.topCenter,
-      child: Image.file(
-        File(path),
+      child: Image(
+        image: provider(path),
         fit: BoxFit.contain,
-        // Decoded no bigger than the pane draws it on a sharp screen.
-        cacheWidth: (PreviewPane.width * 2).round(),
         filterQuality: FilterQuality.medium,
         errorBuilder: (_, _, _) => const _Nothing(),
       ),
@@ -215,7 +227,12 @@ class _FileState extends State<_File> {
       }
       final dot = path.lastIndexOf('.');
       final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-      if (pictureExtensions.contains(extension)) return PicturePreview(path);
+      if (pictureExtensions.contains(extension)) {
+        // Flutter keeps a decoded picture by its path, so a file saved
+        // again under the same name would still show the old picture.
+        await _Picture.provider(path).evict();
+        return PicturePreview(path);
+      }
       final text = await readTextStart(path);
       return text == null || text.trim().isEmpty ? null : TextPreview(text);
     } on FileSystemException {
