@@ -8,7 +8,7 @@ import sys
 import uuid
 
 words = os.environ.get("WATSON_QUERY", "").strip()
-count = int(words) if words.isdigit() else 5
+count = int(words) if words.isdecimal() else 5
 count = max(1, min(count, 20))
 
 items = []

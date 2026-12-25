@@ -15,8 +15,9 @@ Script commands in [Watson's README](../../app/README.md#script-commands).
 
 ## Adding one
 
-1. Download the script, with the Raw button on its page, to a folder
-   that will stay put, such as a `Scripts` folder in your home folder.
+1. Download the script, with the "Download raw file" button on its
+   page, to a folder that will stay put, such as a `Scripts` folder in
+   your home folder.
 2. Open Settings (Ctrl+, in the bar, or Cmd+, on a Mac) and go to Scripts.
 3. Give it a keyword, a name and the whole path of the file, and press Add.
 4. Type the keyword, a space and some words in the bar.

@@ -13,7 +13,12 @@ $items += @{
   actions  = @(@{ type = 'copy_clipboard'; content = $encoded })
 }
 try {
-  $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($words.Trim()))
+  # Strict decoding: bytes that are not text fail into the catch, so
+  # ordinary words such as `test` give no junk row.
+  $strict = [Text.UTF8Encoding]::new($false, $true)
+  $decoded = $strict.GetString([Convert]::FromBase64String($words.Trim()))
+  # Watson refuses a blank title, and with it the whole list.
+  if (-not $decoded.Trim()) { throw 'blank' }
   $items += @{
     title    = $decoded
     subtitle = 'From Base64: Enter copies it'

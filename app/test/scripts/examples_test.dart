@@ -14,21 +14,29 @@ void main() {
   Future<List<ScriptItem>?> run(String name, String words) async {
     final script = File('${folder.path}/$name').absolute.path;
     final (:program, :arguments) = invocationFor(script, '');
-    try {
-      final printed = await runner.run(
-        program,
-        arguments,
-        query: words,
-        timeout: const Duration(seconds: 30),
-      );
-      return parseScriptOutput(printed, folder: folder.path);
-    } on ScriptFailure catch (failure) {
-      if (failure.message.startsWith('Could not start')) {
-        markTestSkipped('$program is not installed: ${failure.message}');
-        return null;
+    // The page tells those without Windows PowerShell to give pwsh, so
+    // the PowerShell example is run with it where powershell is missing,
+    // as on Linux.
+    final programs = [program, if (program == 'powershell') 'pwsh'];
+    for (final (index, program) in programs.indexed) {
+      try {
+        final printed = await runner.run(
+          program,
+          arguments,
+          query: words,
+          // Watson itself gives a script five seconds; a CI machine can
+          // be slow to start a program, so the test allows more.
+          timeout: const Duration(seconds: 30),
+        );
+        return parseScriptOutput(printed, folder: folder.path);
+      } on ScriptFailure catch (failure) {
+        if (!failure.message.startsWith('Could not start')) rethrow;
+        if (index == programs.length - 1) {
+          markTestSkipped('${programs.join(' and ')} not installed');
+        }
       }
-      rethrow;
     }
+    return null;
   }
 
   List<String> titles(List<ScriptItem> items) => [
@@ -55,6 +63,20 @@ void main() {
     expect(items.first.action, isA<CopyText>());
   });
 
+  test('ids gives the usual five for a sign that is not a number', () async {
+    final items = await run('ids.py', '²');
+    if (items == null) return;
+    expect(items, hasLength(5));
+  });
+
+  test('emoji lists every one it has when no words are given', () async {
+    final items = await run('emoji.py', '');
+    if (items == null) return;
+    // Watson shows 50 rows at most, so the last in the list must still
+    // be among them.
+    expect(titles(items).last, '🔗  link');
+  });
+
   test('emoji finds one by part of its name', () async {
     final items = await run('emoji.py', 'thumbs');
     if (items == null) return;
@@ -74,12 +96,31 @@ void main() {
     expect(titles(items), ['YUdWc2JHOD0=', 'hello']);
   });
 
+  test('base64 gives no second row for words that only look like it', () async {
+    // Any four letters are valid Base64, but `test` decodes to bytes
+    // that are not text, and `IA==` to a blank, which Watson refuses.
+    for (final words in ['test', 'IA==']) {
+      final items = await run('base64.ps1', words);
+      if (items == null) return;
+      expect(items, hasLength(1), reason: words);
+    }
+  });
+
   test('password makes passwords as long as asked for', () async {
     final items = await run('password.sh', '12');
     if (items == null) return;
     expect(items, hasLength(5));
     for (final item in items) {
       expect(item.title, hasLength(12));
+    }
+  });
+
+  test('password gives the usual length for a very long number', () async {
+    final items = await run('password.sh', '12345678901234567890123');
+    if (items == null) return;
+    expect(items, hasLength(5));
+    for (final item in items) {
+      expect(item.title, hasLength(20));
     }
   });
 }
