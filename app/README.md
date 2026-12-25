@@ -335,7 +335,9 @@ Done:
   UTF-8), what a folder holds, a clipboard entry in full and a note's
   whole text. It stays open from row to row, saying when a row has
   nothing to show, until Ctrl+P again or Esc; the bar opens without it.
-  `previewOf` in `lib/ui/preview.dart` decides what a row shows.
+  `previewOf` in `lib/ui/preview.dart` decides what a row shows; a
+  row's own `SearchResult.preview` text, such as a script item's
+  `preview`, comes first.
 - An app's action list: on Windows, for an app with a Start Menu
   shortcut (not one from the Store), Show install folder (where its
   shortcut points), Run as administrator, and Uninstall in Settings,
@@ -537,6 +539,10 @@ read, or a file the system has no icon for, shows the Scripts icon;
 the row is still shown and works.
 A picture is kept in memory once drawn, so give a changed picture a
 new name rather than writing over the old one.
+`preview` is text the preview pane (Ctrl+P, or Cmd+P on a Mac) shows
+for the item, such as a whole message or file; lines are kept, and the
+pane shows as much of the start as it holds. An item without it has
+nothing to preview.
 A script slower than a keystroke may instead print one item per line,
 each line an object such as the items above, and each is listed as it
 arrives:

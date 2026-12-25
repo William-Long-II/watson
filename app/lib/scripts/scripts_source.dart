@@ -181,6 +181,7 @@ class ScriptsSource implements SearchSource {
     iconPath: row.iconPath,
     picturePath: row.picturePath,
     emoji: row.emoji,
+    preview: row.preview,
     remembered: false,
     exclusive: true,
   );
@@ -456,6 +457,7 @@ class ScriptsSource implements SearchSource {
             iconPath: icon.file,
             picturePath: icon.picture,
             emoji: icon.emoji,
+            preview: item.preview,
             // The script chose the order.
             remembered: false,
             exclusive: true,

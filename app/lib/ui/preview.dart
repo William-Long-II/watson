@@ -41,6 +41,7 @@ final class FilePreview extends Preview {
 /// What [result] shows in the preview pane; null when it has nothing
 /// more to show than its row.
 Preview? previewOf(SearchResult result) {
+  if (result.preview case final text?) return TextPreview(text);
   switch (result.kind) {
     case ResultKind.file:
       if (result.action case OpenPath(:final path)) return FilePreview(path);
