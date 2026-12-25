@@ -537,9 +537,9 @@ arrives:
 {"title": "Paris: 17 degrees, sunny"}
 ```
 
-Watson reads output this way when its first line is an item, with a
-`title` and no `items`, on its own; anything else is read as one
-document, set out over as many lines as it likes. While you type on,
+Watson reads output this way when its first line that is not blank
+is an item, with a `title` and no `items`, on its own; anything else
+is read as one document, set out over as many lines as it likes. While you type on,
 the rows already shown stay, marked as waiting, until the run for the new
 words prints its first item: Enter, the number keys and the action
 list do nothing on them, as they are for the words typed before. A run

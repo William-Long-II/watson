@@ -528,6 +528,27 @@ void main() {
       expect(source.waiting, isFalse);
     });
 
+    test(
+      'rows still come as they are printed after blank first lines',
+      () async {
+        final feed = StreamController<String>.broadcast();
+        runner.feed = feed.stream;
+        source.search('case x');
+        final answered = source.answer();
+        await pumpEventQueue();
+
+        feed.add('\n');
+        await pumpEventQueue();
+        feed.add('  \n{"title": "One"}\n');
+        await pumpEventQueue();
+        expect([for (final row in source.search('case x')) row.title], ['One']);
+
+        await feed.close();
+        await answered;
+        expect([for (final row in source.search('case x')) row.title], ['One']);
+      },
+    );
+
     test('lines are no longer read once the list is full, or when the '
         'output is one document', () async {
       final feed = StreamController<String>.broadcast();

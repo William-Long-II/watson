@@ -358,6 +358,9 @@ class ScriptsSource implements SearchSource {
     // False once nothing more printed can change the rows before the
     // end, so a long output is not read over and over for nothing.
     bool more(String printed) {
+      // Blank lines so far tell nothing yet: wait for the first that is
+      // not, which says whether the rest come a line at a time.
+      if (printed.trim().isEmpty) return true;
       // A document, read whole once the run ends.
       if (!scriptPrintsLines(printed)) return false;
       final List<ScriptItem> items;
