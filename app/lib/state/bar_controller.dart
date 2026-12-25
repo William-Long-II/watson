@@ -1101,20 +1101,21 @@ class BarController extends Notifier<BarState> {
 
   /// Runs a script set to run on Enter, showing it running; then, if
   /// the same words are still typed, what it printed, or the bar closes
-  /// when it printed nothing.
+  /// when it printed nothing and nothing else is open in it.
   Future<void> _enterScript(RunScript action) async {
     final source = ref.read(scriptsSourceProvider);
-    final query = state.query;
     final ran = source.enter(action.keyword, action.words);
-    _search(query);
+    _search(state.query);
     final end = await ran;
     if (!ref.mounted) return;
-    if (source.newIconPaths() case final paths when paths.isNotEmpty) {
-      _loadUnseen(paths);
+    // The source knows whether what is typed now still wants this
+    // answer, though it may not be letter for letter what was typed.
+    if (end == EnterRun.replaced) return;
+    if (end == EnterRun.done && state.visible && state.page == BarPage.search) {
+      return dismiss();
     }
-    if (end == EnterRun.replaced || state.query != query) return;
-    if (end == EnterRun.done && state.visible) return dismiss();
-    _search(query);
+    // The search finds what the rows name, icons included.
+    _search(state.query);
   }
 
   void _search(String query) {

@@ -877,6 +877,66 @@ void main() {
       expect(fakes.window.hides, 0);
     });
 
+    test('a space typed while it runs still gets what it printed', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('lights off ');
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(titles(), ['off-kebab']);
+    });
+
+    test('a space typed while it runs still closes the bar when it '
+        'printed nothing', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      fakes.scripts.printed = (_) => '';
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('lights off ');
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(fakes.window.hides, 1);
+    });
+
+    test('one that prints nothing leaves Settings open, if opened while '
+        'it ran', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      fakes.scripts.printed = (_) => '';
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().openSettings();
+      fakes.scripts.hold!.complete();
+      await entered;
+
+      expect(fakes.window.hides, 0);
+      expect(state().page, BarPage.settings);
+      expect(state().visible, isTrue);
+    });
+
+    test('the same words typed again while it runs show it running, and '
+        'do not start it twice', () async {
+      container.read(settingsProvider.notifier).setScripts(const [_lights]);
+      controller().setQuery('lights off');
+      fakes.scripts.hold = Completer<void>();
+      final entered = controller().openSelected();
+      controller().setQuery('cas');
+      controller().setQuery('lights off');
+      expect(titles(), ['Running Lights…']);
+
+      await controller().openSelected();
+      expect(fakes.scripts.runs, hasLength(1));
+
+      fakes.scripts.hold!.complete();
+      await entered;
+      expect(titles(), ['off-kebab']);
+    });
+
     test('the keyword alone offers the script beside what matches', () {
       controller().setQuery('case');
 
@@ -1282,6 +1342,56 @@ void main() {
       expect(printed, contains('done'));
       // It did start, so it was still holding the output then.
       await until(started.existsSync);
+    });
+
+    test('that runs too long is ended with what it started', () async {
+      // The helper adds to `ticks` about once a second until told to
+      // stop; ending only the script's shell would leave it going.
+      final started = File('${folder.path}\\started');
+      final ticks = File('${folder.path}\\ticks');
+      final stop = File('${folder.path}\\stop');
+      File('${folder.path}\\helper.bat').writeAsStringSync(
+        '@echo off\r\n'
+        'echo.>"${started.path}"\r\n'
+        ':wait\r\n'
+        'if exist "${stop.path}" goto :eof\r\n'
+        'echo.>>"${ticks.path}"\r\n'
+        'ping -n 2 127.0.0.1 >nul\r\n'
+        'goto wait\r\n',
+      );
+      addTearDown(() async {
+        stop.writeAsStringSync('');
+        await until(() {
+          try {
+            folder.deleteSync(recursive: true);
+            folder.createSync(); // the group's tearDown deletes it
+            return true;
+          } on FileSystemException {
+            return false;
+          }
+        });
+      });
+      final script = File('${folder.path}\\s.bat')
+        ..writeAsStringSync(
+          '@echo off\r\nstart /b helper.bat\r\nping -n 60 127.0.0.1 >nul\r\n',
+        );
+
+      await expectLater(
+        runner.run(
+          script.path,
+          const [],
+          query: '',
+          timeout: const Duration(seconds: 3),
+        ),
+        throwsA(isA<ScriptFailure>()),
+      );
+      expect(started.existsSync(), isTrue);
+      // Long enough for taskkill to have ended it, then for two ticks.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final then = ticks.lengthSync();
+      await Future<void>.delayed(const Duration(seconds: 3));
+
+      expect(ticks.lengthSync(), then);
     });
 
     test('that fails gives its status and what it said', () async {

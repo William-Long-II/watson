@@ -468,15 +468,20 @@ A script that does something rather than lists something, such as
 turning the lights off, can be set in Settings to run only when Enter
 is pressed. Typing its keyword then offers to run it with the words
 typed, and Enter runs it once. It may take up to a minute, and is not
-stopped by typing on or by the bar closing. If it prints nothing, the
-bar closes when it ends; if it prints items, they are listed as any
-script's are, while the same words are still typed.
+stopped by typing on or by the bar closing; typing the same words
+again while it runs shows it running rather than start it twice. If
+it prints nothing, the bar closes when it ends, unless Settings or
+another page is open in it; if it prints items, they are listed as any
+script's are, while the same words are still typed. It must print
+nothing or the JSON below: one that prints a line such as `lights are
+off` has worked, but is said to have failed.
 
 The words are the script's last argument and are also in
 `WATSON_QUERY`. On Windows a batch file, or anything else `cmd` has to
 start, gets them in `WATSON_QUERY` alone, because `cmd` would read
 them as part of its command. It runs in its own folder, with nothing on stdin, and
-is ended after five seconds. It is started by `python`, `node`,
+is ended after five seconds, or a minute if it runs on Enter; on
+Windows, what it started is ended with it. It is started by `python`, `node`,
 `ruby`, `sh` or `powershell -File` according to its extension, by the
 program given in Settings if there is one, and otherwise as a program
 itself. It runs as you and is not sandboxed: add only scripts you
@@ -524,6 +529,7 @@ the row is still shown and works.
 A picture is kept in memory once drawn, so give a changed picture a
 new name rather than writing over the old one.
 At most 50 items are shown, and fields Watson does not know are passed
-over. Printing nothing means nothing was found. A script that fails,
+over. Printing nothing means nothing was found, or for a script run
+on Enter that it is done. A script that fails,
 runs too long or prints something else gets one row saying so, and
 Enter on it copies the whole message.
