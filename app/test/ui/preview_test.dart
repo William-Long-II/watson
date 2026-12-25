@@ -185,6 +185,39 @@ void main() {
       expect(isOnlineOnly(file.path), isTrue);
     }, skip: Platform.isWindows ? false : 'Windows attributes');
 
+    test('is so for a long path Windows marks as offline', () {
+      var path = folder.path;
+      while (path.length < 300) {
+        path = '$path\\${'a' * 40}';
+      }
+      final file = File('$path\\a.txt')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('a');
+      final marked = Process.runSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "[IO.File]::SetAttributes('\\\\?\\${file.path}', "
+            "'Offline, Archive')",
+      ]);
+      expect(marked.exitCode, 0, reason: '${marked.stderr}');
+      expect(isOnlineOnly(file.path), isTrue);
+    }, skip: Platform.isWindows ? false : 'Windows attributes');
+
+    test('is so for a link to a file Windows marks as offline', () {
+      final file = File('${folder.path}/a.txt')..writeAsStringSync('a');
+      expect(Process.runSync('attrib', ['+O', file.path]).exitCode, 0);
+      final link = Link('${folder.path}/link.txt')..createSync(file.path);
+      expect(isOnlineOnly(link.path), isTrue);
+    }, skip: Platform.isWindows ? false : 'Windows attributes');
+
+    test("is so for OneDrive's own mark on Windows, not for an ordinary "
+        'file', () {
+      // What a file OneDrive keeps only online reports: recall on data
+      // access and archive. That mark cannot be set by hand.
+      expect(isWindowsOnlineOnly(0x400020), isTrue);
+      expect(isWindowsOnlineOnly(0x20), isFalse);
+    });
+
     test("reads a file's flags on a Mac where they are", () {
       // iCloud's mark cannot be set by hand, but hidden sits in the same
       // flags, so it shows they are read from the right place.

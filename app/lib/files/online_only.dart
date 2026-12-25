@@ -13,13 +13,18 @@ import 'package:ffi/ffi.dart';
 bool isOnlineOnly(String path) {
   try {
     if (Platform.isWindows) {
-      final attributes = windowsAttributes(path);
-      return attributes != null && attributes & _windowsOnline != 0;
+      bool online(String path) =>
+          isWindowsOnlineOnly(windowsAttributes(path) ?? 0);
+      // A link's own attributes are not its target's, but reading it
+      // reads the target.
+      return online(path) || online(File(path).resolveSymbolicLinksSync());
     }
     if (Platform.isMacOS) {
       final flags = macFlags(path);
       return flags != null && flags & macDataless != 0;
     }
+  } on FileSystemException {
+    // Gone.
   } on ArgumentError {
     // A call this system does not have.
   }
@@ -31,19 +36,32 @@ bool isOnlineOnly(String path) {
 /// online with the last.
 const _windowsOnline = 0x1000 | 0x40000 | 0x400000;
 
+/// Whether Windows file [attributes] mark a file kept only online.
+bool isWindowsOnlineOnly(int attributes) => attributes & _windowsOnline != 0;
+
 /// SF_DATALESS: a file iCloud keeps only online, its contents not on
 /// this Mac.
 const macDataless = 0x40000000;
 
 /// The Windows attributes of [path]; null when it is not there.
 int? windowsAttributes(String path) {
-  final name = path.toNativeUtf16();
+  final name = _long(path).toNativeUtf16();
   try {
     final attributes = _getFileAttributes(name);
     return attributes == 0xFFFFFFFF ? null : attributes;
   } finally {
     calloc.free(name);
   }
+}
+
+/// [path] with the `\\?\` prefix Windows needs to look up a path of
+/// 260 characters or more.
+String _long(String path) {
+  final full = path.replaceAll('/', r'\');
+  if (full.length < 260 || full.startsWith(r'\\?\')) return full;
+  return full.startsWith(r'\\')
+      ? '\\\\?\\UNC\\${full.substring(2)}'
+      : '\\\\?\\$full';
 }
 
 final _getFileAttributes = DynamicLibrary.open('kernel32.dll')
