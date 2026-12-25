@@ -1,5 +1,6 @@
 import '../search/fuzzy.dart';
 import '../search/result.dart';
+import '../search/shorten.dart';
 import '../search/source.dart';
 import 'scene.dart';
 
@@ -101,7 +102,7 @@ class ScenesSource implements SearchSource {
       title: scene.name,
       subtitle: [
         if (scene.keyword.isNotEmpty) scene.keyword,
-        opens.length <= 80 ? opens : '${opens.substring(0, 79)}…',
+        shorten(opens, 80),
       ].join(' · '),
       kind: ResultKind.scene,
       action: RunScene(scene),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../search/result.dart';
+import '../search/shorten.dart';
 import '../search/source.dart';
 import '../state/kept_file.dart';
 
@@ -541,7 +542,7 @@ class ClipboardSource implements SearchSource {
   /// [text] on one line and short enough for a row.
   static String _oneLine(String text) {
     final line = text.trim().replaceAll(_whitespace, ' ');
-    return line.length <= 120 ? line : '${line.substring(0, 119)}…';
+    return shorten(line, 120);
   }
 
   static String _name(String path) {

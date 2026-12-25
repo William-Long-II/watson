@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../clipboard/clipboard_history.dart';
 import '../files/online_only.dart';
 import '../search/result.dart';
+import '../search/shorten.dart';
 import 'theme.dart';
 
 /// What the preview pane shows for a row.
@@ -149,12 +150,7 @@ Future<String?> readTextStart(String path) async {
 
 /// [text] cut to at most [previewBytes] code units, on a whole
 /// character: half of an emoji left at the end cannot be drawn.
-String cutText(String text) {
-  if (text.length <= previewBytes) return text;
-  var end = previewBytes;
-  if (text.codeUnitAt(end - 1) & 0xFC00 == 0xD800) end--;
-  return text.substring(0, end);
-}
+String cutText(String text) => shorten(text, previewBytes, end: '');
 
 /// The pane at the right of the list that shows the chosen row.
 class PreviewPane extends StatelessWidget {

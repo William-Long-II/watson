@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../search/shorten.dart';
+
 /// A note: one text file, whose first line is its title.
 class Note {
   Note({required this.file, required this.text, required this.modified})
@@ -48,13 +50,7 @@ class Note {
   /// The most a row shows of a line.
   static const _wide = 80;
 
-  static String _short(String line) {
-    if (line.length <= _wide) return line;
-    var end = _wide - 1;
-    // Not between the halves of an emoji.
-    if (_isLow(line.codeUnitAt(end))) end--;
-    return '${line.substring(0, end)}…';
-  }
+  static String _short(String line) => shorten(line, _wide);
 
   static bool _isLow(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 

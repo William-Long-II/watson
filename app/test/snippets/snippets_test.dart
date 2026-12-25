@@ -185,6 +185,13 @@ void main() {
       expect(source.search('hmad'), isEmpty);
     });
 
+    test('a long text is cut for its row, never inside an emoji', () {
+      final long = SnippetsSource([
+        Snippet(name: 'Long', text: '${'a' * 78}😀 and more'),
+      ]);
+      expect(long.search('long').single.subtitle, '${'a' * 78}…');
+    });
+
     test('sn lists them all, in order, and nothing else', () {
       final results = source.search('sn');
       expect(titles('sn'), ['Email signature', 'Home address']);

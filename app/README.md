@@ -335,6 +335,12 @@ Done:
   UTF-8), what a folder holds, a clipboard entry in full and a note's
   whole text. It stays open from row to row, saying when a row has
   nothing to show, until Ctrl+P again or Esc; the bar opens without it.
+  A file is read only once its row has stayed chosen 150 ms
+  (`previewWait`), so rows passed over are not read. Some are never
+  read: a file or folder that OneDrive or iCloud keeps only online
+  (reading it would download it; see `lib/files/online_only.dart`), and
+  anything that is not a file or folder, such as a named pipe or a
+  device.
   `previewOf` in `lib/ui/preview.dart` decides what a row shows; a
   row's own `SearchResult.preview` text, such as a script item's
   `preview`, comes first.
