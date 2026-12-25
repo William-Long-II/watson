@@ -12,7 +12,7 @@ Script commands in [Watson's README](../../app/README.md#script-commands).
 | [time.js](time.js) | `time` | The time now in a city, such as `time tokyo`; the keyword and a space alone lists them all. | Node.js |
 | [base64.ps1](base64.ps1) | `b64` | The words in Base64, and Base64 back as text. | PowerShell |
 | [password.py](password.py) | `pw` | New random passwords; `pw 32` makes them 32 characters long. | Python 3 |
-| [todo.sh](todo.sh) | `todo` | Run on Enter: `todo buy milk` and Enter adds it to a list; `todo` and Enter alone lists them. | sh (on Windows, from Git for Windows; see below) |
+| [todo.sh](todo.sh) | `todo` | Run on Enter: `todo buy milk` and Enter adds it to a list; `todo`, a space and Enter lists them. | sh (on Windows, from Git for Windows; see below) |
 | [files.py](files.py) | `ff` | Files and folders in your home folder whose name has the words in it, each listed as it is found. | Python 3 |
 
 ## Adding one
@@ -32,7 +32,8 @@ On Windows, Git for Windows does not put `sh` on your path, so give
 `C:\Program Files\Git\bin\sh.exe` as the program for `todo.sh`.
 
 For `todo.sh`, also turn on "Run it only when Enter is pressed", so a
-to-do is added once you have typed it all, not at each key.
+to-do is added once you have typed it all, not at each key. The list
+is `todo.txt`, next to the script: to take a to-do off, edit that file.
 
 A script runs as you, with nothing in its way: read one before you add
 it, these included.

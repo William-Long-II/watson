@@ -9,12 +9,25 @@ it goes, and is a start for your own.
 """
 import json
 import os
+import stat
 import time
 from collections import deque
 
 LIMIT = 50  # Watson shows no more than this.
-# Watson ends a script after five seconds; stop looking well before.
-STOP_AFTER = 4.0
+# Watson ends a script after five seconds. Python's own start and end
+# can take a second or more on a busy computer, so stop looking well
+# before.
+STOP_AFTER = 2.5
+
+
+def hidden(entry):
+    if entry.name.startswith("."):
+        return True
+    # Windows marks a folder hidden, such as AppData, not by its name.
+    return os.name == "nt" and bool(
+        entry.stat(follow_symlinks=False).st_file_attributes
+        & stat.FILE_ATTRIBUTE_HIDDEN)
+
 
 words = os.environ.get("WATSON_QUERY", "").strip().lower()
 if not words:
@@ -30,9 +43,9 @@ while folders and found < LIMIT and time.monotonic() - started < STOP_AFTER:
     except OSError:
         continue  # Not allowed in, or gone.
     for entry in entries:
-        if entry.name.startswith("."):
-            continue
         try:
+            if hidden(entry):
+                continue
             is_folder = entry.is_dir(follow_symlinks=False)
         except OSError:
             continue

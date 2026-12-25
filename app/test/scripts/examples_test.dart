@@ -15,8 +15,15 @@ void main() {
   /// What the last [run] printed.
   var printed = '';
 
-  Future<List<ScriptItem>?> run(String name, String words) async {
-    final script = File('${folder.path}/$name').absolute.path;
+  /// Runs the example [name] from [from], the examples folder unless
+  /// given, where it is run as it would be from a clone.
+  Future<List<ScriptItem>?> run(
+    String name,
+    String words, {
+    Directory? from,
+  }) async {
+    final where = from ?? folder;
+    final script = File('${where.path}/$name').absolute.path;
     final (:program, :arguments) = invocationFor(script, '');
     // The page tells those without Windows PowerShell to give pwsh, so
     // the PowerShell example is run with it where powershell is missing,
@@ -32,7 +39,7 @@ void main() {
           // be slow to start a program, so the test allows more.
           timeout: const Duration(seconds: 30),
         );
-        return parseScriptOutput(printed, folder: folder.path);
+        return parseScriptOutput(printed, folder: where.path);
       } on ScriptFailure catch (failure) {
         if (!failure.message.startsWith('Could not start')) rethrow;
         if (index == programs.length - 1) {
@@ -131,31 +138,67 @@ void main() {
   });
 
   group('todo, run on Enter', () {
-    final list = File('${folder.path}/todo.txt');
+    // A copy in a folder of its own, so the list of anyone using the
+    // script from their clone is left alone.
+    late Directory from;
+    late File list;
     setUp(() {
-      if (list.existsSync()) list.deleteSync();
+      from = Directory.systemTemp.createTempSync('watson-todo-');
+      File('${folder.path}/todo.sh').copySync('${from.path}/todo.sh');
+      list = File('${from.path}/todo.txt');
     });
-    tearDown(() {
-      if (list.existsSync()) list.deleteSync();
-    });
+    tearDown(() => from.deleteSync(recursive: true));
+
+    Future<List<ScriptItem>?> todo(String words) =>
+        run('todo.sh', words, from: from);
 
     test('adds the words to its list and prints nothing', () async {
-      final items = await run('todo.sh', 'buy "oat" milk');
+      final items = await todo('buy "oat" milk');
       if (items == null) return;
       expect(printed.trim(), isEmpty);
       expect(list.readAsStringSync(), 'buy "oat" milk\n');
     });
 
+    test('adds a to-do on a line of its own after a list edited by hand '
+        'with no newline at the end', () async {
+      list.writeAsStringSync('call the bank');
+      final items = await todo('buy milk');
+      if (items == null) return;
+      expect(list.readAsStringSync(), 'call the bank\nbuy milk\n');
+    });
+
     test('with no words lists the to-dos, a row a line', () async {
       list.writeAsStringSync('buy "oat" milk\ncall C:\\home\n');
-      final items = await run('todo.sh', '');
+      final items = await todo('');
       if (items == null) return;
       expect(printed.trim().split('\n'), hasLength(2));
       expect(titles(items), ['buy "oat" milk', r'call C:\home']);
     });
 
+    test('passes over blank lines and lines of only spaces in a list '
+        'edited by hand', () async {
+      list.writeAsStringSync('\nbuy milk\n   \n\t\r\ncall the bank\r\n\n');
+      final items = await todo('');
+      if (items == null) return;
+      expect(titles(items), ['buy milk', 'call the bank']);
+    });
+
+    test('lists the last to-do of a list with no newline at the end', () async {
+      list.writeAsStringSync('buy milk\ncall the bank');
+      final items = await todo('');
+      if (items == null) return;
+      expect(titles(items), ['buy milk', 'call the bank']);
+    });
+
     test('with no words and nothing on the list says so', () async {
-      final items = await run('todo.sh', '');
+      final items = await todo('');
+      if (items == null) return;
+      expect(titles(items), ['Nothing to do']);
+    });
+
+    test('with no words and a list of only a blank line says so', () async {
+      list.writeAsStringSync('\n');
+      final items = await todo('');
       if (items == null) return;
       expect(titles(items), ['Nothing to do']);
     });
@@ -176,4 +219,24 @@ void main() {
     expect(titles(items), ['$name.txt']);
     expect(items.single.action, isA<OpenPath>());
   });
+
+  test('files passes over folders Windows marks as hidden', () async {
+    final home = Platform.environment['USERPROFILE']!;
+    final name = 'watson-example-${DateTime.now().microsecondsSinceEpoch}';
+    final shown = Directory('$home/$name-shown')..createSync();
+    final hidden = Directory('$home/$name-hidden')..createSync();
+    addTearDown(() {
+      shown.deleteSync(recursive: true);
+      hidden.deleteSync(recursive: true);
+    });
+    File('${shown.path}/$name-a.txt').writeAsStringSync('');
+    File('${hidden.path}/$name-b.txt').writeAsStringSync('');
+    // Hidden as AppData is, by an attribute and not by its name.
+    final marked = Process.runSync('attrib', ['+h', hidden.path]);
+    expect(marked.exitCode, 0);
+
+    final items = await run('files.py', name);
+    if (items == null) return;
+    expect(titles(items), unorderedEquals(['$name-shown', '$name-a.txt']));
+  }, skip: Platform.isWindows ? false : 'only Windows hides by attribute');
 }
