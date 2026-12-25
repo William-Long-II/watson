@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Diagnostics for a bug report (#197)** - About in Settings writes
+  `watson-diagnostics.json` to a folder you choose: the version, the
+  system, what Watson already says is wrong (a file it could not read,
+  an update that failed, a hotkey another app holds), whether the file
+  finder is answering, and the settings, less scripts, snippets' text,
+  what scenes open (only whether each is a file, a link or an app),
+  web searches' addresses (only the host, and whether it takes words)
+  and the apps never recorded from. It is plain text, to read before it
+  goes anywhere; Watson sends nothing.
 - **Quicklinks (#188)** - A web search may now be an address with no
   `{query}` in it, such as your inbox. Its keyword alone opens the
   page, so it cannot share a keyword with a scene or a snippet. Add

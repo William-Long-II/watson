@@ -20,6 +20,9 @@ class UsageStore {
   /// Where counts are kept; null keeps them in memory only.
   final KeptFile? _kept;
 
+  /// Where counts that could not be read were put, if they were.
+  String? get setAside => _kept?.setAside;
+
   /// A use this old counts half as much as one made now.
   static const halfLife = Duration(days: 14);
 
