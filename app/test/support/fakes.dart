@@ -108,10 +108,14 @@ class FakeClipboard implements TextClipboard {
     if (busy) throw Exception('clipboard-busy');
   }
 
+  /// Which of [copied] were concealed, by position.
+  final concealed = <bool>[];
+
   @override
-  Future<void> copy(String text) async {
+  Future<void> copy(String text, {bool concealed = false}) async {
     _open();
     copied.add(text);
+    this.concealed.add(concealed);
   }
 
   /// What [read] finds.

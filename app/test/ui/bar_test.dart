@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/words.dart';
@@ -18,6 +20,7 @@ void main() {
     List<String> apps = const ['Calc', 'Notepad', 'Paint'],
     bool hotkeyFree = true,
     List<String> files = const [],
+    List<Snippet> snippets = const [],
   }) async {
     // The real window is 720 x 468 logical pixels and never resizes.
     tester.view.physicalSize = const Size(720, 468);
@@ -26,6 +29,7 @@ void main() {
 
     final fakes = Fakes(apps: apps)..window.hotkeyFree = hotkeyFree;
     fakes.files.files = files;
+    if (snippets.isNotEmpty) fakes.settings.write(Settings(snippets: snippets));
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -53,6 +57,132 @@ void main() {
     );
 
     expect(find.text('Finding your apps…'), findsOneWidget);
+  });
+
+  testWidgets('a snippet field is asked for in the bar, and Escape goes '
+      'back to the search before it closes the bar', (tester) async {
+    final fakes = await pumpBar(
+      tester,
+      snippets: const [
+        Snippet(name: 'Reply', keyword: 're', text: 'Hi {input:Name}'),
+      ],
+    );
+    await tester.enterText(find.byType(TextField), 're');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Name'), findsWidgets);
+    expect(find.text('Type a value for Reply'), findsOneWidget);
+    expect(find.text('SNIPPET'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Ad');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 're'), findsOneWidget);
+    expect(title('Reply'), findsOneWidget);
+    expect(fakes.window.hides, 0);
+    expect(fakes.clipboard.copied, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(fakes.window.hides, 1);
+  });
+
+  group('Ctrl+Z does not bring back what was typed for a snippet field', () {
+    const secret = Snippet(
+      name: 'Login',
+      keyword: 'li',
+      text: '{input:User} {input:Password}',
+    );
+
+    // Typed key by key, as a person would, so each lands in the field's
+    // undo history.
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> undo(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    String field(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    Future<void> ask(WidgetTester tester) async {
+      await type(tester, 'li');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await type(tester, 'ada');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('in the next field', (tester) async {
+      await pumpBar(tester, snippets: const [secret]);
+      await ask(tester);
+      expect(find.text('Password'), findsWidgets);
+
+      await undo(tester);
+
+      expect(field(tester), isNot(contains('ada')));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('after Escape', (tester) async {
+      await pumpBar(tester, snippets: const [secret]);
+      await ask(tester);
+      await type(tester, 'hunter2');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(field(tester), 'li');
+
+      await undo(tester);
+      await undo(tester);
+
+      expect(field(tester), isNot(contains('hunter2')));
+      expect(field(tester), isNot(contains('ada')));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('after pasting, with the bar open again', (tester) async {
+      final fakes = await pumpBar(tester, snippets: const [secret]);
+      await ask(tester);
+      await type(tester, 'hunter2');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(fakes.clipboard.copied, ['ada hunter2']);
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await tester.pumpAndSettle();
+
+      await undo(tester);
+      await undo(tester);
+
+      expect(field(tester), isNot(contains('hunter2')));
+      expect(field(tester), isNot(contains('ada')));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
+
+  testWidgets('the footer says Esc goes back while a snippet field is '
+      'asked for', (tester) async {
+    await pumpBar(
+      tester,
+      snippets: const [
+        Snippet(name: 'Reply', keyword: 're', text: 'Hi {input:Name}'),
+      ],
+    );
+    expect(find.text('Close'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 're');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Back'), findsOneWidget);
+    expect(find.text('Close'), findsNothing);
   });
 
   testWidgets('typing narrows the list', (tester) async {

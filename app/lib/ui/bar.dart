@@ -30,7 +30,9 @@ class Bar extends ConsumerStatefulWidget {
 }
 
 class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
-  final _query = TextEditingController();
+  /// Replaced, not cleared, to forget its undo history; see
+  /// [_forgetUndo].
+  var _query = TextEditingController();
   final _focus = FocusNode(debugLabel: 'bar');
   final _scroll = ScrollController();
   late final _appear = AnimationController(
@@ -85,6 +87,15 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     _scroll.dispose();
     _appear.dispose();
     super.dispose();
+  }
+
+  /// Starts the field's undo history afresh, so Ctrl+Z cannot bring
+  /// back a value typed for a snippet field. The history belongs to the
+  /// field's controller, so a new controller is the only way to drop it.
+  void _forgetUndo() {
+    final old = _query;
+    setState(() => _query = TextEditingController.fromValue(old.value));
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _onChanged(String text) {
@@ -256,7 +267,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
           _controller.complete();
         }
       case LogicalKeyboardKey.escape:
-        if (firstPress) unawaited(_controller.dismiss());
+        // Partway through a snippet's fields, Escape goes back a step
+        // rather than closing the bar.
+        if (firstPress && !_controller.stopFilling()) {
+          unawaited(_controller.dismiss());
+        }
       case LogicalKeyboardKey.comma when _commandHeld:
         if (firstPress) _controller.openSettings();
       case final key when _numberHeld && _digits.contains(key):
@@ -286,6 +301,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
         );
       }
       if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+    // A snippet field asked for, taken, stopped or closed: what was
+    // typed for it is not to come back with Ctrl+Z.
+    ref.listen(barControllerProvider.select((s) => s.filling), (_, _) {
+      _forgetUndo();
     });
     ref.listen(barControllerProvider.select((s) => s.selected), (_, index) {
       _reveal(index);
@@ -331,6 +351,9 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     });
 
     final page = ref.watch(barControllerProvider.select((s) => s.page));
+    final field = ref.watch(
+      barControllerProvider.select((s) => s.filling?.field),
+    );
     final palette = Palette.of(context);
     final arrive = CurvedAnimation(parent: _appear, curve: Curves.easeOut);
     return Scaffold(
@@ -351,6 +374,7 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
                   focusNode: _focus,
                   onKey: _onKey,
                   onChanged: _onChanged,
+                  field: field,
                 ),
                 Container(height: 1, color: palette.line),
                 Expanded(
@@ -403,12 +427,16 @@ class _SearchRow extends StatelessWidget {
     required this.focusNode,
     required this.onKey,
     required this.onChanged,
+    this.field,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final FocusOnKeyEventCallback onKey;
   final ValueChanged<String> onChanged;
+
+  /// The snippet field being asked for, if one is.
+  final String? field;
 
   @override
   Widget build(BuildContext context) {
@@ -419,7 +447,11 @@ class _SearchRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Icon(Icons.search_rounded, size: 18, color: palette.dim),
+            Icon(
+              field == null ? Icons.search_rounded : Icons.edit_rounded,
+              size: 18,
+              color: palette.dim,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: BareField(
@@ -427,7 +459,7 @@ class _SearchRow extends StatelessWidget {
                 focusNode: focusNode,
                 onKey: onKey,
                 onChanged: onChanged,
-                hint: 'Search apps, files and the web, or type a sum',
+                hint: field ?? 'Search apps, files and the web, or type a sum',
                 size: 15.5,
                 autofocus: true,
               ),
@@ -825,6 +857,9 @@ class _Footer extends ConsumerWidget {
         (s) => s.selectedResult?.more.firstOrNull?.label,
       ),
     );
+    final filling = ref.watch(
+      barControllerProvider.select((s) => s.filling != null),
+    );
 
     Widget pair(String keys, String label) => Padding(
       padding: const EdgeInsets.only(right: 14),
@@ -861,7 +896,7 @@ class _Footer extends ConsumerWidget {
                         pair('$mainKey+Enter', second),
                         pair('$mainKey+K', 'Actions'),
                       ],
-                      pair('Esc', 'Close'),
+                      pair('Esc', filling ? 'Back' : 'Close'),
                     ],
                   ),
                 ),

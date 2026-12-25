@@ -48,15 +48,20 @@ class ActionRunner {
         await clipboard.copyFiles(paths);
       case PasteText(:final text):
         await _paste(clipboard.copy(text));
-      case PasteSnippet(:final template):
+      case PasteSnippet(:final template, :final inputs):
         final text = expandSnippet(
           template,
+          inputs: inputs,
           now: _ref.read(nowProvider)(),
           clipboard: snippetUsesClipboard(template)
               ? await clipboard.read()
               : null,
         );
-        await _paste(clipboard.copy(text));
+        // What was typed for a field may be a password: not for any
+        // clipboard history, Watson's or another's.
+        await _paste(
+          clipboard.copy(text, concealed: snippetInputs(template).isNotEmpty),
+        );
       case PasteFiles(:final paths):
         await _paste(clipboard.copyFiles(paths));
       case PasteImage(:final path):

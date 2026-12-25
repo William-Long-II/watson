@@ -785,6 +785,31 @@ bool FlutterWindow::OnCreate() {
                                   {{CF_DIB, Global(dib->data(), dib->size())},
                                    {RegisterClipboardFormat(L"PNG"),
                                     Global(png->data(), png->size())}}));
+        } else if (call.method_name() == "copyConcealed") {
+          const auto* text = std::get_if<std::string>(call.arguments());
+          if (!text) {
+            result->Error("bad-args", "copyConcealed takes the text");
+            return;
+          }
+          std::wstring wide = Wide(*text);
+          wide.push_back(L'\0');
+          // The marks password managers use, so that Win+V, cloud
+          // clipboard and history tools, Watson's own included (see
+          // ReportClipboard), leave the copy out.
+          const DWORD no = 0;
+          AnswerCopy(
+              *result,
+              SetClipboard(
+                  GetHandle(),
+                  {{CF_UNICODETEXT,
+                    Global(wide.data(), wide.size() * sizeof(wchar_t))},
+                   {RegisterClipboardFormat(
+                        L"ExcludeClipboardContentFromMonitorProcessing"),
+                    Global(&no, sizeof(no))},
+                   {RegisterClipboardFormat(L"CanIncludeInClipboardHistory"),
+                    Global(&no, sizeof(no))},
+                   {RegisterClipboardFormat(L"CanUploadToCloudClipboard"),
+                    Global(&no, sizeof(no))}}));
         } else if (call.method_name() == "copyFiles") {
           const auto* paths =
               std::get_if<flutter::EncodableList>(call.arguments());
