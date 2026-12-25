@@ -89,10 +89,15 @@ class ProcessScriptRunner implements ScriptRunner {
     // Asked for now: a stream that has ended tells nobody who asks after.
     final read = Future.wait([out.asFuture<void>(), err.asFuture<void>()]);
 
+    // Once the script has ended its number is free for another program
+    // to be given, so a stop that comes while its last output is awaited
+    // ends nothing.
+    var exited = false;
+    unawaited(process.exitCode.then((_) => exited = true));
     unawaited(
       stop?.then((_) {
         stopped = true;
-        _end(process);
+        if (!exited) _end(process);
       }),
     );
     final int code;

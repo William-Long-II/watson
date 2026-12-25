@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A script stopped on Windows is ended at once (#270)** - Ending a
+  script that ran too long, or was no longer wanted, together with what
+  it started, could take seconds on a busy PC, and that went on running
+  all that time. It now takes a moment.
+
 ## [2.6.0] - 2026-12-25
 
 ### Added

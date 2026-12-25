@@ -19,26 +19,40 @@ bool endWindowsProcessTree(int pid) {
   // hand its number to a new one while the others are looked for.
   final ended = <int, _Opened>{pid: root};
   try {
-    _terminate(root.handle, 1);
+    // The whole tree is found and opened before any of it is ended: a
+    // process that ends along with its parent, as a launcher such as
+    // `py.exe` takes down the Python it started, would otherwise be gone
+    // from the next look, and what it started could no longer be traced.
+    var fresh = [root];
     // Something can start another process before it is ended, so look
     // again until a look finds nothing new.
     for (var round = 0; round < 10; round++) {
+      final all = _parents();
       var found = false;
-      for (final (child, parent) in _parents()) {
-        final from = ended[parent];
-        if (from == null || ended.containsKey(child)) continue;
-        final opened = _open(child);
-        if (opened == null) continue;
-        // A process older than its parent was started by an earlier one
-        // with the same number, since gone.
-        if (opened.created < from.created) {
-          _closeHandle(opened.handle);
-          continue;
+      // A child can come before its parent in a look, so go over it
+      // until a pass finds nothing more.
+      for (var more = true; more;) {
+        more = false;
+        for (final (child, parent) in all) {
+          final from = ended[parent];
+          if (from == null || ended.containsKey(child)) continue;
+          final opened = _open(child);
+          if (opened == null) continue;
+          // A process older than its parent was started by an earlier one
+          // with the same number, since gone.
+          if (opened.created < from.created) {
+            _closeHandle(opened.handle);
+            continue;
+          }
+          ended[child] = opened;
+          fresh.add(opened);
+          found = more = true;
         }
-        ended[child] = opened;
-        _terminate(opened.handle, 1);
-        found = true;
       }
+      for (final opened in fresh) {
+        _terminate(opened.handle, 1);
+      }
+      fresh = [];
       if (!found) break;
     }
   } finally {
