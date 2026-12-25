@@ -461,7 +461,9 @@ the newest. What the workflow needs set up is written at its top.
 
 A script command gives a keyword to a script of your own. Typing the
 keyword, a space and some words runs the script and lists what it
-prints. Add one in Settings under Scripts.
+prints. Add one in Settings under Scripts. There are [example
+scripts](../examples/scripts/README.md) to start from, in Python, Node.js,
+PowerShell and sh, with how to add them.
 
 The words are the script's last argument and are also in
 `WATSON_QUERY`. On Windows a batch file, or anything else `cmd` has to

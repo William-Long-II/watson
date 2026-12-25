@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Example scripts (#185)** - Five short scripts to add as they are
+  or start from, in `examples/scripts`: new IDs, emoji by name, the
+  time in a city, Base64 both ways, and new passwords, in Python,
+  Node.js, PowerShell and sh. Settings, Scripts links to them and says
+  how to add them.
 - **Diagnostics for a bug report (#197)** - About in Settings writes
   `watson-diagnostics.json` to a folder you choose: the version, the
   system, what Watson already says is wrong (a file it could not read,

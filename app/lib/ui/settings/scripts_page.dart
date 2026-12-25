@@ -8,6 +8,11 @@ import '../../state/settings.dart';
 import '../theme.dart';
 import 'controls.dart';
 
+/// The page in Watson's repository of scripts to start from, and how to
+/// add them.
+const exampleScriptsPage =
+    'https://github.com/William-Long-II/watson/tree/main/examples/scripts';
+
 /// The script commands, and a form that adds one or changes one.
 class ScriptsPage extends ConsumerStatefulWidget {
   const ScriptsPage({super.key});
@@ -179,6 +184,17 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
                   ],
                 ),
               ),
+            SettingsRow(
+              title: 'Example scripts',
+              detail:
+                  'Short scripts in Python, Node.js, PowerShell and sh, '
+                  'with how to add them. Read one before adding it.',
+              control: SettingsButton(
+                label: 'Open',
+                onPressed: () =>
+                    ref.read(openerProvider).open(exampleScriptsPage),
+              ),
+            ),
           ],
         ),
         SettingsGroup(
