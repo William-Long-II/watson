@@ -685,11 +685,15 @@ void main() {
     await tester.pumpAndSettle();
 
     fakes.folders.choice = temp.path;
-    await tester.ensureVisible(find.text('Choose folder…'));
-    await tester.tap(find.text('Choose folder…'));
+    final export = find.descendant(
+      of: find.widgetWithText(SettingsRow, 'Export'),
+      matching: find.text('Choose folder…'),
+    );
+    await tester.ensureVisible(export);
+    await tester.tap(export);
     await tester.pumpAndSettle();
     expect(find.textContaining('Saved as'), findsOneWidget);
-    expect(temp.listSync(), hasLength(1));
+    expect(temp.listSync().single.path, endsWith('watson-settings.json'));
 
     final other = File('${temp.path}/other.json')..writeAsStringSync('{}');
     fakes.folders.file = other.path;
@@ -697,6 +701,26 @@ void main() {
     await tester.tap(find.text('Choose file…'));
     await tester.pumpAndSettle();
     expect(find.text('That file is not a settings file.'), findsOneWidget);
+  });
+
+  testWidgets('About writes diagnostics to the folder chosen', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('watson_about_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    fakes.folders.choice = temp.path;
+    final diagnostics = find.descendant(
+      of: find.widgetWithText(SettingsRow, 'Diagnostics'),
+      matching: find.text('Choose folder…'),
+    );
+    await tester.ensureVisible(diagnostics);
+    await tester.tap(diagnostics);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Saved as'), findsOneWidget);
+    expect(temp.listSync().single.path, endsWith('watson-diagnostics.json'));
   });
 
   group('colours of your own', () {

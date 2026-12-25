@@ -934,6 +934,7 @@ class _AboutPage extends ConsumerWidget {
                 onPressed: ref.read(barControllerProvider.notifier).openWelcome,
               ),
             ),
+            const _DiagnosticsRow(),
           ],
         ),
         const _UpdatesGroup(),
@@ -954,6 +955,50 @@ class _AboutPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A file to attach to a bug report, written to a folder the user
+/// chooses.
+class _DiagnosticsRow extends ConsumerStatefulWidget {
+  const _DiagnosticsRow();
+
+  @override
+  ConsumerState<_DiagnosticsRow> createState() => _DiagnosticsRowState();
+}
+
+class _DiagnosticsRowState extends ConsumerState<_DiagnosticsRow> {
+  String? _saved;
+  String? _problem;
+
+  Future<void> _export() async {
+    final folder = await ref.read(folderPickerProvider).pick();
+    if (folder == null || !mounted) return;
+    try {
+      final path = ref
+          .read(barControllerProvider.notifier)
+          .exportDiagnostics(folder);
+      setState(() {
+        _saved = 'Saved as $path';
+        _problem = null;
+      });
+    } on FileSystemException {
+      setState(() => _problem = 'Nothing could be written in that folder.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsRow(
+    title: 'Diagnostics',
+    detail:
+        _saved ??
+        'A file to attach to a bug report: the version, the system, '
+            'what is wrong, and the settings without scripts, snippets\' '
+            'text, what scenes open, web search addresses (only their '
+            'host) or the apps never recorded from. '
+            'Nothing is sent.',
+    note: _problem,
+    control: SettingsButton(label: 'Choose folder…', onPressed: _export),
+  );
 }
 
 /// Settings out to a file, and in from one.

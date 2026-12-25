@@ -572,9 +572,14 @@ class Fakes {
     DateTime Function()? now,
     Directory? clipboardImages,
     File? clipboardFile,
+    File? settingsFile,
+    File? usageFile,
   }) : _now = now,
        catalog = FakeAppCatalog(apps),
-       usage = UsageStore(now: now),
+       settings = settingsFile == null
+           ? (SettingsStore()..write(const Settings(webOffer: false)))
+           : SettingsStore(file: settingsFile),
+       usage = UsageStore(file: usageFile, now: now),
        history = ClipboardHistory(
          file: clipboardFile,
          images: clipboardImages,
@@ -610,8 +615,9 @@ class Fakes {
   final existing = <String>{};
 
   /// Without the web search offered for everything, so a test about
-  /// apps sees only apps; web tests write their own settings.
-  final settings = SettingsStore()..write(const Settings(webOffer: false));
+  /// apps sees only apps; web tests write their own settings. A test
+  /// that gives a settings file has them read from it instead.
+  final SettingsStore settings;
 
   /// Keeps nothing unless a test gives it a file.
   IconStore iconStore = IconStore();
