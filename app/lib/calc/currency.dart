@@ -76,12 +76,13 @@ class CurrencyConversion {
   final String fromCode;
 }
 
-/// The currencies the European Central Bank sets a rate for.
+/// The currencies the European Central Bank sets a rate for, in the
+/// order of its daily file, the euro first. A test checks them against
+/// a copy of that file, test/calc/ecb_daily.xml.
 const currencyCodes = {
-  'EUR', 'USD', 'JPY', 'BGN', 'CZK', 'DKK', 'GBP', 'HUF', 'PLN', 'RON', //
-  'SEK', 'CHF', 'ISK', 'NOK', 'TRY', 'AUD', 'BRL', 'CAD', 'CNY', 'HKD',
-  'IDR', 'ILS', 'INR', 'KRW', 'MXN', 'MYR', 'NZD', 'PHP', 'SGD', 'THB',
-  'ZAR',
+  'EUR', 'USD', 'JPY', 'CZK', 'DKK', 'GBP', 'HUF', 'PLN', 'RON', 'SEK', //
+  'CHF', 'ISK', 'NOK', 'TRY', 'AUD', 'BRL', 'CAD', 'CNY', 'HKD', 'IDR',
+  'ILS', 'INR', 'KRW', 'MXN', 'MYR', 'NZD', 'PHP', 'SGD', 'THB', 'ZAR',
 };
 
 const _symbols = {'€': 'EUR', r'$': 'USD', '£': 'GBP', '¥': 'JPY', '₹': 'INR'};

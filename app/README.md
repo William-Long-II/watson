@@ -231,7 +231,7 @@ Done:
   read /usr/share/zoneinfo once, the first time a time is asked. No
   network. The clock is 12-hour where dates are written month first.
 - Currency conversions (`100 USD to EUR`, `€20 in gbp`) at the European
-  Central Bank's daily rates, for the 31 currencies it sets. They are
+  Central Bank's daily rates, for each currency it sets. They are
   fetched only once a conversion is typed, at most once a day, and
   kept in `rates.json`; the row says which day's rates it used. Offline
   it answers from the last kept, and with none it says nothing. Fetching

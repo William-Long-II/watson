@@ -41,6 +41,15 @@ void main() {
       expect(zero.perEuro.containsKey('GBP'), isFalse);
     });
 
+    test('names the currencies Watson knows, and no others', () {
+      // A copy of the bank's file as it was on 2026-12-24. When the bank
+      // adds or drops a currency, save the file again and change
+      // currencyCodes to match.
+      final saved = File('test/calc/ecb_daily.xml').readAsStringSync();
+      final bank = Rates.fromEcb(saved, fetched)!;
+      expect(bank.perEuro.keys.toSet(), currencyCodes);
+    });
+
     test('kept as it was fetched, and nothing else read back', () {
       final back = Rates.fromJson(rates.toJson())!;
       expect(back.day, rates.day);
