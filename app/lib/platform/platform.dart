@@ -372,7 +372,11 @@ enum SystemCommand {
   restart,
   shutDown,
   signOut,
-  emptyTrash;
+  emptyTrash,
+  mute,
+  unmute,
+  darkMode,
+  lightMode;
 
   String get title => switch (this) {
     lock => 'Lock Screen',
@@ -381,6 +385,10 @@ enum SystemCommand {
     shutDown => 'Shut Down',
     signOut => Platform.isMacOS ? 'Log Out' : 'Sign Out',
     emptyTrash => Platform.isWindows ? 'Empty Recycle Bin' : 'Empty Trash',
+    mute => 'Mute Sound',
+    unmute => 'Unmute Sound',
+    darkMode => 'Dark Mode',
+    lightMode => 'Light Mode',
   };
 
   /// What Enter does, as said beside the row.
@@ -389,20 +397,62 @@ enum SystemCommand {
     shutDown => 'Shut down',
     signOut => Platform.isMacOS ? 'Log out' : 'Sign out',
     emptyTrash => 'Empty',
+    mute => 'Mute',
+    unmute => 'Unmute',
+    darkMode || lightMode => 'Switch',
     sleep || restart => title,
   };
 
   /// Whether it cannot be taken back, and so is asked about first.
   bool get asksFirst => switch (this) {
-    lock || sleep => false,
     restart || shutDown || signOut || emptyTrash => true,
+    _ => false,
   };
 }
 
-/// Does what a [SystemCommand] names, by the OS's own means. The bar
-/// has gone by then, so a failure goes unsaid.
+/// A setting of the computer's that goes from 0 to 100.
+enum Level {
+  volume('Volume'),
+  brightness('Brightness');
+
+  const Level(this.title);
+
+  final String title;
+}
+
+/// Somewhere sound can be played: speakers, headphones, a screen.
+class SoundOutput {
+  const SoundOutput({required this.id, required this.name, this.inUse = false});
+
+  /// What the OS knows it by, to be handed back to choose it.
+  final String id;
+
+  /// As the OS's own sound settings show it.
+  final String name;
+
+  /// Whether sound plays there now.
+  final bool inUse;
+}
+
+/// Does what a [SystemCommand] names, and changes the computer's own
+/// settings, by the OS's own means. The bar has gone by then, so a
+/// failure goes unsaid.
 abstract interface class SystemControl {
   Future<void> run(SystemCommand command);
+
+  /// Where [level] stands now, from 0 to 100; null where it is not
+  /// known, as for the brightness of a screen that does not say.
+  Future<int?> level(Level level);
+
+  /// Sets [level] to [percent], from 0 to 100. Setting the volume
+  /// unmutes the sound, so that it is heard.
+  Future<void> setLevel(Level level, int percent);
+
+  /// Where sound can be played now; empty where that is not known.
+  Future<List<SoundOutput>> outputs();
+
+  /// Plays sound through the output [id] names from now on.
+  Future<void> useOutput(String id);
 }
 
 /// What is open on the desktop, and bringing it to the front.

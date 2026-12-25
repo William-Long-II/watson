@@ -613,6 +613,16 @@ class BarController extends Notifier<BarState> {
     _loadUnseen(source.iconPaths);
   }
 
+  /// Asks where sound can be played now, and shows the answer if it
+  /// came after something was typed.
+  Future<void> _lookAtOutputs() async {
+    await ref.read(soundOutputsProvider).look();
+    if (!ref.mounted) return;
+    if (state.query.trim().isNotEmpty && state.selected == 0) {
+      _search(state.query);
+    }
+  }
+
   /// One load after another: each saves the icons it was asked for, and
   /// two at once would save over each other.
   ///
@@ -1007,6 +1017,7 @@ class BarController extends Notifier<BarState> {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
         unawaited(_lookAtWindows());
+        unawaited(_lookAtOutputs());
         unawaited(_watchDrawing());
         unawaited(ref.read(updateProvider.notifier).lookIfDue());
         // A script's list may have changed since it was last asked.

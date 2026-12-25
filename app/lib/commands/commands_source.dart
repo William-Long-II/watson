@@ -7,7 +7,8 @@ import '../ui/words.dart';
 import '../update/release.dart';
 
 /// Things Watson itself can do, found by name like an app: "settings",
-/// "clipboard history", "scenes", "quit".
+/// "clipboard history", "scenes", "quit"; and what the computer can,
+/// such as "lock", "mute", "volume 40" or a sound output's name.
 class CommandsSource implements SearchSource {
   CommandsSource({
     required this.clipboardHistory,
@@ -16,9 +17,25 @@ class CommandsSource implements SearchSource {
     this.keywords = const Keywords(),
     this.update,
     this.screens = _unknown,
+    this.outputs = _none,
   });
 
   static int _unknown() => 0;
+  static List<SoundOutput> _none() => const [];
+
+  /// Where sound can be played, as last asked.
+  final List<SoundOutput> Function() outputs;
+
+  /// How far Up and Down move the volume or brightness.
+  static const step = 10;
+
+  /// A level's name, or the start of it, and a number: "vol 40",
+  /// "brightness 70%".
+  static final _levelTo = RegExp(r'^([a-z]+) +(\d{1,3}) *%?$');
+
+  /// Taken off a match score, so an app named as well comes first:
+  /// "left" may be Left 4 Dead, "speakers" an app.
+  static const _behindApps = 50;
 
   /// How many screens there are, for a window to be moved between; 0
   /// when that is not known.
@@ -37,11 +54,20 @@ class CommandsSource implements SearchSource {
     return match == null ? null : FuzzyMatch(match.score, const []);
   }
 
-  /// Whether the first word of [typed] begins a word of [title].
+  /// Whether the first word of [typed] begins a word of [title]. A
+  /// bracket or dash ends a word too: "realtek" is in "Speakers
+  /// (Realtek)".
+  /// Both are divided alike, at anything not a letter or digit, so
+  /// "wh-1000" begins "WH" in "Headphones (WH-1000XM4)".
   static bool _startsAWord(String typed, String title) {
-    final first = typed.split(' ').first;
-    return title.split(' ').any((word) => word.startsWith(first));
+    final first = typed
+        .split(_notInAWord)
+        .firstWhere((part) => part.isNotEmpty, orElse: () => '');
+    if (first.isEmpty) return false;
+    return title.split(_notInAWord).any((word) => word.startsWith(first));
   }
+
+  static final _notInAWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
   /// The newer Watson that can be installed, if one was found.
   final Version? update;
@@ -132,6 +158,14 @@ class CommandsSource implements SearchSource {
           subtitle: command.asksFirst ? 'Asks first' : null,
           action: RunSystemCommand(command),
         ),
+      for (final level in Level.values)
+        for (final (way, by) in [('Up', step), ('Down', -step)])
+          (
+            id: '${level.name}$way',
+            title: '${level.title} $way',
+            subtitle: 'Or type ${level.title.toLowerCase()} and a number',
+            action: SetLevel(level, by: by),
+          ),
       (
         id: 'reindex',
         title: 'Reindex Apps and Files',
@@ -151,12 +185,14 @@ class CommandsSource implements SearchSource {
         action: const RunCommand(BarCommand.quit),
       ),
     ];
-    final results = <SearchResult>[];
+    final results = <SearchResult>[?_levelRow(typed), ..._outputRows(typed)];
     for (final command in commands) {
       final title = command.title.toLowerCase();
       // What the computer itself does is found only by letters typed
-      // together: "cb" is not "Empty Recycle Bin".
-      if (command.action is RunSystemCommand && !title.contains(typed)) {
+      // together, from a word's start: "cb" is not "Empty Recycle Bin",
+      // nor "right" Brightness.
+      if ((command.action is RunSystemCommand || command.action is SetLevel) &&
+          !(title.contains(typed) && _startsAWord(typed, title))) {
         continue;
       }
       // A window's place is named from a word's start: "gh" is not in
@@ -176,9 +212,8 @@ class CommandsSource implements SearchSource {
           subtitle: command.subtitle,
           kind: ResultKind.command,
           action: command.action,
-          // An app named as well comes first: "left" may be Left 4 Dead.
           score: command.action is ChangeWindow
-              ? match.score - 50
+              ? match.score - _behindApps
               : match.score,
           highlights: match.positions,
           // Never under Recent, nor first for a few letters, where a
@@ -191,5 +226,66 @@ class CommandsSource implements SearchSource {
       );
     }
     return results;
+  }
+
+  /// The row that sets a level to the number typed after its name.
+  static SearchResult? _levelRow(String typed) {
+    final asked = _levelTo.firstMatch(typed);
+    if (asked == null) return null;
+    final word = asked[1]!;
+    final percent = int.parse(asked[2]!);
+    if (percent > 100) return null;
+    for (final level in Level.values) {
+      final name = level.title.toLowerCase();
+      // Three letters at least: "b 40" is not brightness.
+      if (word.length < 3 || !name.startsWith(word)) continue;
+      return SearchResult(
+        id: 'command:${level.name}To',
+        title: '${level.title} $percent%',
+        kind: ResultKind.command,
+        action: SetLevel(level, to: percent),
+        score: fuzzyMatch(word, name)!.score,
+        // What was typed, not a thing to come back to.
+        remembered: false,
+      );
+    }
+    return null;
+  }
+
+  /// Each sound output that [typed] names, or all of them for "sound"
+  /// or "output".
+  List<SearchResult> _outputRows(String typed) => [
+    for (final output in outputs())
+      if (_named(typed, output.name) case final match?)
+        SearchResult(
+          id: 'command:output:${output.id}',
+          title: output.name,
+          subtitle: output.inUse ? 'Sound output, in use' : 'Sound output',
+          kind: ResultKind.command,
+          action: UseSoundOutput(output.id),
+          score: match.score - _behindApps,
+          highlights: match.positions,
+        ),
+  ];
+
+  /// How [typed] matches an output called [name]: by the start of a
+  /// word of its name, after "sound" or "output" or not. Those words,
+  /// or three letters of them, match every output.
+  static FuzzyMatch? _named(String typed, String name) {
+    const lead = 'sound output';
+    if (typed.length >= 3 &&
+        (lead.startsWith(typed) || 'output'.startsWith(typed))) {
+      return FuzzyMatch(fuzzyMatch(typed, lead)!.score, const []);
+    }
+    var wanted = typed;
+    for (final word in ['$lead ', 'sound ', 'output ']) {
+      if (typed.startsWith(word)) {
+        wanted = typed.substring(word.length).trim();
+        break;
+      }
+    }
+    final lower = name.toLowerCase();
+    if (!_startsAWord(wanted, lower)) return null;
+    return fuzzyMatch(wanted, lower);
   }
 }

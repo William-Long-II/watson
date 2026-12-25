@@ -303,8 +303,8 @@ Done:
   opened, and each press after goes further back: twenty at most, kept
   only while Watson runs. So once something has been opened, Up on an
   empty bar no longer comes round to the last row; Down still moves.
-- System commands, found by name from letters typed together: Lock
-  Screen, Sleep, Restart, Shut Down, Sign Out (Log Out on a Mac) and
+- System commands, found by name from letters typed together at the
+  start of a word: Lock Screen, Sleep, Restart, Shut Down, Sign Out (Log Out on a Mac) and
   Empty Recycle Bin (Empty Trash). Those that cannot be taken back say
   so on the row at the first Enter or click, and are done at the
   second. Windows uses its own calls and `shutdown.exe`, which lets an
@@ -313,6 +313,25 @@ Done:
   hibernation is turned on. Those that ask are not counted as used, so
   never come under Recent. On Linux, Sign Out asks GNOME or Xfce to
   log out, and elsewhere ends the session without asking apps to save.
+- System controls, found the same way: Mute Sound, Unmute Sound,
+  Volume Up, Volume Down, Brightness Up, Brightness Down, Dark Mode and
+  Light Mode. Up and Down move by 10; `volume 40` or `bri 70%` (a name,
+  or three letters of it, and a number up to 100) sets the level, and
+  setting the volume unmutes the sound. Where sound plays is chosen by
+  the output's name, such as `headphones`, or from all of them with
+  `sound` or `output`; the one in use says so. The outputs are asked
+  each time the bar opens, so one plugged in since is there. On
+  Windows the runner uses the OS's own sound, WMI and DDC/CI calls:
+  brightness reaches a laptop's own screen and any other screen that
+  answers over DDC/CI (many turn it off), all set alike, and the output
+  is chosen for apps, system sounds and calls alike, as the taskbar's
+  quick settings do. On a Mac, the volume and dark mode are
+  AppleScript (dark mode, like Lock Screen, needs Watson let control
+  System Events), the output is Core Audio's, and brightness reaches
+  only the Mac's own screen. On Linux, sound is `pactl` (PulseAudio or
+  PipeWire), brightness `brightnessctl` and dark mode GNOME's colour
+  scheme, which other desktops may not follow. Where a level cannot be
+  read, Up and Down do nothing.
 - Snapping the window the bar was opened over: Left Half, Right Half,
   Maximise Window, Centre Window and, unless there is one screen, Next
   Screen. Found from the start of a word, so `left` or `max` is

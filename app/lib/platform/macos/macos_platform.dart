@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../../apps/apps_source.dart';
+import '../channel_platform.dart';
 import '../platform.dart';
 
 /// Carbon's modifier bits (`optionKey`, `controlKey`, `shiftKey`,
@@ -202,7 +203,11 @@ Directory macDataDirectory() => Directory(
   '${Platform.environment['HOME']}/Library/Application Support/Watson',
 );
 
+/// The sound and dark mode by AppleScript; the brightness of the Mac's
+/// own screen and the sound output by the runner.
 class MacSystemControl implements SystemControl {
+  static const _runner = ChannelSystemSettings();
+
   @override
   Future<void> run(SystemCommand command) async {
     final events = 'tell application "System Events" to';
@@ -228,6 +233,47 @@ class MacSystemControl implements SystemControl {
         await MacOpener._script([
           'tell application "Finder" to empty trash',
         ], const []);
+      case SystemCommand.mute || SystemCommand.unmute:
+        final muted = command == SystemCommand.mute;
+        await MacOpener._script(['set volume output muted $muted'], const []);
+      case SystemCommand.darkMode || SystemCommand.lightMode:
+        final dark = command == SystemCommand.darkMode;
+        await MacOpener._script([
+          '$events tell appearance preferences to set dark mode to $dark',
+        ], const []);
     }
   }
+
+  @override
+  Future<int?> level(Level level) async {
+    switch (level) {
+      case Level.volume:
+        // "missing value" where the output has no volume of its own.
+        final said = await MacOpener._script([
+          'output volume of (get volume settings)',
+        ], const []);
+        return int.tryParse(said?.trim() ?? '')?.clamp(0, 100);
+      case Level.brightness:
+        return _runner.percent('getBrightness');
+    }
+  }
+
+  @override
+  Future<void> setLevel(Level level, int percent) async {
+    switch (level) {
+      case Level.volume:
+        await MacOpener._script([
+          'set volume output volume $percent',
+          'set volume output muted false',
+        ], const []);
+      case Level.brightness:
+        await _runner.send('setBrightness', percent);
+    }
+  }
+
+  @override
+  Future<List<SoundOutput>> outputs() => _runner.outputs();
+
+  @override
+  Future<void> useOutput(String id) => _runner.send('useOutput', id);
 }

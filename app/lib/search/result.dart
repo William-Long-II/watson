@@ -210,8 +210,8 @@ final class FocusWindow extends ResultAction {
   String get label => 'Switch';
 }
 
-/// Locks, sleeps, restarts or shuts down the computer, signs out, or
-/// empties the bin.
+/// Locks, sleeps, restarts or shuts down the computer, signs out,
+/// empties the bin, mutes the sound or turns dark mode on or off.
 final class RunSystemCommand extends OutwardAction {
   const RunSystemCommand(this.command);
 
@@ -224,6 +224,36 @@ final class RunSystemCommand extends OutwardAction {
   String? get confirm => command.asksFirst
       ? 'Enter again to ${command.title.toLowerCase()}'
       : null;
+}
+
+/// Sets the volume or brightness [to] a level, or moves it [by] some
+/// from where it stands.
+final class SetLevel extends OutwardAction {
+  const SetLevel(this.level, {this.to, this.by = 0});
+
+  final Level level;
+
+  /// From 0 to 100; null to move by [by] instead.
+  final int? to;
+  final int by;
+
+  @override
+  String get label => switch ((to, by)) {
+    (null, > 0) => 'Turn up',
+    (null, _) => 'Turn down',
+    _ => 'Set',
+  };
+}
+
+/// Plays sound through another output from now on.
+final class UseSoundOutput extends OutwardAction {
+  const UseSoundOutput(this.id);
+
+  /// See `SoundOutput.id`.
+  final String id;
+
+  @override
+  String get label => 'Use';
 }
 
 /// Minimises, moves, snaps or closes an open window.
