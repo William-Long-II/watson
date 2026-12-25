@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:watson/scripts/script_runner.dart';
 import 'package:watson/scripts/scripts_source.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/icons.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/app.dart';
@@ -22,6 +24,10 @@ const _case = ScriptCommand(
   keyword: 'case',
   script: r'C:\scripts\case.py',
 );
+
+/// [path] as Watson gives it on this system: with `\` on Windows.
+String _system(String path) =>
+    Platform.isWindows ? path.replaceAll('/', r'\') : path;
 
 void main() {
   group('how a script is started', () {
@@ -74,6 +80,101 @@ void main() {
       expect((items[1].action as CopyText).text, 'two!');
       expect((items[2].action as OpenPath).path, r'C:\Users\sam/x.txt');
       expect((items[3].action as CopyText).text, 'Four');
+    });
+
+    test('may give each row an icon: one character, a picture or a file', () {
+      final sep = Platform.pathSeparator;
+      final items = parseScriptOutput(
+        '''
+        [{"title": "Fox", "icon": "🦊"},
+         {"title": "Family", "icon": "👨‍👩‍👧"},
+         {"title": "Star", "icon": " ★ "},
+         {"title": "Beside", "icon": "icons/up.PNG"},
+         {"title": "Home", "icon": "~/pics/me.jpg"},
+         {"title": "Whole", "icon": "C:/Windows/notepad.exe"},
+         {"title": "Mac", "icon": "/Applications/Notes.app"},
+         {"title": "Blank", "icon": ""},
+         {"title": "None"}]''',
+        home: r'C:\Users\sam',
+        folder: r'C:\scripts',
+      );
+
+      expect(
+        [for (final item in items) item.icon],
+        [
+          const ScriptEmoji('🦊'),
+          const ScriptEmoji('👨‍👩‍👧'),
+          const ScriptEmoji('★'),
+          ScriptPicture(
+            Platform.isWindows
+                ? r'C:\scripts\icons\up.PNG'
+                : 'C:\\scripts${sep}icons/up.PNG',
+          ),
+          ScriptPicture(
+            Platform.isWindows
+                ? r'C:\Users\sam\pics\me.jpg'
+                : r'C:\Users\sam/pics/me.jpg',
+          ),
+          ScriptFileIcon(
+            Platform.isWindows
+                ? r'C:\Windows\notepad.exe'
+                : 'C:/Windows/notepad.exe',
+          ),
+          ScriptFileIcon(_system('/Applications/Notes.app')),
+          null,
+          null,
+        ],
+      );
+      expect(
+        () => parseScriptOutput('[{"title": "A", "icon": 3}]'),
+        throwsA(
+          isA<ScriptFailure>().having(
+            (f) => f.message,
+            'message',
+            'Item 1: icon is not a string.',
+          ),
+        ),
+      );
+    });
+
+    test('gives an icon path whole and in the system\'s own form', () {
+      final windows = Platform.isWindows;
+      final home = windows ? r'C:\Users\sam' : '/home/sam';
+      final folder = windows ? r'C:\scripts\bin' : '/scripts/bin';
+      String? path(String icon) =>
+          switch (scriptIcon(icon, home: home, folder: folder)) {
+            ScriptFileIcon(:final path) => path,
+            _ => null,
+          };
+
+      expect(
+        [
+          for (final icon in [
+            '~/x.exe',
+            'icons/x.exe',
+            './x.exe',
+            '../x.exe',
+            windows ? 'C:/apps/x.exe' : '/apps/./x.exe',
+          ])
+            path(icon),
+        ],
+        windows
+            ? [
+                r'C:\Users\sam\x.exe',
+                r'C:\scripts\bin\icons\x.exe',
+                r'C:\scripts\bin\x.exe',
+                r'C:\scripts\x.exe',
+                r'C:\apps\x.exe',
+              ]
+            : [
+                '/home/sam/x.exe',
+                '/scripts/bin/icons/x.exe',
+                '/scripts/bin/x.exe',
+                '/scripts/x.exe',
+                '/apps/x.exe',
+              ],
+      );
+      if (windows) expect(path(r'~\..\x.exe'), r'C:\Users\x.exe');
     });
 
     test('version 1, with one action an item, still reads', () {
@@ -219,16 +320,46 @@ void main() {
       );
     });
 
+    test('says when the file its icon names is not there', () {
+      String? problem(String icon) =>
+          ScriptCommand(
+            name: 'X',
+            keyword: 'x',
+            script: r'C:\s\a.py',
+            icon: icon,
+          ).problem(
+            const [],
+            found: (path) => path == r'C:\s\up.png',
+            home: r'C:\Users\sam',
+          );
+
+      expect(problem(''), isNull);
+      expect(problem('🦊'), isNull);
+      expect(problem(r'C:\s\up.png'), isNull);
+      expect(
+        problem(r'C:\s\gone.png'),
+        r'There is no file at C:\s\gone.png for its icon.',
+      );
+      expect(
+        problem('~/gone.exe'),
+        Platform.isWindows
+            ? r'There is no file at C:\Users\sam\gone.exe for its icon.'
+            : r'There is no file at C:\Users\sam/gone.exe for its icon.',
+      );
+    });
+
     test('survives being saved; nonsense is dropped', () {
       const full = ScriptCommand(
         name: 'Case',
         keyword: 'case',
         script: r'C:\s\a.py',
         interpreter: 'py -3',
+        icon: '🦊',
       );
       expect(ScriptCommand.fromJson(full.toJson()), full);
       expect(ScriptCommand.fromJson(_case.toJson()), _case);
       expect(_case.toJson().containsKey('interpreter'), isFalse);
+      expect(_case.toJson().containsKey('icon'), isFalse);
       expect(ScriptCommand.fromJson({'name': 'A', 'keyword': 'a'}), isNull);
       expect(ScriptCommand.fromJson('nonsense'), isNull);
 
@@ -281,6 +412,74 @@ void main() {
         expect(rows.first.score, greaterThan(rows.last.score));
       },
     );
+
+    test(
+      'a row shows its own icon, else the script\'s from Settings',
+      () async {
+        runner.printed = (_) =>
+            '[{"title": "A", "icon": "🦊"}, {"title": "B"}, '
+            '{"title": "C", "icon": "C:/apps/x.exe"}, '
+            '{"title": "D", "icon": "C:/pics/d.png"}]';
+        source.commands = [
+          const ScriptCommand(
+            name: 'Case',
+            keyword: 'case',
+            script: r'C:\scripts\case.py',
+            icon: 'C:/apps/case.exe',
+          ),
+        ];
+        source.search('case x');
+        await source.answer();
+        final rows = source.search('case x');
+
+        expect(
+          [for (final row in rows) (row.emoji, row.iconPath, row.picturePath)],
+          [
+            ('🦊', null, null),
+            (null, _system('C:/apps/case.exe'), null),
+            (null, _system('C:/apps/x.exe'), null),
+            (null, null, _system('C:/pics/d.png')),
+          ],
+        );
+        // So does the row that offers the script.
+        expect(
+          source.search('case').single.iconPath,
+          _system('C:/apps/case.exe'),
+        );
+      },
+    );
+
+    test('a row keeps both its icon and its action list', () async {
+      runner.printed = (_) =>
+          '{"version": 2, "items": [{"title": "A", "icon": "🦊", '
+          '"actions": [{"type": "open_url", "url": "https://a.test"}, '
+          '{"type": "copy_clipboard", "content": "a"}]}]}';
+      source.commands = [_case];
+      source.search('case x');
+      await source.answer();
+      final row = source.search('case x').single;
+
+      expect(row.emoji, '🦊');
+      expect([for (final action in row.more) action.label], ['Copy']);
+    });
+
+    test('gives each file whose icon a row shows once', () async {
+      runner.printed = (_) =>
+          '[{"title": "A", "icon": "C:/apps/x.exe"}, {"title": "B"}]';
+      source.commands = [
+        const ScriptCommand(
+          name: 'Case',
+          keyword: 'case',
+          script: r'C:\scripts\case.py',
+          icon: 'C:/apps/case.exe',
+        ),
+      ];
+      expect(source.newIconPaths(), [_system('C:/apps/case.exe')]);
+      source.search('case x');
+      await source.answer();
+      expect(source.newIconPaths(), [_system('C:/apps/x.exe')]);
+      expect(source.newIconPaths(), isEmpty);
+    });
 
     test('runs with no words after the keyword and a space', () async {
       source.search('case ');
@@ -421,6 +620,39 @@ void main() {
       expect(titles(), ['big-kebab']);
       expect(state().sections.single.title, 'Scripts');
     });
+
+    test(
+      'the icon of a file a row names is read once, with the rest',
+      () async {
+        fakes.scripts.printed = (_) =>
+            '[{"title": "A", "icon": "C:/tools/x.exe"}, '
+            '{"title": "B", "icon": "C:/tools/gone.exe"}]';
+        fakes.icons.icons[_system('C:/tools/x.exe')] = IconPixels(
+          Uint8List(4),
+          1,
+          1,
+        );
+        controller().setQuery('case big');
+        await pumpEventQueue();
+        controller().setQuery('case big ');
+        await pumpEventQueue();
+
+        final asked = [
+          for (final paths in fakes.icons.asked)
+            for (final path in paths)
+              if (path.startsWith(_system('C:/tools/'))) path,
+        ];
+        // The OS has no icon for gone.exe, and is not asked again.
+        expect(asked, [
+          _system('C:/tools/x.exe'),
+          _system('C:/tools/gone.exe'),
+        ]);
+        expect(
+          container.read(iconsProvider).keys,
+          contains(_system('C:/tools/x.exe')),
+        );
+      },
+    );
 
     test('Enter does what the row asked', () async {
       controller().setQuery('case big');
@@ -728,6 +960,34 @@ void main() {
       },
     );
 
+    testWidgets('a script may be given an icon, if its file is there', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await tester.enterText(fields.at(0), 'case');
+      await tester.enterText(fields.at(1), 'Change case');
+      await tester.enterText(fields.at(2), r'C:\scripts\case.py');
+      await tester.enterText(fields.at(4), r'"C:\scripts\gone.png"');
+      await press(tester, find.text('Add'));
+      expect(
+        find.text(r'There is no file at C:\scripts\gone.png for its icon.'),
+        findsOneWidget,
+      );
+      expect(fakes.settings.read().scripts, isEmpty);
+
+      await tester.enterText(fields.at(4), '🦊');
+      await press(tester, find.text('Add'));
+      expect(fakes.settings.read().scripts.single.icon, '🦊');
+
+      // Change fills it in, so saving keeps it.
+      await press(tester, find.bySemanticsLabel('Change Change case'));
+      expect(tester.widget<TextField>(fields.at(4)).controller!.text, '🦊');
+      await tester.enterText(fields.at(3), 'py -3');
+      await press(tester, find.text('Save'));
+      final saved = fakes.settings.read().scripts.single;
+      expect((saved.interpreter, saved.icon), ('py -3', '🦊'));
+    });
+
     testWidgets('a keyword in use elsewhere is not accepted', (tester) async {
       await pumpPage(tester);
       await tester.enterText(fields.at(1), 'Change case');
@@ -744,6 +1004,48 @@ void main() {
       }
       expect(fakes.settings.read().scripts, isEmpty);
     });
+  });
+
+  testWidgets('a row shows its emoji; a picture that is not there shows '
+      'the Scripts icon', (tester) async {
+    tester.view.physicalSize = const Size(720, 468);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gone = '${Directory.systemTemp.path}/watson-no-such-icon.png';
+    final fakes = Fakes()
+      ..settings.write(const Settings(webOffer: false, scripts: [_case]))
+      ..scripts.printed = (_) =>
+          '[{"title": "Fox", "icon": "🦊"}, {"title": "Gone", "icon": '
+          '${jsonEncode(gone)}}]';
+    final container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const WatsonApp()),
+    );
+    final controller = container.read(barControllerProvider.notifier);
+    await controller.start();
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+    controller.setQuery('case x');
+    await tester.pumpAndSettle();
+    // The picture is read off the disk, which the test clock does not
+    // wait for.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('🦊'), findsOneWidget);
+    final gonesRow = find
+        .ancestor(of: find.text('Gone'), matching: find.byType(Row))
+        .first;
+    expect(
+      find.descendant(
+        of: gonesRow,
+        matching: find.byIcon(Icons.terminal_rounded),
+      ),
+      findsOneWidget,
+    );
   });
 
   group('a real script', () {

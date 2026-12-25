@@ -21,6 +21,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
   final _name = TextEditingController();
   final _script = TextEditingController();
   final _interpreter = TextEditingController();
+  final _icon = TextEditingController();
   String? _problem;
 
   /// The command the form is changing; null when it is adding one.
@@ -40,6 +41,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
     _name.dispose();
     _script.dispose();
     _interpreter.dispose();
+    _icon.dispose();
     super.dispose();
   }
 
@@ -52,12 +54,15 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
     _name.text = command?.name ?? '';
     _script.text = command?.script ?? '';
     _interpreter.text = command?.interpreter ?? '';
+    _icon.text = command?.icon ?? '';
   }
 
   /// The path as the file system wants it: a copied path often comes
   /// in quotes.
-  String get _path {
-    final text = _script.text.trim();
+  String get _path => _unquoted(_script.text);
+
+  static String _unquoted(String typed) {
+    final text = typed.trim();
     return text.length > 1 && text.startsWith('"') && text.endsWith('"')
         ? text.substring(1, text.length - 1)
         : text;
@@ -74,6 +79,7 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
       name: _name.text.trim(),
       script: _path,
       interpreter: _interpreter.text.trim(),
+      icon: _unquoted(_icon.text),
     );
     final editing = _editing;
     final problem = command.problem(
@@ -90,6 +96,8 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
         for (final search in settings.webSearches) search.keyword,
       },
       exists: _isFile,
+      found: (path) => ref.read(pathKindProvider)(path) != PathKind.missing,
+      home: ref.read(userFoldersProvider).home,
     );
     if (problem != null) return setState(() => _problem = problem);
     ref.read(settingsProvider.notifier).setScripts([
@@ -213,6 +221,14 @@ class _ScriptsPageState extends ConsumerState<ScriptsPage> {
                   controller: _interpreter,
                   hint: 'Run it with (optional), such as py -3',
                   mono: true,
+                  onSubmitted: _save,
+                ),
+                const SizedBox(height: 8),
+                SettingsInput(
+                  controller: _icon,
+                  hint:
+                      'Icon (optional): an emoji, a picture, or a file '
+                      'whose icon it shows',
                   onSubmitted: _save,
                 ),
                 if (runs != null) ...[

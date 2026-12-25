@@ -684,11 +684,7 @@ class _Row extends StatelessWidget {
                       size: Metrics.iconSize - 2,
                       color: palette.dim,
                     ),
-                    ResultKind.script => Icon(
-                      Icons.terminal_rounded,
-                      size: Metrics.iconSize - 2,
-                      color: palette.dim,
-                    ),
+                    ResultKind.script => _scriptIcon(result, palette),
                     ResultKind.snippet => Icon(
                       Icons.notes_rounded,
                       size: Metrics.iconSize - 2,
@@ -941,6 +937,40 @@ class _Footer extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What a script asked its row to show; the Scripts icon when it asked
+/// for none, or for a picture that is missing or cannot be read. A
+/// file the OS has no icon for comes here too, by having none.
+Widget _scriptIcon(SearchResult result, Palette palette) {
+  final standing = Icon(
+    Icons.terminal_rounded,
+    size: Metrics.iconSize - 2,
+    color: palette.dim,
+  );
+  if (result.emoji case final emoji?) {
+    return FittedBox(
+      child: Text(
+        emoji,
+        style: TextStyle(
+          fontSize: Metrics.iconSize - 2,
+          height: 1,
+          color: palette.text,
+        ),
+      ),
+    );
+  }
+  if (result.picturePath case final path?) {
+    return Image.file(
+      File(path),
+      fit: BoxFit.contain,
+      // Decoded at the size it is drawn, not the size it was made.
+      cacheWidth: 96,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => standing,
+    );
+  }
+  return standing;
 }
 
 /// A small copy of a copied picture, a page for copied files, and a
