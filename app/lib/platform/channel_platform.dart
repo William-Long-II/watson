@@ -400,3 +400,52 @@ class ChannelIconSource implements IconSource {
     ];
   }
 }
+
+/// What the runner itself answers of [SystemControl] on Windows and the
+/// Mac: the screen's brightness and where sound plays, and on Windows
+/// the volume and dark mode too.
+class ChannelSystemSettings {
+  const ChannelSystemSettings();
+
+  static const _channel = MethodChannel('watson/window');
+
+  /// The runner's answer to [method], from 0 to 100; null if it could
+  /// not tell.
+  Future<int?> percent(String method) async {
+    try {
+      return (await _channel.invokeMethod<int>(method))?.clamp(0, 100);
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<void> send(String method, [Object? argument]) async {
+    try {
+      await _channel.invokeMethod<void>(method, argument);
+    } on PlatformException {
+      // The bar has gone; nothing is left on screen to say so.
+    }
+  }
+
+  Future<List<SoundOutput>> outputs() async {
+    try {
+      return soundOutputsFrom(
+        await _channel.invokeMethod<List<Object?>>('listOutputs'),
+      );
+    } on PlatformException {
+      return const [];
+    }
+  }
+}
+
+/// The outputs in the runner's answer to `listOutputs`: a map of `id`,
+/// `name` and `inUse` for each.
+List<SoundOutput> soundOutputsFrom(List<Object?>? listed) => [
+  for (final output in listed ?? const [])
+    if (output case {
+      'id': final String id,
+      'name': final String name,
+      'inUse': final bool inUse,
+    })
+      SoundOutput(id: id, name: name, inUse: inUse),
+];

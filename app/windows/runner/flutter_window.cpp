@@ -22,6 +22,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "system_settings.h"
 
 namespace {
 
@@ -710,6 +711,7 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (HandleSystemSetting(call, *result)) return;
         if (call.method_name() == "hide") {
           HideBar();
           result->Success();

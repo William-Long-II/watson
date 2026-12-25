@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import '../../apps/apps_source.dart';
@@ -361,12 +362,23 @@ class LinuxSignInLaunch implements SignInLaunch {
   }
 }
 
-/// By systemd's own commands, which a desktop session is let run.
+/// By systemd's own commands, which a desktop session is let run; the
+/// sound by PulseAudio's `pactl`, which PipeWire answers too; the
+/// screen's brightness by `brightnessctl`; dark mode by GNOME's setting,
+/// which the desktop portal hands on to other apps.
 class LinuxSystemControl implements SystemControl {
+  LinuxSystemControl({this.runProgram = Process.run});
+
+  /// Runs a program and waits for it; a stand-in in tests.
+  final Future<ProcessResult> Function(String program, List<String> arguments)
+  runProgram;
+
+  static const _sink = '@DEFAULT_SINK@';
+
   @override
   Future<void> run(SystemCommand command) async {
     final session = Platform.environment['XDG_SESSION_ID'];
-    final ways = switch (command) {
+    await _first(switch (command) {
       SystemCommand.lock => [
         ('loginctl', ['lock-session']),
       ],
@@ -389,13 +401,108 @@ class LinuxSystemControl implements SystemControl {
       SystemCommand.emptyTrash => [
         ('gio', ['trash', '--empty']),
       ],
-    };
+      SystemCommand.mute => [
+        ('pactl', ['set-sink-mute', _sink, '1']),
+      ],
+      SystemCommand.unmute => [
+        ('pactl', ['set-sink-mute', _sink, '0']),
+      ],
+      SystemCommand.darkMode => [
+        (
+          'gsettings',
+          ['set', 'org.gnome.desktop.interface', 'color-scheme', 'prefer-dark'],
+        ),
+      ],
+      SystemCommand.lightMode => [
+        (
+          'gsettings',
+          ['set', 'org.gnome.desktop.interface', 'color-scheme', 'default'],
+        ),
+      ],
+    });
+  }
+
+  @override
+  Future<int?> level(Level level) async {
+    final said = await _first([
+      switch (level) {
+        // "Volume: front-left: 32768 /  50% / -18.06 dB, ..."
+        Level.volume => ('pactl', ['get-sink-volume', _sink]),
+        // "intel_backlight,backlight,400,40%,1000"
+        Level.brightness => ('brightnessctl', ['-m', '-c', 'backlight']),
+      },
+    ]);
+    final percent = RegExp(r'(\d+)%').firstMatch(said ?? '')?[1];
+    return percent == null ? null : int.parse(percent).clamp(0, 100);
+  }
+
+  @override
+  Future<void> setLevel(Level level, int percent) async {
+    switch (level) {
+      case Level.volume:
+        await _first([
+          ('pactl', ['set-sink-volume', _sink, '$percent%']),
+        ]);
+        await run(SystemCommand.unmute);
+      case Level.brightness:
+        await _first([
+          ('brightnessctl', ['-q', '-c', 'backlight', 'set', '$percent%']),
+        ]);
+    }
+  }
+
+  @override
+  Future<List<SoundOutput>> outputs() async {
+    final listed = await _first([
+      ('pactl', ['-f', 'json', 'list', 'sinks']),
+    ]);
+    if (listed == null) return const [];
+    final inUse = (await _first([
+      ('pactl', ['get-default-sink']),
+    ]))?.trim();
+    return linuxSoundOutputs(listed, inUse: inUse);
+  }
+
+  @override
+  Future<void> useOutput(String id) => _first([
+    ('pactl', ['set-default-sink', id]),
+  ]);
+
+  /// Tries each of [ways] in turn, until one works. What it printed,
+  /// or null if none did.
+  Future<String?> _first(List<(String, List<String>)> ways) async {
     for (final (program, arguments) in ways) {
       try {
-        if ((await Process.run(program, arguments)).exitCode == 0) return;
+        final result = await runProgram(program, arguments);
+        if (result.exitCode == 0) return result.stdout as String;
       } on ProcessException {
         // Not there; the next way may be.
       }
     }
+    return null;
   }
+}
+
+/// The outputs in what `pactl -f json list sinks` printed, by the names
+/// the sound settings show; [inUse] is the one sound plays through.
+List<SoundOutput> linuxSoundOutputs(String listed, {String? inUse}) {
+  final Object? sinks;
+  try {
+    sinks = jsonDecode(listed);
+  } on FormatException {
+    return const [];
+  }
+  if (sinks is! List) return const [];
+  return [
+    for (final sink in sinks)
+      if (sink case {'name': final String id})
+        SoundOutput(
+          id: id,
+          name: switch (sink['description']) {
+            final String said when said.trim().isNotEmpty => said.trim(),
+            _ => id,
+          },
+          inUse: id == inUse,
+        ),
+  ];
 }

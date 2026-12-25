@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Cocoa
+import CoreAudio
 import FlutterMacOS
 import QuartzCore
 import ServiceManagement
@@ -377,6 +378,19 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         let done = MainFlutterWindow.selectTab(place, index: index, title: title)
         DispatchQueue.main.async { result(done) }
       }
+    case "getBrightness":
+      result(SystemSettings.brightness().map { Int(($0 * 100).rounded()) })
+    case "setBrightness":
+      let percent = (call.arguments as? NSNumber)?.floatValue ?? 0
+      SystemSettings.setBrightness(percent / 100)
+      result(nil)
+    case "listOutputs":
+      result(SystemSettings.outputs())
+    case "useOutput":
+      if let id = (call.arguments as? String).flatMap({ AudioDeviceID($0) }) {
+        SystemSettings.useOutput(id)
+      }
+      result(nil)
     case "quit":
       result(nil)
       NSApp.terminate(nil)
@@ -917,5 +931,109 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let answer = runScript(
       source, ["WATSON_TAB_TITLE": title, "WATSON_TAB_INDEX": String(index + 1)])
     return answer?.trimmingCharacters(in: .whitespacesAndNewlines) == "yes"
+  }
+}
+
+/// The screen's brightness and where sound plays, which AppleScript
+/// cannot reach. See `SystemControl` in `lib/platform/platform.dart`.
+enum SystemSettings {
+  private typealias GetBrightness = @convention(c) (
+    CGDirectDisplayID, UnsafeMutablePointer<Float>
+  ) -> Int32
+  private typealias SetBrightness = @convention(c) (CGDirectDisplayID, Float) -> Int32
+
+  /// Apple's own, as the brightness keys use: the only way that works
+  /// on Apple silicon. Not a public framework, so looked for, not
+  /// linked.
+  private static let displayServices = dlopen(
+    "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+
+  private static func function<T>(_ name: String, as type: T.Type) -> T? {
+    guard let library = displayServices, let found = dlsym(library, name) else { return nil }
+    return unsafeBitCast(found, to: type)
+  }
+
+  /// The Mac's own screen, which is the one brightness reaches; the
+  /// main screen when there is no built-in one.
+  private static func screen() -> CGDirectDisplayID {
+    var count: UInt32 = 0
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+    if CGGetOnlineDisplayList(16, &ids, &count) == .success {
+      if let builtIn = ids.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }) {
+        return builtIn
+      }
+    }
+    return CGMainDisplayID()
+  }
+
+  /// From 0 to 1; nil for a screen that does not say.
+  static func brightness() -> Float? {
+    guard let get = function("DisplayServicesGetBrightness", as: GetBrightness.self) else {
+      return nil
+    }
+    var level: Float = 0
+    return get(screen(), &level) == 0 ? level : nil
+  }
+
+  static func setBrightness(_ level: Float) {
+    guard let set = function("DisplayServicesSetBrightness", as: SetBrightness.self) else {
+      return
+    }
+    _ = set(screen(), min(max(level, 0), 1))
+  }
+
+  private static func address(
+    _ selector: AudioObjectPropertySelector,
+    _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+  ) -> AudioObjectPropertyAddress {
+    AudioObjectPropertyAddress(
+      mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+  }
+
+  private static let system = AudioObjectID(kAudioObjectSystemObject)
+
+  private static func defaultOutput() -> AudioDeviceID? {
+    var place = address(kAudioHardwarePropertyDefaultOutputDevice)
+    var id = AudioDeviceID(0)
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    let status = AudioObjectGetPropertyData(system, &place, 0, nil, &size, &id)
+    return status == noErr ? id : nil
+  }
+
+  /// Each device that plays sound, by the name Sound settings shows.
+  static func outputs() -> [[String: Any]] {
+    var devices = address(kAudioHardwarePropertyDevices)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(system, &devices, 0, nil, &size) == noErr else {
+      return []
+    }
+    var ids = [AudioDeviceID](
+      repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(system, &devices, 0, nil, &size, &ids) == noErr else {
+      return []
+    }
+    let inUse = defaultOutput()
+    return ids.compactMap { id in
+      // A microphone has no streams out.
+      var streams = address(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput)
+      var streamsSize: UInt32 = 0
+      guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamsSize) == noErr,
+        streamsSize > 0
+      else { return nil }
+      var named = address(kAudioObjectPropertyName)
+      var name: Unmanaged<CFString>?
+      var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+      guard AudioObjectGetPropertyData(id, &named, 0, nil, &nameSize, &name) == noErr,
+        let said = name?.takeRetainedValue()
+      else { return nil }
+      return ["id": String(id), "name": said as String, "inUse": id == inUse]
+    }
+  }
+
+  static func useOutput(_ id: AudioDeviceID) {
+    var place = address(kAudioHardwarePropertyDefaultOutputDevice)
+    var chosen = id
+    _ = AudioObjectSetPropertyData(
+      system, &place, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &chosen)
   }
 }

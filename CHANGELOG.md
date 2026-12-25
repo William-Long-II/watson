@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **System controls (#191)** - Mute Sound, Unmute Sound, Volume Up and
+  Down, Brightness Up and Down, Dark Mode and Light Mode are found by
+  name beside the system commands, and `volume 40` or `brightness 70`
+  sets a level outright. Typing an output's name, such as
+  `headphones`, or `sound` for all of them, chooses where sound plays.
+  On a desktop PC brightness reaches only screens that answer over
+  DDC/CI, and on a Mac only its own screen.
+
 ### Fixed
 
 - **A script stopped on Windows is ended at once (#270)** - Ending a

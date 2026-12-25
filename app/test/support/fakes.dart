@@ -145,8 +145,26 @@ class FakeClipboard implements TextClipboard {
 class FakeSystemControl implements SystemControl {
   final ran = <SystemCommand>[];
 
+  /// Each level where it stands; missing ones are not known.
+  final levels = <Level, int>{};
+  List<SoundOutput> soundOutputs = const [];
+  final used = <String>[];
+
   @override
   Future<void> run(SystemCommand command) async => ran.add(command);
+
+  @override
+  Future<int?> level(Level level) async => levels[level];
+
+  @override
+  Future<void> setLevel(Level level, int percent) async =>
+      levels[level] = percent;
+
+  @override
+  Future<List<SoundOutput>> outputs() async => soundOutputs;
+
+  @override
+  Future<void> useOutput(String id) async => used.add(id);
 }
 
 class FakeOpener implements Opener {

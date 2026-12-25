@@ -10,6 +10,7 @@ import '../calc/dates.dart';
 import '../calc/zones.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
+import '../commands/sound_outputs.dart';
 import '../files/files_source.dart';
 import '../files/folder_watch.dart';
 import '../files/recent_files.dart';
@@ -214,6 +215,10 @@ final screenCountProvider = Provider<int Function()>(
       () => PlatformDispatcher.instance.displays.length,
 );
 
+final soundOutputsProvider = Provider<SoundOutputs>(
+  (ref) => SoundOutputs(ref.watch(systemControlProvider)),
+);
+
 final windowsSourceProvider = Provider<WindowsSource>(
   (ref) => WindowsSource(
     ref.watch(windowSwitcherProvider),
@@ -297,6 +302,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         files: ref.watch(settingsProvider.select((s) => s.files)),
         keywords: keywords,
         screens: ref.watch(screenCountProvider),
+        outputs: () => ref.read(soundOutputsProvider).known,
         update: ref.watch(
           updateProvider.select(
             (state) => switch (state) {

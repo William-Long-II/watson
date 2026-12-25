@@ -312,4 +312,86 @@ XDG_TEMPLATES_DIR="\$HOME/"
       });
     });
   });
+
+  group('the computer\'s settings', () {
+    final ran = <String>[];
+    final said = <String, String>{};
+    final control = LinuxSystemControl(
+      runProgram: (program, arguments) async {
+        final line = [program, ...arguments].join(' ');
+        ran.add(line);
+        final answer = said[line];
+        return ProcessResult(0, answer == null ? 1 : 0, answer ?? '', '');
+      },
+    );
+    setUp(() {
+      ran.clear();
+      said.clear();
+    });
+
+    test('the volume is read from pactl and set with the sound on', () async {
+      said['pactl get-sink-volume @DEFAULT_SINK@'] =
+          'Volume: front-left: 32768 /  50% / -18.06 dB,   '
+          'front-right: 32768 /  50% / -18.06 dB\n        balance 0.00\n';
+      expect(await control.level(Level.volume), 50);
+
+      said['pactl set-sink-volume @DEFAULT_SINK@ 60%'] = '';
+      await control.setLevel(Level.volume, 60);
+      expect(ran.skip(1), [
+        'pactl set-sink-volume @DEFAULT_SINK@ 60%',
+        'pactl set-sink-mute @DEFAULT_SINK@ 0',
+      ]);
+    });
+
+    test('the brightness is brightnessctl\'s; none known without it', () async {
+      expect(await control.level(Level.brightness), isNull);
+      said['brightnessctl -m -c backlight'] =
+          'intel_backlight,backlight,400,40%,1000\n';
+      expect(await control.level(Level.brightness), 40);
+      await control.setLevel(Level.brightness, 75);
+      expect(ran.last, 'brightnessctl -q -c backlight set 75%');
+    });
+
+    test('dark mode is GNOME\'s colour scheme', () async {
+      await control.run(SystemCommand.darkMode);
+      await control.run(SystemCommand.lightMode);
+      expect(ran, [
+        'gsettings set org.gnome.desktop.interface color-scheme prefer-dark',
+        'gsettings set org.gnome.desktop.interface color-scheme default',
+      ]);
+    });
+
+    test('outputs are the sinks pactl lists, by their descriptions', () async {
+      said['pactl -f json list sinks'] = '''
+[{"index":51,"state":"RUNNING","name":"alsa_output.pci.analog-stereo",
+  "description":"Built-in Audio Analog Stereo"},
+ {"index":63,"state":"SUSPENDED","name":"bluez_output.AC_80.1",
+  "description":" "},
+ {"index":70}]''';
+      said['pactl get-default-sink'] = 'bluez_output.AC_80.1\n';
+      final outputs = await control.outputs();
+      expect(
+        [for (final o in outputs) (o.id, o.name, o.inUse)],
+        [
+          (
+            'alsa_output.pci.analog-stereo',
+            'Built-in Audio Analog Stereo',
+            false,
+          ),
+          ('bluez_output.AC_80.1', 'bluez_output.AC_80.1', true),
+        ],
+      );
+
+      await control.useOutput('alsa_output.pci.analog-stereo');
+      expect(ran.last, 'pactl set-default-sink alsa_output.pci.analog-stereo');
+    });
+
+    test(
+      'no outputs where pactl is missing or says what is not JSON',
+      () async {
+        expect(await control.outputs(), isEmpty);
+        expect(linuxSoundOutputs('Sink #51'), isEmpty);
+      },
+    );
+  });
 }

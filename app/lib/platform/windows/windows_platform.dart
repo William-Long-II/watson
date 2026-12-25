@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import '../../apps/apps_source.dart';
+import '../channel_platform.dart';
 import '../platform.dart';
 import 'win32.dart';
 
@@ -189,7 +190,11 @@ Directory watsonDataDirectory() {
   return Directory('${Platform.environment['APPDATA']}\\Watson\\next');
 }
 
+/// The sound, brightness and dark mode by the runner, which has COM to
+/// reach them; see `windows/runner/system_settings.cpp`.
 class WindowsSystemControl implements SystemControl {
+  static const _runner = ChannelSystemSettings();
+
   @override
   Future<void> run(SystemCommand command) async {
     switch (command) {
@@ -206,8 +211,31 @@ class WindowsSystemControl implements SystemControl {
         await _shutdown(['/l']);
       case SystemCommand.emptyTrash:
         await Isolate.run(emptyRecycleBin);
+      case SystemCommand.mute || SystemCommand.unmute:
+        await _runner.send('setMuted', command == SystemCommand.mute);
+      case SystemCommand.darkMode || SystemCommand.lightMode:
+        await _runner.send('setDark', command == SystemCommand.darkMode);
     }
   }
+
+  @override
+  Future<int?> level(Level level) => _runner.percent(switch (level) {
+    Level.volume => 'getVolume',
+    Level.brightness => 'getBrightness',
+  });
+
+  @override
+  Future<void> setLevel(Level level, int percent) =>
+      _runner.send(switch (level) {
+        Level.volume => 'setVolume',
+        Level.brightness => 'setBrightness',
+      }, percent);
+
+  @override
+  Future<List<SoundOutput>> outputs() => _runner.outputs();
+
+  @override
+  Future<void> useOutput(String id) => _runner.send('useOutput', id);
 
   /// With no wait given, apps with unsaved work may still say no.
   static Future<void> _shutdown(List<String> arguments) async {

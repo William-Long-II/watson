@@ -453,6 +453,39 @@ void main() {
     expect(fakes.system.ran, [SystemCommand.lock]);
   });
 
+  testWidgets('a sound output is found by name as the bar opens', (
+    tester,
+  ) async {
+    final fakes = await pumpBar(tester);
+    // Plugged in while the bar was down.
+    fakes.system.soundOutputs = const [
+      SoundOutput(id: 'a', name: 'Speakers (Realtek)', inUse: true),
+      SoundOutput(id: 'b', name: 'Headphones (WH-1000XM4)'),
+    ];
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'headph');
+    await tester.pump();
+
+    expect(find.text('Sound output'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(fakes.system.used, ['b']);
+  });
+
+  testWidgets('Volume Up turns it up from where it stands', (tester) async {
+    final fakes = await pumpBar(tester);
+    fakes.system.levels[Level.volume] = 35;
+    await tester.enterText(find.byType(TextField), 'volume up');
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(fakes.system.levels[Level.volume], 45);
+  });
+
   testWidgets('Esc hides the bar and empties the field', (tester) async {
     final fakes = await pumpBar(tester);
     await tester.enterText(find.byType(TextField), 'note');

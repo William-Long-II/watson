@@ -24,6 +24,14 @@ class ActionRunner {
         opener.reveal(path);
       case RunSystemCommand(:final command):
         await _ref.read(systemControlProvider).run(command);
+      case SetLevel(:final level, :final to, :final by):
+        final control = _ref.read(systemControlProvider);
+        final percent = to ?? await control.level(level);
+        // Not known, so there is nothing to move it from.
+        if (percent == null) return;
+        await control.setLevel(level, (percent + by).clamp(0, 100));
+      case UseSoundOutput(:final id):
+        await _ref.read(systemControlProvider).useOutput(id);
       case ChangeWindow(:final id, :final change):
         await _ref.read(windowSwitcherProvider).change(id, change);
       case RunAsAdmin(:final path):
