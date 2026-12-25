@@ -111,9 +111,7 @@ class ProcessScriptRunner implements ScriptRunner {
       _end(process);
       unawaited(out.cancel());
       unawaited(err.cancel());
-      throw ScriptFailure(
-        'It was still running after ${timeout.inSeconds} seconds.',
-      );
+      throw ScriptTimedOut(timeout);
     }
     if (stopped) throw const ScriptFailure('Stopped.');
     if (tooMuch) throw const ScriptFailure('It printed more than 1 MB.');

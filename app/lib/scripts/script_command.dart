@@ -299,6 +299,13 @@ class ScriptFailure implements Exception {
   String toString() => message;
 }
 
+/// A script ended for still running after [after].
+class ScriptTimedOut extends ScriptFailure {
+  ScriptTimedOut(this.after)
+    : super('It was still running after ${after.inSeconds} seconds.');
+  final Duration after;
+}
+
 /// The newest form of output understood.
 const scriptOutputVersion = 2;
 

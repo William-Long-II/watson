@@ -549,4 +549,5 @@ At most 50 items are shown, and fields Watson does not know are passed
 over. Printing nothing means nothing was found, or for a script run
 on Enter that it is done. A script that fails,
 runs too long or prints something else gets one row saying so, and
-Enter on it copies the whole message.
+Enter on it copies the whole message. One printing a line at a time
+that runs too long keeps the rows it printed, with that row last.
