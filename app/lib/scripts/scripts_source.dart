@@ -173,6 +173,7 @@ class ScriptsSource implements SearchSource {
           subtitle: item.subtitle ?? command.name,
           kind: ResultKind.script,
           action: item.action,
+          more: item.more,
           score: listScore - index,
           // The script chose the order.
           remembered: false,

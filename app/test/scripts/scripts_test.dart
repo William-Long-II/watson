@@ -75,6 +75,58 @@ void main() {
       expect((items[3].action as CopyText).text, 'Four');
     });
 
+    test('version 1, with one action an item, still reads', () {
+      final items = parseScriptOutput('''
+        {"version": 1, "items": [
+          {"title": "One",
+           "action": {"type": "open_url", "url": "https://a.test/1"}}
+        ]}''');
+
+      final item = items.single;
+      expect((item.action as OpenUrl).url, 'https://a.test/1');
+      expect(item.action.label, 'Open');
+      expect(item.more, isEmpty);
+    });
+
+    test('an item may list several actions: Enter does the first, and the '
+        'rest are in its action list', () {
+      final item = parseScriptOutput('''
+        {"version": 2, "items": [
+          {"title": "Ticket 42",
+           "action": {"type": "copy_clipboard", "content": "for old Watson"},
+           "actions": [
+             {"type": "open_url", "url": "https://a.test/42",
+              "label": "Open in browser"},
+             {"type": "copy_clipboard", "content": "42", "label": " Copy number "},
+             {"type": "open_file", "path": "~/42.txt"}
+           ]}
+        ]}''', home: r'C:\Users\sam').single;
+
+      expect((item.action as OpenUrl).url, 'https://a.test/42');
+      expect(item.action.label, 'Open in browser');
+      expect(
+        [for (final action in item.more) action.label],
+        ['Copy number', 'Open'],
+      );
+      expect((item.more[0] as CopyText).text, '42');
+      expect((item.more[1] as OpenPath).path, r'C:\Users\sam/42.txt');
+    });
+
+    test('an empty list of actions leaves the one action', () {
+      final item = parseScriptOutput(
+        '[{"title": "A", "actions": [], '
+        '"action": {"type": "copy_clipboard", "content": "a!"}}]',
+      ).single;
+      expect((item.action as CopyText).text, 'a!');
+      expect(item.more, isEmpty);
+      expect(
+        (parseScriptOutput('[{"title": "B", "actions": []}]').single.action
+                as CopyText)
+            .text,
+        'B',
+      );
+    });
+
     test('may be the list alone, or nothing', () {
       expect(parseScriptOutput('[{"title": "A"}]').single.title, 'A');
       expect(parseScriptOutput('  \n'), isEmpty);
@@ -99,7 +151,7 @@ void main() {
       expect(wrong('hello'), startsWith('What it printed is not JSON'));
       expect(wrong('7'), startsWith('Expected {"items"'));
       expect(wrong('{"items": 7}'), startsWith('Expected {"items"'));
-      expect(wrong('{"version": 2, "items": []}'), contains('version 2'));
+      expect(wrong('{"version": 3, "items": []}'), contains('version 3'));
       expect(wrong('[{"subtitle": "x"}]'), 'Item 1 has no title.');
       expect(wrong('[{"title": "a"}, 3]'), 'Item 2 is not an object.');
       expect(
@@ -116,6 +168,25 @@ void main() {
           '{"type": "open_url", "url": "file:///C:/x.exe"}}]',
         ),
         contains('http, https or mailto'),
+      );
+      expect(
+        wrong('[{"title": "a", "actions": {"type": "open_url"}}]'),
+        'Item 1: actions is not a list.',
+      );
+      expect(
+        wrong(
+          '[{"title": "a", "actions": '
+          '[{"type": "copy_clipboard", "content": "x"}, "y"]}]',
+        ),
+        'Item 1, action 2: action is not an object.',
+      );
+      expect(
+        wrong(
+          '[{"title": "a", "actions": '
+          '[{"type": "copy_clipboard", "content": "x"}, '
+          '{"type": "open_url"}]}]',
+        ),
+        'Item 1, action 2: open_url needs "url".',
       );
     });
   });
@@ -357,6 +428,23 @@ void main() {
 
       expect(fakes.opener.opened, ['https://a.test/big']);
       expect(fakes.window.hides, 1);
+    });
+
+    test('the other actions a row lists are in its action list', () async {
+      fakes.scripts.printed = (query) =>
+          '{"version": 2, "items": [{"title": "$query", "actions": ['
+          '{"type": "open_url", "url": "https://a.test/$query"}, '
+          '{"type": "copy_clipboard", "content": "$query!", '
+          '"label": "Copy name"}]}]}';
+      controller().setQuery('case big');
+      await pumpEventQueue();
+
+      final row = state().selectedResult!;
+      expect([for (final action in row.more) action.label], ['Copy name']);
+      await controller().openSelected(row.more.single);
+
+      expect(fakes.clipboard.copied, ['big!']);
+      expect(fakes.opener.opened, isEmpty);
     });
 
     test('rows that come late do not replace what is typed now', () async {
