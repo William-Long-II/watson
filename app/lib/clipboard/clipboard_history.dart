@@ -228,19 +228,38 @@ class ClipboardHistory {
   /// Pins [entry] to the top, or unpins it back among the rest by when
   /// it was copied. Returns it as it now is, or null if it is not here.
   ClipboardEntry? togglePin(ClipboardEntry entry) {
-    if (!_entries.remove(entry)) return null;
+    if (!_entries.contains(entry)) return null;
     final changed = entry._with(pinned: !entry.pinned);
-    final at = changed.pinned
-        ? 0
-        : _entries.indexWhere(
-            (other) => !other.pinned && other.copied.isBefore(entry.copied),
-          );
-    _entries.insert(at < 0 ? _entries.length : at, changed);
+    final toggled = _toggled(entry, changed);
+    _entries
+      ..clear()
+      ..addAll(toggled);
     // Unpinned, it counts against the limits again.
     _trim();
     _save();
     _deleteUnusedImages();
     return changed;
+  }
+
+  /// Whether unpinning [entry] would drop it at once: copied too long
+  /// ago, or past a limit once back among the rest by when it was
+  /// copied.
+  bool unpinDrops(ClipboardEntry entry) {
+    if (!entry.pinned || !_entries.contains(entry)) return false;
+    final changed = entry._with(pinned: false);
+    return _toggled(entry, changed).where(_over()).contains(changed);
+  }
+
+  /// The entries with [entry] swapped for [changed]: first if pinned,
+  /// else among the unpinned by when it was copied.
+  List<ClipboardEntry> _toggled(ClipboardEntry entry, ClipboardEntry changed) {
+    final list = [..._entries]..remove(entry);
+    final at = changed.pinned
+        ? 0
+        : list.indexWhere(
+            (other) => !other.pinned && other.copied.isBefore(entry.copied),
+          );
+    return list..insert(at < 0 ? list.length : at, changed);
   }
 
   /// Empties the history, or all but the pinned with [keepPinned].
@@ -273,17 +292,19 @@ class ClipboardHistory {
 
   /// Drops, of the unpinned, what is too old, the oldest pictures past
   /// [imageLimit] and the oldest entries past [limit].
-  void _trim() {
+  void _trim() => _entries.removeWhere(_over());
+
+  /// Whether each entry, asked in order from the first, is one [_trim]
+  /// drops.
+  bool Function(ClipboardEntry) _over() {
     final now = _now();
     var pictures = 0;
     var kept = 0;
-    _entries.removeWhere(
-      (entry) =>
-          !entry.pinned &&
-          (now.difference(entry.copied) > keptFor ||
-              (entry.kind == ClipboardKind.image && ++pictures > imageLimit) ||
-              ++kept > limit),
-    );
+    return (entry) =>
+        !entry.pinned &&
+        (now.difference(entry.copied) > keptFor ||
+            (entry.kind == ClipboardKind.image && ++pictures > imageLimit) ||
+            ++kept > limit);
   }
 
   void _deleteUnusedImages() {
@@ -453,7 +474,7 @@ class ClipboardSource implements SearchSource {
           more = [
             CopyText(text),
             MarkCopy(entry, marked: number != null),
-            PinCopy(entry),
+            PinCopy(entry, drops: _history.unpinDrops(entry)),
             ForgetCopy(entry),
           ];
         case ClipboardKind.files:
@@ -469,7 +490,7 @@ class ClipboardSource implements SearchSource {
             PasteText(entry.paths.join('\n'), label: 'Paste as plain text'),
             CopyFiles(entry.paths, label: 'Copy'),
             MarkCopy(entry, marked: number != null),
-            PinCopy(entry),
+            PinCopy(entry, drops: _history.unpinDrops(entry)),
             ForgetCopy(entry),
           ];
         case ClipboardKind.image:
@@ -479,7 +500,11 @@ class ClipboardSource implements SearchSource {
           detail = '${entry.width} × ${entry.height}';
           picture = _history.imagePath(entry);
           action = PasteImage(picture);
-          more = [CopyImage(picture), PinCopy(entry), ForgetCopy(entry)];
+          more = [
+            CopyImage(picture),
+            PinCopy(entry, drops: _history.unpinDrops(entry)),
+            ForgetCopy(entry),
+          ];
       }
 
       var highlights = const <int>[];

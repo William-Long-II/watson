@@ -203,6 +203,12 @@ void main() {
       expect(value('1 long ton to lb'), closeTo(2240, 1e-6));
     });
 
+    test('takes m³ and m² as Watson writes them', () {
+      expect(value('5 m³ to l'), closeTo(5000, 1e-9));
+      expect(value('5000 l to m³'), closeTo(5, 1e-9));
+      expect(value('100 m² to ft²'), closeTo(1076.39, 1e-2));
+    });
+
     test('converts areas, written as m2, sq m or in words', () {
       expect(value('100 m2 to ft2'), closeTo(1076.39, 1e-2));
       expect(value('1500 sq ft to m2'), closeTo(139.35, 1e-2));
