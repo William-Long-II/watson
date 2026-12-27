@@ -610,6 +610,24 @@ void main() {
     });
   }
 
+  testWidgets('what clipboard history skips is shown whole', (tester) async {
+    await pumpSettings(tester);
+
+    for (final text in [
+      'type cb to find them.',
+      'are skipped, and so are copies made in the apps listed below.',
+    ]) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.textContaining(text),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: text);
+    }
+
+    container.read(settingsProvider.notifier).setClipboardHistory(false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('listed below'), findsNothing);
+  });
+
   testWidgets('the list says when it has nothing, and when it is as usual', (
     tester,
   ) async {
