@@ -13,8 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `@ left`, `@ right`, `@ full` or `@ centre`, and `screen 2` or
   another number to choose a screen, counted left to right. When the
   scene runs, Watson waits up to 15 seconds for that line's window and
-  puts it there; a screen that is not connected means the main one. A
-  Mac needs Accessibility allowed for Watson, as for snapping windows.
+  puts it there; a screen that is not connected means the main one.
+  Only a window of the app that opens the line is moved: a line whose
+  app the computer will not name, such as some pictures on Windows,
+  opens where it would. A Mac needs Accessibility allowed for Watson,
+  as for snapping windows, and the Scenes page says so until it is.
   On Linux, windows of apps running natively on Wayland are not moved.
   An older Watson given such a scene, by syncing or import, skips the
   lines with a place.

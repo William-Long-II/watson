@@ -16,6 +16,11 @@ bool scenesOnWayland =
     Platform.isLinux &&
     (Platform.environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
 
+const _accessibility =
+    'Watson can\'t move windows until it\'s allowed under Accessibility in '
+    'System Settings, Privacy & Security, so for now they open where macOS '
+    'puts them.';
+
 const _wayland =
     'Apps running natively on Wayland can\'t be moved, so their windows '
     'open where your desktop puts them.';
@@ -89,6 +94,7 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
         opens.icon,
         opens.what,
         '$kind · ${placeWords(place)}',
+        placed: true,
       ),
       _ => opens,
     };
@@ -154,6 +160,15 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
         if (other != scene) other,
     ]);
     if (_editing == scene) _fill(null);
+  }
+
+  /// Why windows will not go where the lines say, when some say.
+  String? _why({required bool placed}) {
+    if (!placed) return null;
+    if (ref.watch(mayPlaceWindowsProvider).value == false) {
+      return _accessibility;
+    }
+    return scenesOnWayland ? _wayland : null;
   }
 
   @override
@@ -247,13 +262,11 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                   const SizedBox(height: 2),
                   for (final (index, opens) in _opens.indexed)
                     _OpensLine(opens, key: ValueKey('opens-$index')),
-                  if (scenesOnWayland &&
-                      Scene.stepsFrom(
-                        _steps.text,
-                      ).any((line) => SceneStep.parse(line).place != null)) ...[
+                  if (_why(placed: _opens.any((opens) => opens.placed))
+                      case final why?) ...[
                     const SizedBox(height: 6),
                     Text(
-                      _wayland,
+                      why,
                       style: TextStyle(
                         fontSize: 11.5,
                         height: 1.4,
@@ -307,11 +320,13 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
 
 /// What one line of a scene will open, or why it will open nothing.
 class _Opens {
-  const _Opens(this.icon, this.what, this.kind) : found = true;
+  const _Opens(this.icon, this.what, this.kind, {this.placed = false})
+    : found = true;
   const _Opens.nothing(this.what)
     : icon = Icons.error_outline_rounded,
       kind = null,
-      found = false;
+      found = false,
+      placed = false;
 
   final IconData icon;
 
@@ -321,6 +336,9 @@ class _Opens {
   /// "app", "folder" and so on.
   final String? kind;
   final bool found;
+
+  /// Whether the line says where its window goes.
+  final bool placed;
 }
 
 class _OpensLine extends StatelessWidget {

@@ -192,6 +192,16 @@ final sceneGapProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 150),
 );
 
+/// Whether the OS lets Watson move other apps' windows; asked again each
+/// time the Scenes page opens, as the user may have allowed it since.
+final mayPlaceWindowsProvider = FutureProvider.autoDispose<bool>((ref) async {
+  try {
+    return await ref.read(windowSwitcherProvider).mayPlace();
+  } on Exception {
+    return true;
+  }
+});
+
 /// Makes the placer for one run of a scene; tests make one that does not
 /// wait on the clock.
 final scenePlacerProvider = Provider<ScenePlacer Function(WindowSwitcher)>(

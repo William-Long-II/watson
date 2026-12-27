@@ -840,10 +840,20 @@ void place_scene_window(Window target, const char* part, int screen) {
     return;
   }
   const auto states = maximised_states(target);
+  const bool full = strcmp(part, "full") == 0;
+  // Already filling that monitor: letting it go and maximising it again
+  // would only make it flicker.
+  if (full && states.first != 0 && states.second != 0 &&
+      place.x + place.width / 2 >= area.x &&
+      place.x + place.width / 2 < area.x + area.width &&
+      place.y + place.height / 2 >= area.y &&
+      place.y + place.height / 2 < area.y + area.height) {
+    return;
+  }
   if (states.first != 0 || states.second != 0) {
     set_maximised(target, false, states);
   }
-  if (strcmp(part, "full") == 0) {
+  if (full) {
     place_window(target, 1 << 8 | 1 << 9, area.x, area.y);
     set_maximised(target, true, all_maximised());
     return;
@@ -855,10 +865,14 @@ void place_scene_window(Window target, const char* part, int screen) {
                area, place);
 }
 
-// The program file a scene's step opens in, as list_windows() names
-// programs: an app's own, or the one the desktop opens a file, folder
-// or link with. Empty when that is not known.
-std::string what_opens(const char* target) {
+// What the window of the program a scene's step opens in may go by: the
+// program file, as list_windows() names programs by path (an app's own,
+// or the one the desktop opens a file, folder or link with), and the
+// window class its desktop file gives, or its id, as list_windows()
+// names them by class: a launcher such as google-chrome, env or snap
+// starts a program of another name. Empty when none is known.
+FlValue* what_opens(const char* target) {
+  FlValue* found = fl_value_new_list();
   GAppInfo* app = nullptr;
   if (g_str_has_suffix(target, ".desktop")) {
     app = G_APP_INFO(g_desktop_app_info_new_from_filename(target));
@@ -873,16 +887,33 @@ std::string what_opens(const char* target) {
       g_free(scheme);
     }
   }
-  if (app == nullptr) return "";
-  std::string found;
+  if (app == nullptr) return found;
   const char* program = g_app_info_get_executable(app);
   char* whole = program != nullptr ? g_find_program_in_path(program) : nullptr;
   if (whole != nullptr) {
     // The list names the program file itself, links followed.
     char* real = realpath(whole, nullptr);
-    found = real != nullptr ? real : whole;
+    fl_value_append_take(found, fl_value_new_string(real != nullptr ? real : whole));
     free(real);
     g_free(whole);
+  }
+  if (G_IS_DESKTOP_APP_INFO(app)) {
+    GDesktopAppInfo* desktop = G_DESKTOP_APP_INFO(app);
+    const char* kind = g_desktop_app_info_get_startup_wm_class(desktop);
+    if (kind != nullptr && kind[0] != '\0') {
+      fl_value_append_take(found, fl_value_new_string(kind));
+    }
+    const char* file = g_desktop_app_info_get_filename(desktop);
+    const char* id = g_app_info_get_id(app);
+    g_autofree gchar* base =
+        id != nullptr ? g_strdup(id)
+                      : (file != nullptr ? g_path_get_basename(file) : nullptr);
+    if (base != nullptr && g_str_has_suffix(base, ".desktop")) {
+      base[strlen(base) - strlen(".desktop")] = '\0';
+    }
+    if (base != nullptr && base[0] != '\0') {
+      fl_value_append_take(found, fl_value_new_string(base));
+    }
   }
   g_object_unref(app);
   return found;
@@ -1020,7 +1051,7 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
     }
   } else if (strcmp(method, "whatOpens") == 0) {
     if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
-      answer = fl_value_new_string(what_opens(fl_value_get_string(args)).c_str());
+      answer = what_opens(fl_value_get_string(args));
     }
   } else if (strcmp(method, "changeWindow") == 0) {
     FlValue* change = is_map ? fl_value_lookup_string(args, "change") : nullptr;

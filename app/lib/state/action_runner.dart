@@ -94,16 +94,19 @@ class ActionRunner {
   /// Opens each thing in [scene] in turn. One that cannot be found is
   /// passed over, so the rest still open. A step that says where its
   /// window goes has that window watched for and placed while the rest
-  /// open; this is done when every window is placed or let be.
+  /// open; this is done when every window is placed or let be. In such a
+  /// scene the other steps' windows are watched for too, so that a step
+  /// with a place does not move a window an earlier step opened.
   Future<void> _start(Scene scene) async {
     final opener = _ref.read(openerProvider);
     final gap = _ref.read(sceneGapProvider);
     final switcher = _ref.read(windowSwitcherProvider);
     final placer = _ref.read(scenePlacerProvider)(switcher);
+    final steps = [for (final line in scene.steps) SceneStep.parse(line)];
+    final places = steps.any((step) => step.place != null);
     final placing = <Future<bool>>[];
     var first = true;
-    for (final line in scene.steps) {
-      final step = SceneStep.parse(line);
+    for (final step in steps) {
       final app = switch (step) {
         OpenApp(:final name) => _ref.read(appsSourceProvider).find(name),
         _ => null,
@@ -124,15 +127,20 @@ class ActionRunner {
       if (place != null && screens > 0 && place.screen > screens) {
         place = ScenePlace(place.part);
       }
-      if (place == null) {
+      if (!places) {
         opener.open(target);
         continue;
       }
       final List<OpenWindow> before;
-      final String? program;
+      final List<String> programs;
       try {
         before = await switcher.windows();
-        program = await switcher.whatOpens(target);
+        programs = [
+          ...await switcher.whatOpens(target),
+          // Windows will not say what a Store app's program is, but its
+          // id names the package the program is in.
+          if (target.toLowerCase().startsWith(r'shell:appsfolder\')) target,
+        ];
       } on Exception {
         // Placing is extra: what the step opens is opened all the same.
         opener.open(target);
@@ -143,7 +151,7 @@ class ActionRunner {
         placer.watch(
           before: before,
           place: place,
-          program: program,
+          programs: programs,
           name: app?.name,
         ),
       );

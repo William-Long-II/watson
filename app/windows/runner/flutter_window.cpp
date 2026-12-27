@@ -491,6 +491,12 @@ HMONITOR SceneMonitor(int screen) {
 // sized.
 void PlaceWindow(HWND target, const std::string& part, int screen) {
   const HMONITOR to = SceneMonitor(screen);
+  // Already filling that monitor: restoring and maximising it again
+  // would only make it flicker.
+  if (part == "full" && IsZoomed(target) &&
+      MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST) == to) {
+    return;
+  }
   WINDOWPLACEMENT place{sizeof(place)};
   if ((IsZoomed(target) || IsIconic(target)) &&
       GetWindowPlacement(target, &place)) {
@@ -1046,17 +1052,25 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           const HWND target = WindowFromId(window->second.LongValue());
-          if (target && IsAppWindow(target)) {
-            PlaceWindow(target, *part, *screen);
-          }
-          result->Success();
+          const std::string to = *part;
+          const int number = *screen;
+          // Moving waits on the other app, which may be busy starting.
+          AnswerOffThread(GetHandle(), std::move(result), [target, to, number] {
+            if (target && IsAppWindow(target)) {
+              PlaceWindow(target, to, number);
+            }
+            return flutter::EncodableValue();
+          });
         } else if (call.method_name() == "whatOpens") {
           const auto* target = std::get_if<std::string>(call.arguments());
           if (!target) {
             result->Error("bad-args", "whatOpens takes a path or address");
             return;
           }
-          result->Success(Text(WhatOpens(Wide(*target))));
+          // A folder on a server that is off can take many seconds.
+          const std::wstring path = Wide(*target);
+          AnswerOffThread(GetHandle(), std::move(result),
+                          [path] { return Text(WhatOpens(path)); });
         } else if (call.method_name() == "listTabs") {
           const auto* ids = std::get_if<flutter::EncodableList>(call.arguments());
           if (!ids) {

@@ -318,6 +318,7 @@ class ChannelWindowSwitcher implements WindowSwitcher {
           title: window['title'] as String,
           program: window['program'] as String,
           path: window['path'] as String,
+          isApp: window['isApp'] == true,
         ),
     ];
   }
@@ -365,10 +366,19 @@ class ChannelWindowSwitcher implements WindowSwitcher {
       });
 
   @override
-  Future<String?> whatOpens(String target) async {
-    final program = await _channel.invokeMethod<String>('whatOpens', target);
-    return program == null || program.isEmpty ? null : program;
+  Future<List<String>> whatOpens(String target) async {
+    // Linux answers a list; Windows and macOS the one program file.
+    final found = await _channel.invokeMethod<Object>('whatOpens', target);
+    return [
+      for (final program in found is List ? found : [found])
+        if (program is String && program.isNotEmpty) program,
+    ];
   }
+
+  @override
+  Future<bool> mayPlace() async =>
+      !Platform.isMacOS ||
+      (await _channel.invokeMethod<bool>('mayPlaceWindows') ?? false);
 
   @override
   Future<void> focusTab(BrowserTab tab) async {

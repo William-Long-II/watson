@@ -308,16 +308,22 @@ class FakeWindowSwitcher implements WindowSwitcher {
       placed.add((windowId, part, screen));
 
   /// What [whatOpens] answers, by target.
-  var programs = <String, String>{};
+  var programs = <String, List<String>>{};
 
   /// Whether [whatOpens] fails, as on an OS that cannot say.
   var whatOpensFails = false;
 
   @override
-  Future<String?> whatOpens(String target) async {
+  Future<List<String>> whatOpens(String target) async {
     if (whatOpensFails) throw PlatformException(code: 'unknown');
-    return programs[target];
+    return programs[target] ?? const [];
   }
+
+  /// What [mayPlace] answers.
+  var mayPlaceWindows = true;
+
+  @override
+  Future<bool> mayPlace() async => mayPlaceWindows;
 
   @override
   Future<List<BrowserTab>> tabs(List<OpenWindow> browsers) async {
@@ -494,6 +500,9 @@ class FakeAppCatalog implements AppCatalog {
   /// A scan waits for this, when a test wants one under way.
   Completer<void>? hold;
 
+  /// Where an app is, by name, for one not in the usual folder.
+  var paths = <String, String>{};
+
   @override
   List<String> folders = const [];
 
@@ -503,7 +512,7 @@ class FakeAppCatalog implements AppCatalog {
     await hold?.future;
     return [
       for (final name in names)
-        AppEntry(name: name, path: 'C:\\apps\\$name.lnk'),
+        AppEntry(name: name, path: paths[name] ?? 'C:\\apps\\$name.lnk'),
     ];
   }
 }

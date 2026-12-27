@@ -10,6 +10,7 @@ import 'package:watson/search/result.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/settings/scenes_page.dart';
 
@@ -21,6 +22,13 @@ const _work = Scene(
   steps: ['Paint', 'https://mail.test/inbox', r'C:\Users\sam\Documents'],
 );
 const _music = Scene(name: 'Music', steps: ['Calc']);
+
+OpenWindow _paint(int id) => OpenWindow(
+  id: id,
+  title: 'Paint $id',
+  program: 'mspaint.exe',
+  path: r'C:\Windows\mspaint.exe',
+);
 
 void main() {
   group('a step', () {
@@ -251,8 +259,12 @@ void main() {
     BarController controller() =>
         container.read(barControllerProvider.notifier);
 
-    Future<void> start({List<Scene> scenes = const [_work, _music]}) async {
+    Future<void> start({
+      List<Scene> scenes = const [_work, _music],
+      Map<String, String> paths = const {},
+    }) async {
       fakes = Fakes(apps: ['Paint', 'Calc', 'Google Chrome'])
+        ..catalog.paths = paths
         ..settings.write(Settings(webOffer: false, scenes: scenes));
       container = ProviderContainer(overrides: fakes.overrides);
       addTearDown(container.dispose);
@@ -289,7 +301,9 @@ void main() {
         path: r'C:\Windows\mspaint.exe',
       );
       fakes.switcher
-        ..programs = {r'C:\apps\Paint.lnk': r'C:\Windows\mspaint.exe'}
+        ..programs = {
+          r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+        }
         ..onLook = (looks) {
           // Paint's window shows on the third look.
           if (looks == 2) fakes.switcher.open = [paint];
@@ -305,16 +319,75 @@ void main() {
       ]);
     });
 
+    test('in a scene with places, a line with none keeps its window from '
+        'a later line', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint', 'Paint @ left']),
+        ],
+      );
+      final from = fakes.switcher.looks;
+      fakes.switcher
+        ..programs = {
+          r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+        }
+        ..onLook = (looks) {
+          // The first line's window shows only once both are waiting.
+          if (looks == from + 4) fakes.switcher.open = [_paint(1)];
+          if (looks == from + 9) {
+            fakes.switcher.open = [_paint(2), _paint(1)];
+          }
+        };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.switcher.placed.toSet(), {(2, ScenePart.left, 0)});
+    });
+
+    test('a Store app is told by its package', () async {
+      const id = r'shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App';
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint @ right']),
+        ],
+        paths: {'Paint': id},
+      );
+      final from = fakes.switcher.looks;
+      fakes.switcher.onLook = (looks) {
+        if (looks == from + 2) {
+          fakes.switcher.open = [
+            const OpenWindow(
+              id: 4,
+              title: 'Untitled - Paint',
+              program: 'mspaint.exe',
+              path:
+                  r'C:\Program Files\WindowsApps\Microsoft.Paint_11.2410.0_'
+                  r'x64__8wekyb3d8bbwe\PaintApp\mspaint.exe',
+            ),
+          ];
+        }
+      };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [id]);
+      expect(fakes.switcher.placed.first, (4, ScenePart.right, 0));
+    });
+
     test('a screen that is not there means the main one', () async {
       await start(
         scenes: const [
           Scene(name: 'Desk', steps: ['Paint @ right screen 3']),
         ],
       );
+      final from = fakes.switcher.looks;
       fakes
         ..screens = 2
         ..switcher.onLook = (looks) {
-          if (looks == 1) {
+          // After the look the step begins with.
+          if (looks == from + 1) {
             fakes.switcher.open = [
               const OpenWindow(id: 7, title: 'P', program: 'Paint', path: ''),
             ];
@@ -570,6 +643,30 @@ void main() {
       await tester.enterText(fields.at(2), 'Paint @ right');
       await tester.pump();
       expect(note, findsOneWidget);
+    });
+
+    testWidgets('a place says when macOS does not let windows be moved', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      fakes.switcher.mayPlaceWindows = false;
+      final note = find.textContaining(
+        'allowed under Accessibility',
+        skipOffstage: false,
+      );
+
+      await tester.enterText(fields.at(2), 'Paint');
+      await tester.pumpAndSettle();
+      expect(note, findsNothing, reason: 'only once a line has a place');
+
+      await tester.enterText(fields.at(2), 'Paint @ right');
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+
+      fakes.switcher.mayPlaceWindows = true;
+      container.invalidate(mayPlaceWindowsProvider);
+      await tester.pumpAndSettle();
+      expect(note, findsNothing, reason: 'nothing to say once allowed');
     });
 
     testWidgets('an app that is not installed is not accepted', (tester) async {

@@ -39,7 +39,7 @@ void main() {
     final placed = await placer.watch(
       before: [other],
       place: const ScenePlace(ScenePart.right, screen: 2),
-      program: _code.toUpperCase(),
+      programs: [_code.toUpperCase()],
     );
 
     expect(placed, isTrue);
@@ -54,24 +54,22 @@ void main() {
       program: 'Discord',
     );
     expect(
-      ScenePlacer.belongsTo(update, r'C:\Users\sam\Discord\Update.exe', null),
+      ScenePlacer.belongsTo(update, [r'C:\Users\sam\Discord\Update.exe'], null),
       isFalse,
     );
-    expect(ScenePlacer.belongsTo(update, null, 'discord'), isTrue);
+    expect(ScenePlacer.belongsTo(update, const [], 'discord'), isTrue);
     expect(
-      ScenePlacer.belongsTo(update, '/opt/discord/Discord', null),
+      ScenePlacer.belongsTo(update, ['/opt/discord/Discord'], null),
       isTrue,
       reason: 'same program file, wherever it is',
     );
     expect(
-      ScenePlacer.belongsTo(
-        _window(2, '/Applications/Safari.app'),
+      ScenePlacer.belongsTo(_window(2, '/Applications/Safari.app'), [
         '/Applications/Safari.app/',
-        null,
-      ),
+      ], null),
       isTrue,
     );
-    expect(ScenePlacer.belongsTo(update, null, null), isTrue);
+    expect(ScenePlacer.belongsTo(update, const [], null), isFalse);
   });
 
   test('another program\'s new window is not taken', () async {
@@ -80,7 +78,7 @@ void main() {
     final placed = await placer.watch(
       before: const [],
       place: _left,
-      program: _code,
+      programs: [_code],
     );
 
     expect(placed, isFalse);
@@ -92,17 +90,26 @@ void main() {
     );
   });
 
-  test('with no new window, the program\'s window in front is taken, '
-      'but not at once', () async {
+  test('with no new window, the program\'s window in front is taken once '
+      'it changes, but not at once', () async {
     final browser = _window(4, _chrome);
     switcher.open = [browser, _window(5, _code)];
     var looksBeforePlacing = 0;
-    switcher.onLook = (looks) => looksBeforePlacing = looks + 1;
+    switcher.onLook = (looks) {
+      // A tab opens in the browser already in front: its title changes.
+      if (looks == 1) {
+        switcher.open = [
+          OpenWindow(id: 4, title: 'New tab', program: '', path: _chrome),
+          _window(5, _code),
+        ];
+      }
+      if (switcher.placed.isEmpty) looksBeforePlacing = looks + 1;
+    };
 
     final placed = await placer.watch(
       before: switcher.open,
       place: _left,
-      program: _chrome,
+      programs: [_chrome],
     );
 
     expect(placed, isTrue);
@@ -114,13 +121,192 @@ void main() {
     );
   });
 
-  test('the window in front is never taken with no program to go by', () async {
-    switcher.open = [_window(4, _chrome)];
+  test('the program\'s window in front is not taken if it was there all '
+      'along: the new one is', () async {
+    final old = _window(1, _code);
+    switcher.open = [old, _window(9, _chrome)];
+    // The new window takes 5 s to show.
+    final at = 5000 ~/ placer.every.inMilliseconds;
+    opensAt(at, [_window(2, _code), old, _window(9, _chrome)]);
 
-    final placed = await placer.watch(before: switcher.open, place: _left);
+    final placed = await placer.watch(
+      before: switcher.open,
+      place: _left,
+      programs: [_code],
+    );
+
+    expect(placed, isTrue);
+    expect(switcher.placed, [(2, ScenePart.left, 0), (2, ScenePart.left, 0)]);
+  });
+
+  test('a window the user goes back to later is not taken', () async {
+    final old = _window(1, _code);
+    final other = _window(9, _chrome);
+    switcher.open = [other, old];
+    final at = 10000 ~/ placer.every.inMilliseconds;
+    opensAt(at, [old, other]);
+
+    final placed = await placer.watch(
+      before: switcher.open,
+      place: _left,
+      programs: [_code],
+    );
 
     expect(placed, isFalse);
     expect(switcher.placed, isEmpty);
+  });
+
+  test('nothing is taken when nothing ties a window to the line', () async {
+    opensAt(1, [_window(5, _chrome)]);
+
+    final placed = await placer.watch(before: const [], place: _left);
+
+    expect(placed, isFalse);
+    expect(switcher.placed, isEmpty);
+    expect(switcher.looks, 0, reason: 'not even looked for');
+  });
+
+  test('an app listed with no window of its own is not taken', () async {
+    // macOS lists an app that is starting as itself, with no window.
+    switcher.onLook = (looks) {
+      if (looks == 1) {
+        switcher.open = [
+          const OpenWindow(
+            id: 2,
+            title: 'Code',
+            program: 'App',
+            path: _code,
+            isApp: true,
+          ),
+        ];
+      }
+      if (looks == 4) switcher.open = [_window(3, _code)];
+    };
+
+    final placed = await placer.watch(
+      before: const [],
+      place: _left,
+      programs: [_code],
+    );
+
+    expect(placed, isTrue);
+    expect(switcher.placed.first, (3, ScenePart.left, 0));
+  });
+
+  test(
+    'a splash screen that goes is passed over for the window after it',
+    () async {
+      switcher.onLook = (looks) {
+        if (looks == 1) switcher.open = [_window(1, _code)];
+        // Gone by the look after the settle.
+        if (looks == 2) switcher.open = const [];
+        if (looks == 4) switcher.open = [_window(2, _code)];
+      };
+
+      final placed = await placer.watch(
+        before: const [],
+        place: _left,
+        programs: [_code],
+      );
+
+      expect(placed, isTrue);
+      expect(switcher.placed, [
+        (1, ScenePart.left, 0),
+        (2, ScenePart.left, 0),
+        (2, ScenePart.left, 0),
+      ]);
+    },
+  );
+
+  test(
+    'lines of one app waiting together get their windows in order',
+    () async {
+      // Neither window shows before the second line begins.
+      switcher.onLook = (looks) {
+        if (looks == 5) switcher.open = [_window(1, _code)];
+        if (looks == 9) switcher.open = [_window(2, _code), _window(1, _code)];
+      };
+
+      final placed = await Future.wait([
+        placer.watch(before: const [], place: _left, programs: [_code]),
+        placer.watch(
+          before: const [],
+          place: const ScenePlace(ScenePart.right),
+          programs: [_code],
+        ),
+      ]);
+
+      expect(placed, [isTrue, isTrue]);
+      expect(switcher.placed.toSet(), {
+        (1, ScenePart.left, 0),
+        (2, ScenePart.right, 0),
+      });
+    },
+  );
+
+  test('a line with no place takes its window, so a later line does not '
+      'move it', () async {
+    switcher.onLook = (looks) {
+      if (looks == 5) switcher.open = [_window(1, _code)];
+      if (looks == 9) switcher.open = [_window(2, _code), _window(1, _code)];
+    };
+
+    final placed = await Future.wait([
+      placer.watch(before: const [], programs: [_code]),
+      placer.watch(before: const [], place: _left, programs: [_code]),
+    ]);
+
+    expect(placed, [isTrue, isTrue]);
+    expect(switcher.placed.toSet(), {(2, ScenePart.left, 0)});
+  });
+
+  test('a Store app\'s window is known by its package', () {
+    const paint = OpenWindow(
+      id: 1,
+      title: 'Untitled - Paint',
+      program: 'mspaint.exe',
+      path:
+          r'C:\Program Files\WindowsApps\Microsoft.Paint_11.2410.281.0_x64__'
+          r'8wekyb3d8bbwe\PaintApp\mspaint.exe',
+    );
+    const id = r'shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App';
+    expect(ScenePlacer.belongsTo(paint, const [id], 'Paint'), isTrue);
+    expect(
+      ScenePlacer.belongsTo(paint, const [
+        r'shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App',
+      ], 'Notepad'),
+      isFalse,
+      reason: 'same publisher, another package',
+    );
+    expect(
+      ScenePlacer.belongsTo(paint, const [
+        r'shell:AppsFolder\Microsoft.Paint_otherpublisher!App',
+      ], null),
+      isFalse,
+    );
+  });
+
+  test('a Linux window is known by the class its desktop file gives', () {
+    const chrome = OpenWindow(
+      id: 1,
+      title: 'New Tab - Google Chrome',
+      program: 'Google-chrome',
+      path: '/opt/google/chrome/chrome',
+    );
+    expect(
+      ScenePlacer.belongsTo(chrome, const [
+        '/opt/google/chrome/google-chrome',
+      ], 'Google Chrome'),
+      isFalse,
+      reason: 'neither the launcher nor the name is the window\'s',
+    );
+    expect(
+      ScenePlacer.belongsTo(chrome, const [
+        '/opt/google/chrome/google-chrome',
+        'google-chrome',
+      ], null),
+      isTrue,
+    );
   });
 
   test('two lines of one app place two windows', () async {
@@ -128,13 +314,13 @@ void main() {
     final first = await placer.watch(
       before: const [],
       place: _left,
-      program: _code,
+      programs: [_code],
     );
     opensAt(switcher.looks + 1, [_window(9, _code), _window(8, _code)]);
     final second = await placer.watch(
       before: const [],
       place: const ScenePlace(ScenePart.right),
-      program: _code,
+      programs: [_code],
     );
 
     expect([first, second], [isTrue, isTrue]);
