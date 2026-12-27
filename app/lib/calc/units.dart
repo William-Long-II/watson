@@ -82,7 +82,7 @@ const _dataPrefixes = ['K', 'M', 'G', 'T', 'P'];
 /// `imperial gallons`. The amount is as short as it can be, so the
 /// `2` of `5 ft2` belongs to the unit.
 final _amountAndUnit = RegExp(
-  r'^(.*?[0-9)%])\s*([a-z°μ][a-z0-9°/μ²]*(?: [a-z][a-z0-9/²]*)*)$',
+  r'^(.*?[0-9)%])\s*([a-z°μ][a-z0-9°/μ²³]*(?: [a-z][a-z0-9/²³]*)*)$',
 );
 
 enum _Measure {

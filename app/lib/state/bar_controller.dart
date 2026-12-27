@@ -732,7 +732,8 @@ class BarController extends Notifier<BarState> {
     // What is typed for a field may be private: it is neither kept to
     // put back nor counted.
     if (action is FillField) return _fill();
-    if (result.remembered && action is! Forget) {
+    // Moving a file to the bin is not using it.
+    if (result.remembered && action is! Forget && action is! TrashPath) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
     if (action is! ShowQuery &&
