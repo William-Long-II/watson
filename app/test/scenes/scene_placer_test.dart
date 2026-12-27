@@ -331,4 +331,88 @@ void main() {
       (9, ScenePart.right, 0),
     ]);
   });
+
+  test(
+    'a slow first window of one app is not taken by the line after it',
+    () async {
+      const right = ScenePlace(ScenePart.right);
+      // The first window shows at any time from about 3 s to 6 s; the
+      // lines look in turn, so each look number is one line's look.
+      for (var at = 22; at <= 48; at++) {
+        final switcher = FakeWindowSwitcher();
+        final placer = ScenePlacer(switcher, wait: (time) async {});
+        switcher.onLook = (looks) {
+          if (looks == at) switcher.open = [_window(1, _code)];
+          if (looks == at + 20) {
+            switcher.open = [_window(2, _code), _window(1, _code)];
+          }
+        };
+
+        final placed = await Future.wait([
+          placer.watch(before: const [], place: _left, programs: [_code]),
+          placer.watch(before: const [], place: right, programs: [_code]),
+        ]);
+
+        expect(placed, [isTrue, isTrue], reason: 'window shown at look $at');
+        expect(switcher.placed.toSet(), {
+          (1, ScenePart.left, 0),
+          (2, ScenePart.right, 0),
+        }, reason: 'window shown at look $at');
+      }
+    },
+  );
+
+  test('a slow first window of a line with no place is not moved by the '
+      'line after it', () async {
+    for (var at = 22; at <= 48; at++) {
+      final switcher = FakeWindowSwitcher();
+      final placer = ScenePlacer(switcher, wait: (time) async {});
+      switcher.onLook = (looks) {
+        if (looks == at) switcher.open = [_window(1, _code)];
+        if (looks == at + 20) {
+          switcher.open = [_window(2, _code), _window(1, _code)];
+        }
+      };
+
+      await Future.wait([
+        placer.watch(before: const [], programs: [_code]),
+        placer.watch(before: const [], place: _left, programs: [_code]),
+      ]);
+
+      expect(switcher.placed.toSet(), {
+        (2, ScenePart.left, 0),
+      }, reason: 'window shown at look $at');
+    }
+  });
+
+  test('two apps already open are both placed when brought forward', () async {
+    const spotify = r'C:\Programs\Spotify\Spotify.exe';
+    const slack = r'C:\Programs\Slack\slack.exe';
+    final other = _window(9, _chrome);
+    final first = _window(1, spotify);
+    final second = _window(2, slack);
+    switcher.open = [other, first, second];
+    final beforeFirst = switcher.open;
+    // The first line brings Spotify forward; the second, Slack.
+    final beforeSecond = [first, other, second];
+    switcher.open = beforeSecond;
+    switcher.onLook = (looks) {
+      if (looks == 1) switcher.open = [second, first, other];
+    };
+
+    final placed = await Future.wait([
+      placer.watch(before: beforeFirst, place: _left, programs: [spotify]),
+      placer.watch(
+        before: beforeSecond,
+        place: const ScenePlace(ScenePart.right),
+        programs: [slack],
+      ),
+    ]);
+
+    expect(placed, [isTrue, isTrue]);
+    expect(switcher.placed.toSet(), {
+      (1, ScenePart.left, 0),
+      (2, ScenePart.right, 0),
+    });
+  });
 }

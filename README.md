@@ -14,7 +14,9 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   and put each window where it goes: end a line with `@ left`,
   `@ right`, `@ full` or `@ centre`, and `screen 2` to choose a screen
   (`Visual Studio Code @ left screen 2`); a screen that is not there
-  means the main one
+  means the main one. A page that opens as a tab in a browser already
+  open takes the browser's next new window, so put a browser line
+  with a place before the pages
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 

@@ -27,8 +27,9 @@ class ScenePlacer {
   final Duration within;
 
   /// From [frontAfter] until [frontUntil] with no new window, the
-  /// program's window in front is taken instead if it came to the front
-  /// or changed its title since the step began: a link opened as a tab
+  /// program's most recent window, if it was open before the step, is
+  /// taken instead if it came ahead of the window in front then or
+  /// changed its title since the step began: a link opened as a tab
   /// in a browser that was already open, or an app with one window
   /// brought forward. Not before, as a new window may still come; not
   /// after, as by then the user may have gone back to it themselves.
@@ -88,6 +89,7 @@ class ScenePlacer {
     bool Function(OpenWindow) wants,
   ) async {
     final was = before.firstOrNull;
+    final titles = {for (final window in before) window.id: window.title};
     for (var waited = Duration.zero; waited < within; waited += every) {
       await _wait(every);
       final now = await _switcher.windows();
@@ -108,12 +110,21 @@ class ScenePlacer {
           place != null &&
           late >= frontAfter &&
           late < frontUntil) {
-        if (now.firstOrNull case final front?
-            when !front.isApp &&
-                !_claimed.contains(front.id) &&
-                belongsTo(front, programs, name) &&
-                (front.id != was?.id || front.title != was?.title)) {
-          found = front;
+        // Only a window open before the step: a new one is for the steps
+        // waiting, in the order they began. The program's first window
+        // counts if it is now ahead of the one in front before the step,
+        // or has a new title.
+        final mine = now
+            .where(
+              (window) => !window.isApp && belongsTo(window, programs, name),
+            )
+            .firstOrNull;
+        if (mine != null &&
+            titles.containsKey(mine.id) &&
+            !_claimed.contains(mine.id)) {
+          final wasAt = now.indexWhere((window) => window.id == was?.id);
+          final forward = mine.id != was?.id && now.indexOf(mine) < wasAt;
+          if (forward || titles[mine.id] != mine.title) found = mine;
         }
       }
       if (found == null) continue;
