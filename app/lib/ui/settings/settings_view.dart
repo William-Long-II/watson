@@ -566,10 +566,14 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
               title: 'Keep clipboard history',
               detail:
                   'Remembers the last ${ClipboardHistory.limit} things you '
-                  'copy; type ${keywords[Keyword.clipboard]} to find them. '
-                  'Copies an app marks as private, as password managers '
-                  'do, are skipped, and so are copies made in the apps '
-                  'listed below.',
+                  'copy; type ${keywords[Keyword.clipboard]} to find them.',
+              // Under the row, at its full width: as part of the detail
+              // it was cut off after two lines.
+              note: keepClipboard
+                  ? 'Copies an app marks as private, as password managers '
+                        'do, are skipped, and so are copies made in the apps '
+                        'listed below.'
+                  : null,
               control: SettingsSwitch(
                 label: 'Keep clipboard history',
                 value: keepClipboard,

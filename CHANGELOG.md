@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the folders files and notes are found in, the clipboard history,
   notes and browser history stay on each computer.
 
+### Fixed
+
+- **What clipboard history skips is shown whole (#287)** - In Settings,
+  the line under "Keep clipboard history" was cut off after two lines,
+  so the part saying which copies are skipped never showed. It now
+  shows in full under the row.
+
 ## [2.7.0] - 2026-12-27
 
 ### Added
