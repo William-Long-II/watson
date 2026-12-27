@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **What clipboard history skips is shown whole (#287)** - In Settings,
+  the line under "Keep clipboard history" was cut off after two lines,
+  so the part saying which copies are skipped never showed. It now
+  shows in full under the row.
+
 ### Added
 
 - **System controls (#191)** - Mute Sound, Unmute Sound, Volume Up and
