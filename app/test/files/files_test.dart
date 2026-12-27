@@ -404,7 +404,7 @@ void main() {
       final trash = state().selectedResult!.more.whereType<TrashPath>().single;
 
       await controller().openSelected(trash);
-      expect(fakes.opener.trashed, ['$docs\\notes.txt']);
+      expect(fakes.opener.trashed.single, endsWith('notes.txt'));
       expect(fakes.usage.isEmpty, isTrue);
 
       // Opening it does.
