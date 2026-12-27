@@ -1,9 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../clipboard/unrecorded_apps.dart';
 import '../../state/settings.dart';
 import 'controls.dart';
+
+/// Whether the list is shown on Linux, where an app running natively
+/// on Wayland is not named to Watson; tests set it to see either.
+@visibleForTesting
+bool unrecordedOnLinux = Platform.isLinux;
 
 /// The apps whose copies the clipboard history never records, with the
 /// means to add one, remove one, or go back to the usual list.
@@ -14,6 +21,12 @@ class UnrecordedAppsGroup extends ConsumerStatefulWidget {
   ConsumerState<UnrecordedAppsGroup> createState() =>
       _UnrecordedAppsGroupState();
 }
+
+/// Watson asks X11 which window has the keyboard, which a Wayland
+/// window is not, so its copies cannot be told apart.
+const _wayland =
+    'Apps running natively on Wayland can\'t be recognised, so copies '
+    'from them may still be recorded.';
 
 class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
   final _name = TextEditingController();
@@ -64,6 +77,7 @@ class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
         SettingsRow(
           title: 'Add an app',
           detail: 'As its window or program is named, such as "KeePassXC".',
+          note: unrecordedOnLinux ? _wayland : null,
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
