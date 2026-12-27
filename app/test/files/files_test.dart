@@ -398,6 +398,21 @@ void main() {
       },
     );
 
+    test('moving a file to the bin does not count as using it', () async {
+      await start();
+      controller().setQuery('notes');
+      final trash = state().selectedResult!.more.whereType<TrashPath>().single;
+
+      await controller().openSelected(trash);
+      expect(fakes.opener.trashed.single, endsWith('notes.txt'));
+      expect(fakes.usage.isEmpty, isTrue);
+
+      // Opening it does.
+      controller().setQuery('notes');
+      await controller().openSelected();
+      expect(fakes.usage.isEmpty, isFalse);
+    });
+
     test(
       'Tab walks into a folder and Shift+Tab back out',
       testOn: 'windows',

@@ -317,11 +317,19 @@ final class ForgetCopy extends Forget {
 
 /// Pins a clipboard entry to the top of the history, or unpins it.
 final class PinCopy extends ResultAction {
-  const PinCopy(this.entry);
+  const PinCopy(this.entry, {this.drops = false});
   final ClipboardEntry entry;
+
+  /// Whether unpinning deletes the entry at once, as it is too old or
+  /// past a limit, so Unpin asks first.
+  final bool drops;
 
   @override
   String get label => entry.pinned ? 'Unpin' : 'Pin';
+
+  @override
+  String? get confirm =>
+      entry.pinned && drops ? 'Enter again to unpin and delete it' : null;
 }
 
 /// Marks a clipboard entry to be pasted with the others marked, or

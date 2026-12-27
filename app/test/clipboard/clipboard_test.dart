@@ -815,6 +815,63 @@ void main() {
       expect(open().entries, isEmpty);
     });
 
+    group('Unpin asks first when it would delete the entry', () {
+      PinCopy unpin(ClipboardHistory history) =>
+          ClipboardSource(history)
+              .search('cb')
+              .first
+              .more
+              .whereType<PinCopy>()
+              .single;
+
+      test('copied more than a month ago', () {
+        final history = open()..addText('old');
+        history.togglePin(history.entries.single);
+        clock = clock.add(const Duration(days: 29));
+        expect(history.unpinDrops(history.entries.single), isFalse);
+        expect(unpin(history).confirm, isNull);
+
+        clock = clock.add(const Duration(days: 2));
+        expect(history.unpinDrops(history.entries.single), isTrue);
+        expect(unpin(history).confirm, 'Enter again to unpin and delete it');
+      });
+
+      test('with the hundred kept all newer', () {
+        final history = open()..addText('first');
+        history.togglePin(history.entries.single);
+        for (var i = 0; i < ClipboardHistory.limit - 1; i++) {
+          history.addText('copy $i');
+        }
+        expect(unpin(history).confirm, isNull);
+
+        history.addText('one more');
+        expect(unpin(history).confirm, isNotNull);
+      });
+
+      test('with the twenty pictures kept all newer', () {
+        final history = open()
+          ..addImage(Uint8List.fromList([137, 80, 78, 71, 255]), 10, 10);
+        history.togglePin(history.entries.single);
+        for (var i = 0; i < ClipboardHistory.imageLimit - 1; i++) {
+          history.addImage(Uint8List.fromList([137, 80, 78, 71, i]), 10, 10);
+        }
+        expect(unpin(history).confirm, isNull);
+
+        history.addImage(Uint8List.fromList([137, 80, 78, 71, 254]), 10, 10);
+        expect(unpin(history).confirm, isNotNull);
+      });
+
+      test('Pin never asks, nor does an entry no longer here', () {
+        final history = open()..addText('old');
+        clock = clock.add(const Duration(days: 29));
+        expect(unpin(history).confirm, isNull);
+        final entry = history.entries.single;
+        history.togglePin(entry);
+        clock = clock.add(const Duration(days: 2));
+        expect(history.unpinDrops(entry), isFalse);
+      });
+    });
+
     test('emptying can keep what is pinned, or not', () {
       final history = open()
         ..addText('pinned')
@@ -965,6 +1022,23 @@ void main() {
         expect(state().selected, 2);
         expect(fakes.history.entries.every((e) => !e.pinned), isTrue);
       });
+
+      test(
+        'unpinning that deletes leaves the highlight in its place',
+        () async {
+          fakes.history.togglePin(fakes.history.entries.last);
+          clock = clock.add(const Duration(days: 31));
+          fakes.history.addText('today');
+          controller().setQuery('cb');
+          expect(pin().confirm, isNotNull);
+
+          await controller().openSelected(pin());
+
+          expect(fakes.history.entries.map((e) => e.text), ['today']);
+          expect(state().selected, 0);
+          expect(state().selectedResult!.title, 'today');
+        },
+      );
 
       test('turning the history off forgets the pinned too', () async {
         fakes.history.togglePin(fakes.history.entries.first);
