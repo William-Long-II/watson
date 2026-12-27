@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gb, Tb and Pb, and Kib to Pib, now get no answer rather than a wrong
   one. Written all in lower case, as in "100 mb to kb", they are still
   read as bytes.
+- **Never recorded from says what it cannot see on Linux (#282)** - On
+  Linux, Watson learns which app a copy came from through X11, so an
+  app running natively on Wayland is not named and "Never recorded
+  from" cannot skip it. Settings now says so there. Apps under XWayland
+  are still recognised.
 
 ## [2.6.0] - 2026-12-25
 

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -587,6 +588,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(apps(), [...usualUnrecordedApps, 'Vault', 'Strongbox Beta']);
   });
+
+  for (final linux in [true, false]) {
+    testWidgets('apps never recorded from warn of Wayland '
+        '${linux ? 'on Linux' : 'only on Linux'}', (tester) async {
+      unrecordedOnLinux = linux;
+      addTearDown(() => unrecordedOnLinux = Platform.isLinux);
+      await pumpSettings(tester);
+
+      final wayland = find.textContaining(
+        "Apps running natively on Wayland can't be recognised, so "
+        'copies from them may still be recorded.',
+      );
+      expect(wayland, linux ? findsOneWidget : findsNothing);
+      if (linux) {
+        // Shown whole, not cut off after the row's two lines of detail.
+        final paragraph = tester.renderObject<RenderParagraph>(wayland);
+        expect(paragraph.didExceedMaxLines, isFalse);
+      }
+      expect(find.textContaining('such as "KeePassXC".'), findsOneWidget);
+    });
+  }
 
   testWidgets('the list says when it has nothing, and when it is as usual', (
     tester,
