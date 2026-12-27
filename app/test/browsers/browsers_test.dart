@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,8 +15,10 @@ import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/web/web_search.dart';
 
 import '../support/fakes.dart';
+import 'sqlite_writer.dart';
 
 BrowserPage page(String title, String url, [int? day]) => BrowserPage(
   title: title,
@@ -121,7 +124,7 @@ void main() {
         history: true,
       );
 
-      expect(read.bookmarks.single.title, 'News');
+      expect(read!.bookmarks.single.title, 'News');
       expect(read.history, isEmpty);
       expect(
         readBrowserFile(
@@ -129,7 +132,7 @@ void main() {
           file.path,
           bookmarks: false,
           history: true,
-        ).bookmarks,
+        )!.bookmarks,
         isEmpty,
       );
     });
@@ -262,8 +265,7 @@ void main() {
     test('Chrome history is read, the latest first', () {
       final file = p.join(temp.path, 'History');
       run(file, [
-        'CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, '
-            'visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER)',
+        _chromeUrls,
         "INSERT INTO urls VALUES (1, 'https://old.example/', 'Old', 1, "
             '${chromeTime(DateTime(2026, 1, 1))}, 0)',
         "INSERT INTO urls VALUES (2, 'https://new.example/', '', 3, "
@@ -283,7 +285,7 @@ void main() {
       );
 
       expect(
-        [for (final page in read.history) (page.title, page.visited)],
+        [for (final page in read!.history) (page.title, page.visited)],
         [
           ('https://new.example/', DateTime(2026, 12, 1)),
           ('Old', DateTime(2026, 1, 1)),
@@ -323,7 +325,7 @@ void main() {
       );
 
       expect(
-        [for (final page in read.bookmarks) (page.title, page.url)],
+        [for (final page in read!.bookmarks) (page.title, page.url)],
         [
           ('Read later', 'https://unvisited.example/'),
           ('https://mozilla.org/', 'https://mozilla.org/'),
@@ -337,12 +339,12 @@ void main() {
           bookmarks: true,
           history: false,
           sqlite: sqlite,
-        ).history,
+        )!.history,
         isEmpty,
       );
     }, skip: skip);
 
-    test('a file that is not a database gives nothing', () {
+    test('a file that is not a database cannot be read', () {
       final file = write(p.join(temp.path, 'History'), 'not a database');
 
       final read = readBrowserFile(
@@ -353,11 +355,10 @@ void main() {
         sqlite: sqlite,
       );
 
-      expect(read.bookmarks, isEmpty);
-      expect(read.history, isEmpty);
+      expect(read, isNull);
     }, skip: skip);
 
-    test('a file that is not there gives nothing', () {
+    test('a file that is not there cannot be read', () {
       final read = readBrowserFile(
         BrowserFamily.firefox,
         p.join(temp.path, 'places.sqlite'),
@@ -366,9 +367,102 @@ void main() {
         sqlite: sqlite,
       );
 
-      expect(read.bookmarks, isEmpty);
-      expect(read.history, isEmpty);
+      expect(read, isNull);
     }, skip: skip);
+
+    test('an empty history is read as empty, not as a failure', () {
+      final file = p.join(temp.path, 'History');
+      run(file, [_chromeUrls]);
+
+      final read = readBrowserFile(
+        BrowserFamily.chrome,
+        file,
+        bookmarks: true,
+        history: true,
+        sqlite: sqlite,
+      );
+
+      expect(read, isNotNull);
+      expect(read!.history, isEmpty);
+    }, skip: skip);
+
+    /// The browser's connection, held open as it is while it runs.
+    SqliteWriter browser(String file) {
+      final writer = SqliteWriter.open(file)!;
+      addTearDown(writer.close);
+      return writer;
+    }
+
+    test('visits still in the write-ahead log are read', () {
+      final file = p.join(temp.path, 'History');
+      browser(file).run(
+        'PRAGMA journal_mode = WAL; $_chromeUrls; '
+        "INSERT INTO urls VALUES (1, 'https://new.example/', 'New', 1, "
+        '${chromeTime(DateTime(2026, 12, 1))}, 0);',
+      );
+      // Not yet folded into the file, as while the browser runs.
+      expect(File('$file-wal').lengthSync(), greaterThan(0));
+
+      final read = readBrowserFile(
+        BrowserFamily.chrome,
+        file,
+        bookmarks: true,
+        history: true,
+        sqlite: sqlite,
+      );
+
+      expect([for (final page in read!.history) page.title], ['New']);
+      expect(temp.listSync().map((entry) => p.basename(entry.path)).toSet(), {
+        'History',
+        'History-wal',
+        'History-shm',
+      });
+    }, skip: skip);
+
+    test('a change the browser is part way through is not read', () {
+      final file = p.join(temp.path, 'History');
+      final writer = browser(file)
+        ..run(
+          '$_chromeUrls; '
+          'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n '
+          'WHERE i < 3000) INSERT INTO urls SELECT i, '
+          "'https://page.example/' || i, 'Kept', 1, "
+          '${chromeTime(DateTime(2026, 12, 1))} + i, 0 FROM n;',
+        );
+      // A change too big for the cache spills into the file itself,
+      // with the pages it replaced in the journal.
+      writer.run(
+        'PRAGMA cache_size = 10; BEGIN; '
+        "UPDATE urls SET title = 'Half written';",
+      );
+      expect(File('$file-journal').existsSync(), isTrue);
+
+      final read = readBrowserFile(
+        BrowserFamily.chrome,
+        file,
+        bookmarks: true,
+        history: true,
+        sqlite: sqlite,
+      );
+
+      expect(read!.history, hasLength(historyLimit));
+      expect({for (final page in read.history) page.title}, {'Kept'});
+      writer.run('ROLLBACK;');
+    }, skip: skip);
+
+    test('a file changes when its write-ahead log does', () {
+      final file = File(p.join(temp.path, 'places.sqlite'))
+        ..writeAsStringSync('')
+        ..setLastModifiedSync(DateTime(2026, 12, 1));
+      expect(lastChanged(file.path), DateTime(2026, 12, 1));
+
+      File('${file.path}-wal')
+        ..writeAsStringSync('')
+        ..setLastModifiedSync(DateTime(2026, 12, 2));
+
+      expect(lastChanged(file.path), DateTime(2026, 12, 2));
+      expect(lastChanged(p.join(temp.path, 'History')), isNull);
+    });
   });
 
   group('the source', () {
@@ -377,11 +471,13 @@ void main() {
     late Map<String, PagesRead> files;
     late DateTime changed;
     late List<String> reads;
+    late Set<String> failing;
     late BrowsersSource source;
 
     setUp(() {
       changed = DateTime(2026);
       reads = [];
+      failing = {};
       files = {
         chrome.bookmarksFile: (
           bookmarks: [
@@ -409,6 +505,7 @@ void main() {
         () => [chrome, firefox],
         read: (family, file, {required bookmarks, required history}) async {
           reads.add(file);
+          if (failing.contains(file)) return null;
           final pages = files[file]!;
           return (
             bookmarks: bookmarks ? pages.bookmarks : <BrowserPage>[],
@@ -424,7 +521,7 @@ void main() {
     ];
 
     test('finds bookmarks by title, each address once', () async {
-      await source.refresh();
+      await source.read();
 
       final found = source.search('github');
 
@@ -438,7 +535,7 @@ void main() {
     });
 
     test('finds a bookmark by its address too, lighting nothing', () async {
-      await source.refresh();
+      await source.read();
 
       final found = source.search('flutter.dev').single;
 
@@ -447,14 +544,14 @@ void main() {
     });
 
     test('one letter finds no bookmark, nor does history alone', () async {
-      await source.refresh();
+      await source.read();
 
       expect(source.search('g'), isEmpty);
       expect(source.search('weather'), isEmpty);
     });
 
     test('lists history under its keyword, the latest first', () async {
-      await source.refresh();
+      await source.read();
 
       final listed = source.search('h ');
 
@@ -470,7 +567,7 @@ void main() {
     });
 
     test('history is found by words in the title or address', () async {
-      await source.refresh();
+      await source.read();
 
       expect(titles('h pull'), ['Pull requests']);
       expect(titles('h soup'), ['Recipes']);
@@ -479,7 +576,7 @@ void main() {
     });
 
     test('says so when no page has the words', () async {
-      await source.refresh();
+      await source.read();
 
       final none = source.search('h zebra').single;
 
@@ -490,7 +587,7 @@ void main() {
 
     test('says so when there is no history', () async {
       files.clear();
-      await source.refresh();
+      await source.read();
 
       expect(titles('h '), ['No browser history was found']);
     });
@@ -502,7 +599,7 @@ void main() {
           for (var i = 0; i < 80; i++) page('Page $i', 'https://e.example/$i'),
         ],
       );
-      await source.refresh();
+      await source.read();
 
       expect(source.search('h page'), hasLength(BrowsersSource.listed));
     });
@@ -515,13 +612,13 @@ void main() {
         ],
         history: const [],
       );
-      await source.refresh();
+      await source.read();
 
       expect(source.search('report'), hasLength(BrowsersSource.shown));
     });
 
     test('answers to a keyword the user chose', () async {
-      await source.refresh();
+      await source.read();
       source.keyword = 'hi';
 
       expect(titles('hi weather'), ['Weather']);
@@ -529,10 +626,10 @@ void main() {
     });
 
     test('reads again only the files that changed', () async {
-      await source.refresh();
+      await source.read();
       expect(reads, hasLength(3));
 
-      await source.refresh();
+      await source.read();
       expect(reads, hasLength(3));
 
       changed = DateTime(2027);
@@ -540,18 +637,56 @@ void main() {
         bookmarks: [page('Maps', 'https://maps.example/')],
         history: const [],
       );
-      await source.refresh();
+      await source.read();
 
       expect(reads, hasLength(6));
       expect(titles('maps'), ['Maps']);
       expect(titles('flutter'), isEmpty);
     });
 
-    test('forgets a profile that is gone', () async {
+    test('a file that cannot be read keeps what it gave, '
+        'and is read again next time', () async {
+      await source.read();
+      expect(titles('h weather'), ['Weather']);
+
+      // Changed, then locked as it is read.
+      changed = DateTime(2027);
+      failing.add(chrome.historyFile);
+      await source.read();
+      expect(titles('h weather'), ['Weather']);
+
+      // The lock gone, it is read again though its time is the same.
+      failing.clear();
+      files[chrome.historyFile] = (
+        bookmarks: const [],
+        history: [page('Maps', 'https://maps.example/', 24)],
+      );
+      await source.read();
+      expect(titles('h weather'), isNot(contains('Weather')));
+      expect(titles('h maps'), ['Maps']);
+    });
+
+    test('a file that cannot be read at first is read again', () async {
+      failing.add(chrome.historyFile);
+      await source.read();
+      expect(titles('h weather'), isNot(contains('Weather')));
+
+      failing.clear();
+      await source.read();
+      expect(titles('h weather'), ['Weather']);
+    });
+
+    test('refresh reads nothing, so launch need not wait', () async {
       await source.refresh();
 
+      expect(reads, isEmpty);
+    });
+
+    test('forgets a profile that is gone', () async {
+      await source.read();
+
       files.remove(firefox.historyFile);
-      await source.refresh();
+      await source.read();
 
       expect(titles('h '), ['Weather', 'Pull requests']);
       expect(titles('github').single, 'GitHub');
@@ -561,7 +696,7 @@ void main() {
       source
         ..bookmarks = false
         ..history = false;
-      await source.refresh();
+      await source.read();
 
       expect(reads, isEmpty);
       expect(source.search('github'), isEmpty);
@@ -571,7 +706,7 @@ void main() {
 
     test('without history, its files are not read', () async {
       source.history = false;
-      await source.refresh();
+      await source.read();
 
       expect(reads, [chrome.bookmarksFile, firefox.historyFile]);
       expect(source.search('h '), isEmpty);
@@ -579,7 +714,7 @@ void main() {
 
       source.history = true;
       expect(source.readAsAsked, isFalse);
-      await source.refresh();
+      await source.read();
       expect(titles('h weather'), ['Weather']);
     });
   });
@@ -612,6 +747,34 @@ void main() {
       addTearDown(container.dispose);
       await controller().start();
     }
+
+    test('the apps are shown without waiting for the browsers', () async {
+      now = DateTime(2026, 12, 25, 9);
+      fakes = Fakes(apps: ['GitHub Desktop'], now: () => now)
+        ..browserProfiles.add(chrome)
+        ..browserFiles[chrome.bookmarksFile] = (
+          bookmarks: [page('GitHub', 'https://github.com/')],
+          history: const [],
+        )
+        ..browserHold = Completer<void>();
+      container = ProviderContainer(overrides: fakes.overrides);
+      addTearDown(container.dispose);
+
+      final started = controller().start();
+      await pumpEventQueue();
+      expect(state().indexing, isFalse);
+      controller().setQuery('github');
+      expect(state().results.map((result) => result.kind), [ResultKind.app]);
+      expect(fakes.browserReads, 1);
+
+      fakes.browserHold!.complete();
+      await started;
+      controller().setQuery('github');
+      expect(state().results.map((result) => result.kind), [
+        ResultKind.app,
+        ResultKind.bookmark,
+      ]);
+    });
 
     test('a bookmark comes after the app, under its heading', () async {
       await start();
@@ -704,6 +867,56 @@ void main() {
       expect(keywords.problem(Keyword.notes, 'h'), contains('browser history'));
       expect(keywords.change(Keyword.history, 'hi')[Keyword.history], 'hi');
     });
+
+    Settings reread(Map<String, Object?> json) =>
+        Settings.fromJson(jsonDecode(jsonEncode(json)) as Map<String, Object?>);
+
+    test('a web search the user had on h keeps it', () async {
+      final saved = reread({
+        ...const Settings().toJson(),
+        'webSearches': [
+          const WebSearch(
+            name: 'Hoogle',
+            keyword: 'h',
+            url: 'https://hoogle.example/?q={query}',
+          ).toJson(),
+        ],
+      });
+      expect(saved.keywords[Keyword.history], 'hi');
+      // Kept, so it does not move again.
+      expect(reread(saved.toJson()).keywords[Keyword.history], 'hi');
+
+      await start(settings: saved);
+      controller().setQuery('h foo');
+      expect(state().results.first.title, contains('Hoogle'));
+      controller().setQuery('hi weather');
+      expect(state().results.single.title, 'Weather');
+    });
+
+    test('a list the user moved to h keeps it', () {
+      final saved = reread({
+        ...const Settings().toJson(),
+        'keywords': {'notes': 'h'},
+      });
+      expect(saved.keywords[Keyword.notes], 'h');
+      expect(saved.keywords[Keyword.history], 'hi');
+
+      final both = reread({
+        ...const Settings().toJson(),
+        'keywords': {'notes': 'h', 'windows': 'hi'},
+      });
+      expect(
+        (both.keywords[Keyword.windows], both.keywords[Keyword.history]),
+        ('hi', 'hist'),
+      );
+    });
+
+    test('with h free, history has it', () {
+      final saved = reread(const Settings().toJson());
+
+      expect(saved.keywords[Keyword.history], 'h');
+      expect(saved.keywords.isStandard, isTrue);
+    });
   });
 
   test('the profiles provider finds none until the app says where', () {
@@ -719,3 +932,7 @@ void main() {
     expect(container.read(browserProfilesProvider)(), isEmpty);
   });
 }
+
+const _chromeUrls =
+    'CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, '
+    'visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER)';

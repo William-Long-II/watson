@@ -69,6 +69,8 @@ depends=$(cd "$staging/shlibs" && dpkg-shlibdeps -O --ignore-missing-info \
   | sed -n 's/^shlibs:Depends=//p')
 [ -n "$depends" ] || { echo "dpkg-shlibdeps named no libraries" >&2; exit 1; }
 
+# libsqlite3-0 is opened only as browser history is read, so
+# dpkg-shlibdeps cannot see it.
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: watson-launcher
 Version: $version
@@ -78,7 +80,7 @@ Architecture: amd64
 Maintainer: William-Long-II <William-Long-II@users.noreply.github.com>
 Installed-Size: $(du -sk "$root/opt" "$root/usr" | awk '{ sum += $1 } END { print sum }')
 Depends: $depends
-Recommends: xdg-utils, libglib2.0-bin, dbus
+Recommends: xdg-utils, libglib2.0-bin, dbus, libsqlite3-0
 Homepage: https://github.com/William-Long-II/watson
 Description: Keyboard launcher
  Watson opens apps, files and windows, and runs commands, from a bar

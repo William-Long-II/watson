@@ -71,17 +71,34 @@ class Keywords {
 
   /// Anything not understood, or that would give two lists one
   /// keyword, keeps Watson's own.
-  factory Keywords.fromJson(Object? json) {
-    var keywords = const Keywords();
-    if (json is! Map) return keywords;
+  ///
+  /// Browser history came later than the rest, so what the user had
+  /// before wins: a list they moved to its keyword, or one in [taken]
+  /// (their web searches, snippets and the like). History then starts
+  /// on the first of [historyKeywords] that is free.
+  factory Keywords.fromJson(Object? json, {Set<String> taken = const {}}) {
+    final saved = json is Map ? json : const {};
+    // Out of the way while the older lists take what they chose.
+    var keywords = const Keywords({Keyword.history: ' '});
     for (final keyword in Keyword.values) {
-      final value = json[keyword.name];
+      final value = saved[keyword.name];
       if (value is! String) continue;
       final changed = keywords.change(keyword, value);
       if (keywords.problem(keyword, value) == null) keywords = changed;
     }
-    return keywords;
+    if (keywords[Keyword.history] != ' ') return keywords;
+    final inUse = {...keywords.all, ...taken};
+    return keywords.change(
+      Keyword.history,
+      historyKeywords.firstWhere(
+        (value) => !inUse.contains(value),
+        orElse: () => historyKeywords.last,
+      ),
+    );
   }
+
+  /// The keywords browser history starts on, the first that is free.
+  static const historyKeywords = ['h', 'hi', 'hist', 'history'];
 
   @override
   bool operator ==(Object other) =>

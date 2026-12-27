@@ -109,10 +109,11 @@ typedef PagesRead = ({List<BrowserPage> bookmarks, List<BrowserPage> history});
 
 /// Reads [file] of a profile of [family]: bookmarks if [bookmarks],
 /// history if [history]. A database is read from a copy, since the
-/// browser holds its own open and may have locked it. Anything that
-/// cannot be read gives nothing; it runs off the UI thread, so it
-/// never throws.
-PagesRead readBrowserFile(
+/// browser holds its own open and may have locked it. Null when the
+/// file could not be read, as while it is locked, so that what was
+/// known is kept; none when there is nothing to read it with. It runs
+/// off the UI thread, so it never throws.
+PagesRead? readBrowserFile(
   BrowserFamily family,
   String file, {
   required bool bookmarks,
@@ -149,19 +150,23 @@ PagesRead readBrowserFile(
       );
     });
   } on Object {
-    return none;
+    return null;
   }
 }
 
-/// [read] given a copy of the database at [file], with its write-ahead
-/// log if it has one, so the latest visits are there too.
+/// [read] given a copy of the database at [file], with what SQLite
+/// keeps beside it: the write-ahead log, so the latest visits are
+/// there too, and the rollback journal, so a change the browser is
+/// part way through writing is undone in the copy, not read half done.
 T _fromCopy<T>(String file, T Function(String copy) read) {
   final folder = Directory.systemTemp.createTempSync('watson-browser-');
   try {
     final copy = p.join(folder.path, p.basename(file));
     File(file).copySync(copy);
-    final log = File('$file-wal');
-    if (log.existsSync()) log.copySync('$copy-wal');
+    for (final end in const ['-wal', '-journal']) {
+      final beside = File('$file$end');
+      if (beside.existsSync()) beside.copySync('$copy$end');
+    }
     return read(copy);
   } finally {
     try {

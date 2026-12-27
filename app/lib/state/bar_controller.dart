@@ -342,7 +342,7 @@ class BarController extends Notifier<BarState> {
     }
     if (!ref.mounted) return;
     ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
-    _appsScanned = _browsersRead = ref.read(nowProvider)();
+    _appsScanned = ref.read(nowProvider)();
     _appFolders.watch(ref.read(appCatalogProvider).folders);
     state = state.copyWith(
       indexing: false,
@@ -351,7 +351,12 @@ class BarController extends Notifier<BarState> {
     _search(state.query);
     _loadIcons();
     _lookTimer = Timer.periodic(_lookAgain, (_) => unawaited(reindex()));
-    await Future.wait([scanFiles(), _readNotes()]);
+    // Browsers too, unless the bar coming up already began a read.
+    await Future.wait([
+      scanFiles(),
+      _readNotes(),
+      if (!ref.read(browsersSourceProvider).readAsAsked) readBrowsers(),
+    ]);
     unawaited(ref.read(updateProvider.notifier).lookIfDue());
   }
 
@@ -609,7 +614,7 @@ class BarController extends Notifier<BarState> {
     _browsersRead = ref.read(nowProvider)();
     final source = ref.read(browsersSourceProvider);
     final clock = Stopwatch()..start();
-    await source.refresh();
+    await source.read();
     if (!ref.mounted) return;
     ref
         .read(timingsProvider)

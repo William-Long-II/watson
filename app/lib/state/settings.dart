@@ -253,7 +253,7 @@ class Settings {
     final bookmarks = json['bookmarks'];
     final browserHistory = json['browserHistory'];
     final notesFolder = json['notesFolder'];
-    return Settings(
+    final read = Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
       rankByUse: rankByUse is bool ? rankByUse : defaults.rankByUse,
@@ -308,10 +308,20 @@ class Settings {
       notesFolder: notesFolder is String && notesFolder.isNotEmpty
           ? notesFolder
           : null,
-      keywords: Keywords.fromJson(json['keywords']),
       // A file from before the welcome belongs to someone who has no
       // need of it.
       welcomed: json['welcomed'] != false,
+    );
+    return read.copyWith(
+      keywords: Keywords.fromJson(
+        json['keywords'],
+        taken: {
+          for (final search in read.webSearches) search.keyword,
+          for (final snippet in read.snippets) snippet.keyword,
+          for (final scene in read.scenes) scene.keyword,
+          for (final script in read.scripts) script.keyword,
+        }..remove(''),
+      ),
     );
   }
 }

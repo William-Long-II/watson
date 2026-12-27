@@ -8,7 +8,7 @@ import 'browser_pages.dart';
 import 'browser_profiles.dart';
 
 /// Reads one file of a profile; see [readBrowserFile].
-typedef BrowserFileReader = Future<PagesRead> Function(
+typedef BrowserFileReader = Future<PagesRead?> Function(
   BrowserFamily family,
   String file, {
   required bool bookmarks,
@@ -17,7 +17,8 @@ typedef BrowserFileReader = Future<PagesRead> Function(
 
 /// Bookmarks and history of the browsers on this computer, read from
 /// their files. Bookmarks are found among apps and files; history is
-/// listed under [keyword], as `h github`.
+/// listed under [keyword], as `h github`. The files are read by
+/// [read], not [refresh], so that launch need not wait for them.
 class BrowsersSource implements SearchSource {
   /// [_profiles] finds the profiles afresh each time it is called.
   BrowsersSource(
@@ -59,17 +60,21 @@ class BrowsersSource implements SearchSource {
   /// and what was asked of it.
   final _reads = <String, ({DateTime changed, PagesRead pages})>{};
   ({bool bookmarks, bool history})? _readFor;
+
+  /// What the read under way was asked for.
+  ({bool bookmarks, bool history})? _reading;
   Object? _latest;
 
   /// How many bookmarks and visits are known.
   int get bookmarkCount => _bookmarks.length;
   int get historyCount => _history.length;
 
-  /// Whether [refresh] has run since what is to be read last changed
-  /// in Settings.
-  bool get readAsAsked => _readFor == (bookmarks: bookmarks, history: history);
+  /// Whether [read] has run, or is under way, since what is to be read
+  /// last changed in Settings.
+  bool get readAsAsked =>
+      (_reading ?? _readFor) == (bookmarks: bookmarks, history: history);
 
-  static Future<PagesRead> _readApart(
+  static Future<PagesRead?> _readApart(
     BrowserFamily family,
     String file, {
     required bool bookmarks,
@@ -78,10 +83,14 @@ class BrowsersSource implements SearchSource {
     () => readBrowserFile(family, file, bookmarks: bookmarks, history: history),
   );
 
-  /// Reads the files that changed since they were last read; the rest
-  /// keep what they gave.
+  /// Nothing: the files are read by [read], after the apps are shown.
   @override
-  Future<void> refresh() async {
+  Future<void> refresh() async {}
+
+  /// Reads the files that changed since they were last read; the rest
+  /// keep what they gave. A file that cannot be read keeps what it
+  /// gave before, and is tried again next time.
+  Future<void> read() async {
     final mine = _latest = Object();
     final asked = (bookmarks: bookmarks, history: history);
     if (asked != _readFor) _reads.clear();
@@ -89,8 +98,10 @@ class BrowsersSource implements SearchSource {
       _bookmarks = const [];
       _history = const [];
       _readFor = asked;
+      _reading = null;
       return;
     }
+    _reading = asked;
     final files = <(BrowserFamily, String)>{
       for (final profile in _profiles()) ...[
         if (bookmarks) (profile.family, profile.bookmarksFile),
@@ -118,13 +129,19 @@ class BrowsersSource implements SearchSource {
         history: history,
       );
       if (!identical(mine, _latest)) return;
-      reads[file] = (changed: changed, pages: pages);
+      if (pages != null) {
+        reads[file] = (changed: changed, pages: pages);
+      } else if (known != null) {
+        // Kept with the time it was read at, so it is read again.
+        reads[file] = known;
+      }
     }
     if (!identical(mine, _latest)) return;
     _reads
       ..clear()
       ..addAll(reads);
     _readFor = asked;
+    _reading = null;
 
     final seen = <String>{};
     _bookmarks = [

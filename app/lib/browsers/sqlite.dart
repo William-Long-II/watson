@@ -50,7 +50,7 @@ class Sqlite {
   }
 
   static List<String> get _names {
-    if (Platform.isWindows) return const ['winsqlite3.dll', 'sqlite3.dll'];
+    if (Platform.isWindows) return const ['winsqlite3.dll'];
     if (Platform.isMacOS) return const ['/usr/lib/libsqlite3.dylib'];
     return const ['libsqlite3.so.0', 'libsqlite3.so'];
   }

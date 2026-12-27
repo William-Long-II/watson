@@ -714,13 +714,17 @@ class Fakes {
   DateTime browserFilesChanged = DateTime(2026);
   int browserReads = 0;
 
-  Future<PagesRead> _readBrowserFile(
+  /// When set, each browser file is read only once it completes.
+  Completer<void>? browserHold;
+
+  Future<PagesRead?> _readBrowserFile(
     BrowserFamily family,
     String file, {
     required bool bookmarks,
     required bool history,
   }) async {
     browserReads++;
+    await browserHold?.future;
     final pages = browserFiles[file];
     return (
       bookmarks: bookmarks ? pages?.bookmarks ?? const [] : <BrowserPage>[],
