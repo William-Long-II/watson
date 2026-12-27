@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../scenes/scene.dart';
 import 'platform.dart';
 
 /// What the runner registers a hotkey by: the OS's own numbers for
@@ -317,6 +318,7 @@ class ChannelWindowSwitcher implements WindowSwitcher {
           title: window['title'] as String,
           program: window['program'] as String,
           path: window['path'] as String,
+          isApp: window['isApp'] == true,
         ),
     ];
   }
@@ -354,6 +356,29 @@ class ChannelWindowSwitcher implements WindowSwitcher {
         'window': ?windowId,
         'change': change.name,
       });
+
+  @override
+  Future<void> place(int windowId, ScenePart part, int screen) =>
+      _channel.invokeMethod<void>('placeWindow', {
+        'window': windowId,
+        'part': part.name,
+        'screen': screen,
+      });
+
+  @override
+  Future<List<String>> whatOpens(String target) async {
+    // Linux answers a list; Windows and macOS the one program file.
+    final found = await _channel.invokeMethod<Object>('whatOpens', target);
+    return [
+      for (final program in found is List ? found : [found])
+        if (program is String && program.isNotEmpty) program,
+    ];
+  }
+
+  @override
+  Future<bool> mayPlace() async =>
+      !Platform.isMacOS ||
+      (await _channel.invokeMethod<bool>('mayPlaceWindows') ?? false);
 
   @override
   Future<void> focusTab(BrowserTab tab) async {

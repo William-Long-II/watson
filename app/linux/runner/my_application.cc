@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdarg>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -744,15 +745,12 @@ std::pair<long, long> all_maximised() {
           static_cast<long>(atom("_NET_WM_STATE_MAXIMIZED_VERT"))};
 }
 
-// Fills the left or right half of a window's monitor, or puts it in the
-// middle at its size; at two thirds of the monitor if it fills it. The
-// window manager's frame is left out of the size asked, so frames meet
-// the edges.
-void snap_window(Window target, const char* to) {
-  const std::vector<GdkRectangle> areas = work_areas();
-  GdkRectangle place;
-  if (areas.empty() || !geometry(target, &place)) return;
-  const GdkRectangle area = areas[area_holding(areas, place)];
+// Fills the left or right half of `area`, or puts the window in its
+// middle at its size, `place`; at two thirds of the area if it fills it.
+// The window manager's frame is left out of the size asked, so frames
+// meet the edges.
+void snap_to_area(Window target, const char* to, const GdkRectangle& area,
+                  const GdkRectangle& place) {
   const auto states = maximised_states(target);
   if (states.first != 0 || states.second != 0) {
     set_maximised(target, false, states);
@@ -788,6 +786,137 @@ void snap_window(Window target, const char* to) {
   const long width = right ? area.width - half : half;
   place_window(target, 0xF << 8, left + frame[0], area.y + frame[2],
                width - across, area.height - down);
+}
+
+// The same in the window's own monitor.
+void snap_window(Window target, const char* to) {
+  const std::vector<GdkRectangle> areas = work_areas();
+  GdkRectangle place;
+  if (areas.empty() || !geometry(target, &place)) return;
+  snap_to_area(target, to, areas[area_holding(areas, place)], place);
+}
+
+// The work area of the monitor a scene names: the main one for 0,
+// otherwise the one of that number counted from 1 left to right (top to
+// bottom where two share a column), and the main one again when there
+// is no such one. In the screen's own pixels, as work_areas().
+bool scene_area(int screen, GdkRectangle* out) {
+  GdkDisplay* display = gdk_display_get_default();
+  const int count = gdk_display_get_n_monitors(display);
+  if (count == 0) return false;
+  GdkMonitor* chosen = gdk_display_get_primary_monitor(display);
+  if (chosen == nullptr) chosen = gdk_display_get_monitor(display, 0);
+  if (screen >= 1 && screen <= count) {
+    std::vector<std::pair<GdkRectangle, GdkMonitor*>> monitors;
+    for (int i = 0; i < count; i++) {
+      GdkMonitor* monitor = gdk_display_get_monitor(display, i);
+      GdkRectangle whole;
+      gdk_monitor_get_geometry(monitor, &whole);
+      monitors.push_back({whole, monitor});
+    }
+    std::sort(monitors.begin(), monitors.end(),
+              [](const auto& a, const auto& b) {
+                return a.first.x != b.first.x ? a.first.x < b.first.x
+                                              : a.first.y < b.first.y;
+              });
+    chosen = monitors[screen - 1].second;
+  }
+  GdkRectangle area;
+  gdk_monitor_get_workarea(chosen, &area);
+  const int scale = gdk_monitor_get_scale_factor(chosen);
+  *out = GdkRectangle{area.x * scale, area.y * scale, area.width * scale,
+                      area.height * scale};
+  return true;
+}
+
+// Puts a window in a part of the monitor a scene names: its left or
+// right half, its middle, or filling it. A window on another monitor is
+// moved there first; one maximised is let go first, as the window
+// manager will not move it.
+void place_scene_window(Window target, const char* part, int screen) {
+  GdkRectangle area;
+  GdkRectangle place;
+  if (target == 0 || !scene_area(screen, &area) || !geometry(target, &place)) {
+    return;
+  }
+  const auto states = maximised_states(target);
+  const bool full = strcmp(part, "full") == 0;
+  // Already filling that monitor: letting it go and maximising it again
+  // would only make it flicker.
+  if (full && states.first != 0 && states.second != 0 &&
+      place.x + place.width / 2 >= area.x &&
+      place.x + place.width / 2 < area.x + area.width &&
+      place.y + place.height / 2 >= area.y &&
+      place.y + place.height / 2 < area.y + area.height) {
+    return;
+  }
+  if (states.first != 0 || states.second != 0) {
+    set_maximised(target, false, states);
+  }
+  if (full) {
+    place_window(target, 1 << 8 | 1 << 9, area.x, area.y);
+    set_maximised(target, true, all_maximised());
+    return;
+  }
+  snap_to_area(target,
+               strcmp(part, "left") == 0    ? "leftHalf"
+               : strcmp(part, "right") == 0 ? "rightHalf"
+                                            : "centre",
+               area, place);
+}
+
+// What the window of the program a scene's step opens in may go by: the
+// program file, as list_windows() names programs by path (an app's own,
+// or the one the desktop opens a file, folder or link with), and the
+// window class its desktop file gives, or its id, as list_windows()
+// names them by class: a launcher such as google-chrome, env or snap
+// starts a program of another name. Empty when none is known.
+FlValue* what_opens(const char* target) {
+  FlValue* found = fl_value_new_list();
+  GAppInfo* app = nullptr;
+  if (g_str_has_suffix(target, ".desktop")) {
+    app = G_APP_INFO(g_desktop_app_info_new_from_filename(target));
+  } else if (target[0] == '/') {
+    GFile* file = g_file_new_for_path(target);
+    app = g_file_query_default_handler(file, nullptr, nullptr);
+    g_object_unref(file);
+  } else {
+    char* scheme = g_uri_parse_scheme(target);
+    if (scheme != nullptr) {
+      app = g_app_info_get_default_for_uri_scheme(scheme);
+      g_free(scheme);
+    }
+  }
+  if (app == nullptr) return found;
+  const char* program = g_app_info_get_executable(app);
+  char* whole = program != nullptr ? g_find_program_in_path(program) : nullptr;
+  if (whole != nullptr) {
+    // The list names the program file itself, links followed.
+    char* real = realpath(whole, nullptr);
+    fl_value_append_take(found, fl_value_new_string(real != nullptr ? real : whole));
+    free(real);
+    g_free(whole);
+  }
+  if (G_IS_DESKTOP_APP_INFO(app)) {
+    GDesktopAppInfo* desktop = G_DESKTOP_APP_INFO(app);
+    const char* kind = g_desktop_app_info_get_startup_wm_class(desktop);
+    if (kind != nullptr && kind[0] != '\0') {
+      fl_value_append_take(found, fl_value_new_string(kind));
+    }
+    const char* file = g_desktop_app_info_get_filename(desktop);
+    const char* id = g_app_info_get_id(app);
+    g_autofree gchar* base =
+        id != nullptr ? g_strdup(id)
+                      : (file != nullptr ? g_path_get_basename(file) : nullptr);
+    if (base != nullptr && g_str_has_suffix(base, ".desktop")) {
+      base[strlen(base) - strlen(".desktop")] = '\0';
+    }
+    if (base != nullptr && base[0] != '\0') {
+      fl_value_append_take(found, fl_value_new_string(base));
+    }
+  }
+  g_object_unref(app);
+  return found;
 }
 
 // The window with the keyboard, if it is an app's: not Watson's, the
@@ -912,6 +1041,17 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
   } else if (strcmp(method, "focusWindow") == 0) {
     if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_INT) {
       focus_window(static_cast<Window>(fl_value_get_int(args)));
+    }
+  } else if (strcmp(method, "placeWindow") == 0) {
+    FlValue* part = is_map ? fl_value_lookup_string(args, "part") : nullptr;
+    if (part != nullptr && fl_value_get_type(part) == FL_VALUE_TYPE_STRING) {
+      place_scene_window(static_cast<Window>(number(args, "window")),
+                         fl_value_get_string(part),
+                         static_cast<int>(number(args, "screen")));
+    }
+  } else if (strcmp(method, "whatOpens") == 0) {
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+      answer = what_opens(fl_value_get_string(args));
     }
   } else if (strcmp(method, "changeWindow") == 0) {
     FlValue* change = is_map ? fl_value_lookup_string(args, "change") : nullptr;

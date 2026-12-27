@@ -1,43 +1,99 @@
 /// What is at a path a scene names.
 enum PathKind { file, folder, missing }
 
-/// One thing a scene opens.
+/// The part of a screen a scene puts a window in.
+enum ScenePart { left, right, full, centre }
+
+/// Where a scene puts the window a step opens: a part of a screen.
+class ScenePlace {
+  const ScenePlace(this.part, {this.screen = 0});
+
+  final ScenePart part;
+
+  /// 0 for the OS's main screen; otherwise the screen's number, counted
+  /// from 1 left to right as the screens are arranged. A screen that is
+  /// not there means the main one.
+  final int screen;
+
+  static final _words = RegExp(
+    r'^(left|right|full|centre|center)(?:\s+(?:(main)|screen\s+([1-9]\d?)))?$',
+  );
+
+  /// The place [text] names, such as `left` or `right screen 2`; null
+  /// when it names none.
+  static ScenePlace? parse(String text) {
+    final match = _words.firstMatch(text.trim().toLowerCase());
+    if (match == null) return null;
+    final part = switch (match[1]) {
+      'left' => ScenePart.left,
+      'right' => ScenePart.right,
+      'full' => ScenePart.full,
+      _ => ScenePart.centre,
+    };
+    return ScenePlace(part, screen: int.tryParse(match[3] ?? '') ?? 0);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScenePlace && other.part == part && other.screen == screen;
+
+  @override
+  int get hashCode => Object.hash(part, screen);
+
+  @override
+  String toString() => screen == 0 ? part.name : '${part.name} screen $screen';
+}
+
+/// One thing a scene opens, and where its window goes, if anywhere.
 sealed class SceneStep {
-  const SceneStep();
+  const SceneStep({this.place});
+
+  /// Where the window this step opens is put; null to leave it where
+  /// it opens.
+  final ScenePlace? place;
 
   static final _scheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]+:\S');
   static final _drive = RegExp(r'^[a-zA-Z]:[\\/]');
 
   /// What [line] asks for: a web address or other link when it starts
   /// with a scheme such as `https:` or `mailto:`, a file or folder when
-  /// it is a whole path, and otherwise an app by its name.
+  /// it is a whole path, and otherwise an app by its name. A line that
+  /// ends in ` @ ` and a place, as in `Mail @ left screen 2`, says
+  /// where the window goes; ` @ ` followed by anything else is part of
+  /// what the line opens.
   static SceneStep parse(String line) {
-    final text = line.trim();
+    var text = line.trim();
+    ScenePlace? place;
+    final at = text.lastIndexOf(' @ ');
+    if (at > 0) {
+      place = ScenePlace.parse(text.substring(at + 3));
+      if (place != null) text = text.substring(0, at).trim();
+    }
     if (_drive.hasMatch(text) ||
         text.startsWith(r'\\') ||
         text.startsWith('/')) {
-      return OpenFile(text);
+      return OpenFile(text, place: place);
     }
-    if (_scheme.hasMatch(text)) return OpenLink(text);
-    return OpenApp(text);
+    if (_scheme.hasMatch(text)) return OpenLink(text, place: place);
+    return OpenApp(text, place: place);
   }
 }
 
 /// A web address, or any other link the OS knows how to open.
 final class OpenLink extends SceneStep {
-  const OpenLink(this.address);
+  const OpenLink(this.address, {super.place});
   final String address;
 }
 
 /// A file or folder, by its whole path.
 final class OpenFile extends SceneStep {
-  const OpenFile(this.path);
+  const OpenFile(this.path, {super.place});
   final String path;
 }
 
 /// An installed app, by the name the bar lists it under.
 final class OpenApp extends SceneStep {
-  const OpenApp(this.name);
+  const OpenApp(this.name, {super.place});
   final String name;
 }
 

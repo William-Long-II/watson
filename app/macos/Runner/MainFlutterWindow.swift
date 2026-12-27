@@ -321,7 +321,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
             self.number(found).map { id, window in
               [
                 "id": id, "title": window.title, "program": window.program,
-                "path": window.path,
+                "path": window.path, "isApp": window.element == nil,
               ]
             })
         }
@@ -356,6 +356,19 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         MainFlutterWindow.change(element, to: change)
       }
       result(nil)
+    case "placeWindow":
+      if let id = (map?["window"] as? NSNumber)?.intValue,
+        let element = listed[id]?.element
+      {
+        MainFlutterWindow.place(
+          element, part: map?["part"] as? String ?? "",
+          screen: (map?["screen"] as? NSNumber)?.intValue ?? 0)
+      }
+      result(nil)
+    case "whatOpens":
+      result(MainFlutterWindow.whatOpens(call.arguments as? String ?? ""))
+    case "mayPlaceWindows":
+      result(AXIsProcessTrusted())
     case "listTabs":
       let ids = (call.arguments as? [NSNumber])?.map { $0.intValue } ?? []
       let windows = listed
@@ -525,6 +538,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let program: String
     let path: String
     let element: AXUIElement?
+    /// False for an app that did not say in time what its windows are:
+    /// they are still open, and keep the ids they had.
+    var answered = true
   }
 
   /// Where a browser window's tabs are to its own scripting: the
@@ -549,6 +565,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     var before = listed
     var numbered: [(Int, Listed)] = []
     for window in found {
+      if !window.answered {
+        let kept = before.filter { $0.value.pid == window.pid && $0.value.element != nil }
+        if !kept.isEmpty {
+          for (id, old) in kept.sorted(by: { $0.key < $1.key }) {
+            before.removeValue(forKey: id)
+            numbered.append((id, old))
+          }
+          continue
+        }
+      }
       let same = before.first { _, old in
         if old.pid != window.pid { return false }
         if let a = old.element, let b = window.element { return CFEqual(a, b) }
@@ -642,14 +668,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Fills [window]'s screen, or its left or right half, or puts the
   /// window in the middle of it at its size; at two thirds of the screen
   /// if it fills it.
-  private static func snap(_ window: AXUIElement, to place: String) {
+  /// With [chosen], in that screen area rather than the window's own.
+  private static func snap(
+    _ window: AXUIElement, to place: String, in chosen: CGRect? = nil
+  ) {
     guard
       let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
       let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
     else { return }
     let areas = screenAreas()
     let middle = CGPoint(x: position.x + size.width / 2, y: position.y + size.height / 2)
-    guard let area = areas.first(where: { $0.contains(middle) }) ?? areas.first
+    guard let area = chosen ?? areas.first(where: { $0.contains(middle) }) ?? areas.first
     else { return }
     let half = (area.width / 2).rounded(.down)
     var frame: CGRect
@@ -679,6 +708,44 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
       AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, point)
     }
+  }
+
+  /// Puts [window] in a part of the screen a scene names: the main one
+  /// for 0, otherwise the one of that number counted from 1 left to
+  /// right (top to bottom where two share a column), and the main one
+  /// again when there is no such one. Full is the screen's area for
+  /// windows, not full screen, which would make a Space of its own.
+  private static func place(_ window: AXUIElement, part: String, screen: Int) {
+    let areas = screenAreas()
+    guard let main = areas.first else { return }
+    var area = main
+    if screen >= 1 && screen <= areas.count {
+      let arranged = areas.sorted {
+        $0.minX != $1.minX ? $0.minX < $1.minX : $0.minY < $1.minY
+      }
+      area = arranged[screen - 1]
+    }
+    let to = ["left": "leftHalf", "right": "rightHalf", "centre": "centre"][part] ?? "maximise"
+    // Already filling that area: sizing it again would only flicker.
+    if to == "maximise",
+      let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
+      let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero),
+      abs(position.x - area.minX) < 1, abs(position.y - area.minY) < 1,
+      abs(size.width - area.width) < 1, abs(size.height - area.height) < 1
+    {
+      return
+    }
+    snap(window, to: to, in: area)
+  }
+
+  /// The app [target] opens in, as the open windows list names apps by
+  /// their bundle: an app itself, or the one macOS opens the file,
+  /// folder or link with. Nil when that is not known.
+  private static func whatOpens(_ target: String) -> String? {
+    if target.hasSuffix(".app") || target.hasSuffix(".app/") { return target }
+    let url = target.hasPrefix("/") ? URL(fileURLWithPath: target) : URL(string: target)
+    guard let url else { return nil }
+    return NSWorkspace.shared.urlForApplication(toOpen: url)?.path
   }
 
   /// The same place on the next screen, pulled in if it would hang off.
@@ -743,14 +810,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       let path = app.bundleURL?.path ?? ""
       let bundle = app.bundleIdentifier ?? ""
       var windows: [Listed] = []
+      var answered = true
       if trusted {
         let element = AXUIElementCreateApplication(app.processIdentifier)
         // An app that is busy must not hold the list up.
         AXUIElementSetMessagingTimeout(element, 0.3)
         var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
-          == .success, let all = value as? [AXUIElement]
-        {
+        let asked = AXUIElementCopyAttributeValue(
+          element, kAXWindowsAttribute as CFString, &value)
+        answered = asked != .cannotComplete
+        if asked == .success, let all = value as? [AXUIElement] {
           for window in all {
             var text: CFTypeRef?
             AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &text)
@@ -768,7 +837,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         windows.append(
           Listed(
             pid: app.processIdentifier, bundle: bundle, title: name,
-            program: app.isHidden ? "Hidden" : "App", path: path, element: nil))
+            program: app.isHidden ? "Hidden" : "App", path: path, element: nil,
+            answered: answered))
       }
       found.append(contentsOf: windows)
     }

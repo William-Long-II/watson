@@ -44,6 +44,47 @@ void main() {
     );
   });
 
+  test('what opens a step is read as one program or a list of them, and '
+      'an app listed without a window is marked', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('watson/window');
+    Object? answer;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'listWindows') {
+        return [
+          {'id': 1, 'title': 'Mail', 'program': 'App', 'path': '/M.app'},
+          {
+            'id': 2,
+            'title': 'Notes',
+            'program': 'App',
+            'path': '/N.app',
+            'isApp': true,
+          },
+        ];
+      }
+      return answer;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final switcher = ChannelWindowSwitcher();
+
+    answer = r'C:\Windows\mspaint.exe';
+    expect(await switcher.whatOpens('a.png'), [r'C:\Windows\mspaint.exe']);
+    answer = ['/opt/google/chrome/google-chrome', 'google-chrome', ''];
+    expect(await switcher.whatOpens('https://a.test'), [
+      '/opt/google/chrome/google-chrome',
+      'google-chrome',
+    ]);
+    answer = '';
+    expect(await switcher.whatOpens('a.png'), isEmpty);
+    answer = null;
+    expect(await switcher.whatOpens('a.png'), isEmpty);
+    expect(
+      [for (final window in await switcher.windows()) window.isApp],
+      [false, true],
+    );
+  });
+
   test('what a browser adds after a tab\'s title is left off', () {
     String title(String name) => ChannelWindowSwitcher.tabTitle(name);
 

@@ -2,6 +2,7 @@
 /// these in its own folder; tests use fakes.
 library;
 
+import '../scenes/scene.dart';
 import '../update/release.dart';
 
 import 'dart:io';
@@ -325,6 +326,7 @@ class OpenWindow {
     required this.title,
     required this.program,
     required this.path,
+    this.isApp = false,
   });
 
   /// What the OS knows the window by, for as long as it is open.
@@ -337,6 +339,11 @@ class OpenWindow {
   /// The app's program file, whose icon is the window's. Empty when the
   /// OS will not say.
   final String path;
+
+  /// Whether this is an app itself rather than one of its windows, as
+  /// macOS lists an app that has no window with a name, or that did not
+  /// say what its windows are. It can be brought forward, not moved.
+  final bool isApp;
 }
 
 /// A tab in a browser window.
@@ -474,6 +481,24 @@ abstract interface class WindowSwitcher {
   /// on the next screen; or fills its screen, or half of it, or puts it
   /// in the middle. With no [windowId], the window with the keyboard.
   Future<void> change(int? windowId, WindowChange change);
+
+  /// Puts the window in [part] of a screen: the OS's main screen for 0,
+  /// otherwise the screen of that number, counted from 1 left to right
+  /// as the screens are arranged; the main one when there is no such
+  /// screen. `full` fills that screen as maximising would.
+  Future<void> place(int windowId, ScenePart part, int screen);
+
+  /// What the window of the program [target] opens in may go by: the
+  /// program file, as [OpenWindow.path] names programs (for an app its
+  /// own; for a file, folder or link the one the OS opens it with), and
+  /// on Linux also the window class its desktop file gives, as
+  /// [OpenWindow.program] names programs there. Empty when the OS will
+  /// not say.
+  Future<List<String>> whatOpens(String target);
+
+  /// Whether the OS lets Watson move other apps' windows: on macOS only
+  /// once it is allowed under Accessibility.
+  Future<bool> mayPlace();
 }
 
 /// The OS's own window for choosing a folder, or a file.

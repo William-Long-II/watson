@@ -10,7 +10,9 @@ import 'package:watson/search/result.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/settings/scenes_page.dart';
 
 import '../support/fakes.dart';
 
@@ -20,6 +22,13 @@ const _work = Scene(
   steps: ['Paint', 'https://mail.test/inbox', r'C:\Users\sam\Documents'],
 );
 const _music = Scene(name: 'Music', steps: ['Calc']);
+
+OpenWindow _paint(int id) => OpenWindow(
+  id: id,
+  title: 'Paint $id',
+  program: 'mspaint.exe',
+  path: r'C:\Windows\mspaint.exe',
+);
 
 void main() {
   group('a step', () {
@@ -40,6 +49,64 @@ void main() {
       expect((SceneStep.parse(' Paint ') as OpenApp).name, 'Paint');
       expect(SceneStep.parse('Notes: daily'), isA<OpenApp>());
       expect(SceneStep.parse('github.com'), isA<OpenApp>());
+    });
+  });
+
+  group('where a step puts its window', () {
+    test('is read from the end of the line, after an @', () {
+      final app = SceneStep.parse('Visual Studio Code @ left');
+      expect((app as OpenApp).name, 'Visual Studio Code');
+      expect(app.place, const ScenePlace(ScenePart.left));
+
+      final folder = SceneStep.parse(r'C:\Work\notes @ right screen 2');
+      expect((folder as OpenFile).path, r'C:\Work\notes');
+      expect(folder.place, const ScenePlace(ScenePart.right, screen: 2));
+
+      final page = SceneStep.parse('https://mail.test @ Full Main');
+      expect((page as OpenLink).address, 'https://mail.test');
+      expect(page.place, const ScenePlace(ScenePart.full));
+
+      expect(
+        SceneStep.parse('Spotify @ centre screen 3').place,
+        const ScenePlace(ScenePart.centre, screen: 3),
+      );
+      expect(
+        SceneStep.parse('Spotify @ center').place,
+        const ScenePlace(ScenePart.centre),
+      );
+    });
+
+    test('is none when the line does not end in a place', () {
+      final mail = SceneStep.parse('mailto:sam@a.test');
+      expect((mail as OpenLink).address, 'mailto:sam@a.test');
+      expect(mail.place, isNull);
+      expect(SceneStep.parse('Paint').place, isNull);
+
+      final named = SceneStep.parse('Notes @ Home');
+      expect((named as OpenApp).name, 'Notes @ Home');
+      expect(named.place, isNull);
+      expect(
+        (SceneStep.parse('Paint @ left screen 0') as OpenApp).name,
+        'Paint @ left screen 0',
+      );
+    });
+
+    test('a place spelt wrong is caught as an app with no such name', () {
+      const scene = Scene(name: 'A', steps: ['Paint @ lfet']);
+      expect(
+        scene.problem(const [], knowsApp: (name) => name == 'Paint'),
+        startsWith('No app is called “Paint @ lfet”'),
+      );
+      const right = Scene(name: 'A', steps: ['Paint @ left screen 2']);
+      expect(
+        right.problem(const [], knowsApp: (name) => name == 'Paint'),
+        isNull,
+      );
+    });
+
+    test('is kept as written when the scene is saved', () {
+      const scene = Scene(name: 'A', steps: ['Paint @ right screen 2']);
+      expect(Scene.fromJson(scene.toJson()), scene);
     });
   });
 
@@ -192,8 +259,12 @@ void main() {
     BarController controller() =>
         container.read(barControllerProvider.notifier);
 
-    Future<void> start({List<Scene> scenes = const [_work, _music]}) async {
+    Future<void> start({
+      List<Scene> scenes = const [_work, _music],
+      Map<String, String> paths = const {},
+    }) async {
       fakes = Fakes(apps: ['Paint', 'Calc', 'Google Chrome'])
+        ..catalog.paths = paths
         ..settings.write(Settings(webOffer: false, scenes: scenes));
       container = ProviderContainer(overrides: fakes.overrides);
       addTearDown(container.dispose);
@@ -215,6 +286,143 @@ void main() {
         r'C:\Users\sam\Documents',
       ]);
       expect(fakes.window.hides, 1);
+    });
+
+    test('a window is put where its line says, once it opens', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint @ left', 'Calc']),
+        ],
+      );
+      const paint = OpenWindow(
+        id: 7,
+        title: 'Untitled - Paint',
+        program: 'Paint',
+        path: r'C:\Windows\mspaint.exe',
+      );
+      fakes.switcher
+        ..programs = {
+          r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+        }
+        ..onLook = (looks) {
+          // Paint's window shows on the third look.
+          if (looks == 2) fakes.switcher.open = [paint];
+        };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [r'C:\apps\Paint.lnk', r'C:\apps\Calc.lnk']);
+      expect(fakes.switcher.placed, [
+        (7, ScenePart.left, 0),
+        (7, ScenePart.left, 0),
+      ]);
+    });
+
+    test('in a scene with places, a line with none keeps its window from '
+        'a later line', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint', 'Paint @ left']),
+        ],
+      );
+      final from = fakes.switcher.looks;
+      fakes.switcher
+        ..programs = {
+          r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+        }
+        ..onLook = (looks) {
+          // The first line's window shows only once both are waiting.
+          if (looks == from + 4) fakes.switcher.open = [_paint(1)];
+          if (looks == from + 9) {
+            fakes.switcher.open = [_paint(2), _paint(1)];
+          }
+        };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.switcher.placed.toSet(), {(2, ScenePart.left, 0)});
+    });
+
+    test('a Store app is told by its package', () async {
+      const id = r'shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App';
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint @ right']),
+        ],
+        paths: {'Paint': id},
+      );
+      final from = fakes.switcher.looks;
+      fakes.switcher.onLook = (looks) {
+        if (looks == from + 2) {
+          fakes.switcher.open = [
+            const OpenWindow(
+              id: 4,
+              title: 'Untitled - Paint',
+              program: 'mspaint.exe',
+              path:
+                  r'C:\Program Files\WindowsApps\Microsoft.Paint_11.2410.0_'
+                  r'x64__8wekyb3d8bbwe\PaintApp\mspaint.exe',
+            ),
+          ];
+        }
+      };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [id]);
+      expect(fakes.switcher.placed.first, (4, ScenePart.right, 0));
+    });
+
+    test('a screen that is not there means the main one', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint @ right screen 3']),
+        ],
+      );
+      final from = fakes.switcher.looks;
+      fakes
+        ..screens = 2
+        ..switcher.onLook = (looks) {
+          // After the look the step begins with.
+          if (looks == from + 1) {
+            fakes.switcher.open = [
+              const OpenWindow(id: 7, title: 'P', program: 'Paint', path: ''),
+            ];
+          }
+        };
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.switcher.placed.first, (7, ScenePart.right, 0));
+    });
+
+    test('a window that cannot be placed still opens', () async {
+      await start(
+        scenes: const [
+          Scene(name: 'Desk', steps: ['Paint @ left', 'Calc @ right']),
+        ],
+      );
+      fakes.switcher.whatOpensFails = true;
+      controller().setQuery('desk');
+
+      await controller().openSelected();
+
+      expect(fakes.opener.opened, [r'C:\apps\Paint.lnk', r'C:\apps\Calc.lnk']);
+      expect(fakes.switcher.placed, isEmpty);
+    });
+
+    test('a line with no place is not watched', () async {
+      await start();
+      controller().setQuery('mw');
+      final looks = fakes.switcher.looks;
+      await controller().openSelected();
+
+      expect(fakes.switcher.placed, isEmpty);
+      expect(fakes.switcher.looks, looks);
     });
 
     test('an app is found by part of its name', () async {
@@ -387,6 +595,78 @@ void main() {
       await tester.enterText(fields.at(2), '');
       await tester.pump();
       expect(find.text('This will open'), findsNothing);
+    });
+
+    testWidgets('each line says where its window goes, if it says', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await tester.enterText(
+        fields.at(2),
+        'pain @ left\nC:\\work @ full screen 2\nhttps://a.test',
+      );
+      await tester.pump();
+
+      String line(int index) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('opens-$index'), skipOffstage: false),
+              matching: find.byType(Text, skipOffstage: false),
+            ),
+          )
+          .map((text) => text.data)
+          .join(' | ');
+      expect(line(0), 'Paint | app · left half, main screen');
+      expect(line(1), r'C:\work | folder · filling, screen 2');
+      expect(line(2), 'https://a.test | web page');
+      expect(
+        find.textContaining('natively on Wayland', skipOffstage: false),
+        findsNothing,
+      );
+    });
+
+    testWidgets('on Wayland, a place says what cannot be moved', (
+      tester,
+    ) async {
+      scenesOnWayland = true;
+      addTearDown(() => scenesOnWayland = false);
+      await pumpPage(tester);
+      final note = find.textContaining(
+        'natively on Wayland can\'t be moved',
+        skipOffstage: false,
+      );
+
+      await tester.enterText(fields.at(2), 'Paint');
+      await tester.pump();
+      expect(note, findsNothing, reason: 'only once a line has a place');
+
+      await tester.enterText(fields.at(2), 'Paint @ right');
+      await tester.pump();
+      expect(note, findsOneWidget);
+    });
+
+    testWidgets('a place says when macOS does not let windows be moved', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      fakes.switcher.mayPlaceWindows = false;
+      final note = find.textContaining(
+        'allowed under Accessibility',
+        skipOffstage: false,
+      );
+
+      await tester.enterText(fields.at(2), 'Paint');
+      await tester.pumpAndSettle();
+      expect(note, findsNothing, reason: 'only once a line has a place');
+
+      await tester.enterText(fields.at(2), 'Paint @ right');
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+
+      fakes.switcher.mayPlaceWindows = true;
+      container.invalidate(mayPlaceWindowsProvider);
+      await tester.pumpAndSettle();
+      expect(note, findsNothing, reason: 'nothing to say once allowed');
     });
 
     testWidgets('an app that is not installed is not accepted', (tester) async {

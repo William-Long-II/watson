@@ -3,6 +3,7 @@
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <softpub.h>
@@ -462,6 +463,135 @@ void SnapWindow(HWND target, const std::string& to) {
                SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+// The monitor a scene names: the main one for 0, otherwise the one of
+// that number counted from 1 left to right (top to bottom where two
+// share a column), and the main one again when there is no such one.
+HMONITOR SceneMonitor(int screen) {
+  const HMONITOR main = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  std::vector<HMONITOR> monitors;
+  EnumDisplayMonitors(nullptr, nullptr, AddMonitor,
+                      reinterpret_cast<LPARAM>(&monitors));
+  if (screen < 1 || screen > static_cast<int>(monitors.size())) return main;
+  std::vector<std::pair<RECT, HMONITOR>> placed;
+  for (const HMONITOR monitor : monitors) {
+    MONITORINFO info{sizeof(info)};
+    if (!GetMonitorInfo(monitor, &info)) return main;
+    placed.push_back({info.rcMonitor, monitor});
+  }
+  std::sort(placed.begin(), placed.end(), [](const auto& a, const auto& b) {
+    return a.first.left != b.first.left ? a.first.left < b.first.left
+                                        : a.first.top < b.first.top;
+  });
+  return placed[screen - 1].second;
+}
+
+// Puts `target` in a part of the monitor a scene names: its left or
+// right half, its middle, or filling it. A window on another monitor is
+// moved there first, so that it takes that monitor's scale before it is
+// sized.
+void PlaceWindow(HWND target, const std::string& part, int screen) {
+  const HMONITOR to = SceneMonitor(screen);
+  // Already filling that monitor: restoring and maximising it again
+  // would only make it flicker.
+  if (part == "full" && IsZoomed(target) &&
+      MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST) == to) {
+    return;
+  }
+  WINDOWPLACEMENT place{sizeof(place)};
+  if ((IsZoomed(target) || IsIconic(target)) &&
+      GetWindowPlacement(target, &place)) {
+    place.showCmd = SW_SHOWNORMAL;
+    SetWindowPlacement(target, &place);
+    // The frame's bounds, which SnapWindow measures, are the maximised
+    // ones until the desktop has drawn the window restored.
+    DwmFlush();
+  }
+  MONITORINFO screen_info{sizeof(screen_info)};
+  RECT now;
+  if (!GetMonitorInfo(to, &screen_info) || !GetWindowRect(target, &now)) {
+    return;
+  }
+  if (MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST) != to) {
+    const RECT& area = screen_info.rcWork;
+    SetWindowPos(target, nullptr, area.left, area.top,
+                 (std::min)(now.right - now.left, area.right - area.left),
+                 (std::min)(now.bottom - now.top, area.bottom - area.top),
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    DwmFlush();
+  }
+  if (part == "full") {
+    ShowWindowAsync(target, SW_MAXIMIZE);
+  } else {
+    SnapWindow(target, part == "left"    ? "leftHalf"
+                       : part == "right" ? "rightHalf"
+                                         : "centre");
+  }
+}
+
+// The program file a scene's step opens in, as the open windows list
+// names programs: a shortcut's target, a program itself, Explorer for a
+// folder, and otherwise what Windows opens the file's ending or the
+// link's scheme with. Empty when that is not known.
+std::wstring WhatOpens(const std::wstring& target) {
+  std::wstring path = target;
+  const auto ends = [&path](const wchar_t* ending) {
+    const size_t length = wcslen(ending);
+    return path.size() > length &&
+           _wcsicmp(path.c_str() + path.size() - length, ending) == 0;
+  };
+  if (ends(L".lnk")) {
+    IShellLinkW* link = nullptr;
+    IPersistFile* file = nullptr;
+    wchar_t resolved[MAX_PATH] = L"";
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr,
+                                   CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&link)))) {
+      if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file)))) {
+        if (SUCCEEDED(file->Load(path.c_str(), STGM_READ))) {
+          link->GetPath(resolved, MAX_PATH, nullptr, SLGP_RAWPATH);
+        }
+        file->Release();
+      }
+      link->Release();
+    }
+    wchar_t expanded[MAX_PATH] = L"";
+    if (!resolved[0] ||
+        !ExpandEnvironmentStringsW(resolved, expanded, MAX_PATH)) {
+      return L"";
+    }
+    path = expanded;
+  }
+  if (ends(L".exe")) return path;
+  const DWORD attributes = GetFileAttributesW(path.c_str());
+  if (attributes != INVALID_FILE_ATTRIBUTES &&
+      (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+    wchar_t windows[MAX_PATH] = L"";
+    const UINT length = GetWindowsDirectoryW(windows, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return L"";
+    return std::wstring(windows) + L"\\explorer.exe";
+  }
+  // A link's scheme, such as "https"; else the file's ending.
+  std::wstring kind;
+  const size_t colon = path.find(L':');
+  const bool drive = colon == 1;
+  if (colon != std::wstring::npos && colon > 1) {
+    kind = path.substr(0, colon);
+  } else if (drive || path.rfind(L"\\\\", 0) == 0) {
+    const wchar_t* dot = PathFindExtensionW(path.c_str());
+    if (!*dot) return L"";
+    kind = dot;
+  } else {
+    return L"";
+  }
+  wchar_t program[MAX_PATH] = L"";
+  DWORD size = MAX_PATH;
+  if (FAILED(AssocQueryStringW(ASSOCF_NOTRUNCATE, ASSOCSTR_EXECUTABLE,
+                               kind.c_str(), L"open", program, &size))) {
+    return L"";
+  }
+  return program;
+}
+
 // Adds `hwnd` to the list in `param` if it is a window the taskbar
 // would show: visible, titled, and not a tool or a hidden Store app.
 BOOL CALLBACK AddOpenWindow(HWND hwnd, LPARAM param) {
@@ -908,6 +1038,39 @@ bool FlutterWindow::OnCreate() {
             SnapWindow(target, *name);
           }
           result->Success();
+        } else if (call.method_name() == "placeWindow") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          const auto window =
+              args ? args->find(flutter::EncodableValue("window"))
+                   : flutter::EncodableMap::const_iterator();
+          const std::string* part =
+              args ? Arg<std::string>(*args, "part") : nullptr;
+          const int32_t* screen = args ? Arg<int32_t>(*args, "screen") : nullptr;
+          if (!part || !screen || window == args->end()) {
+            result->Error("bad-args", "placeWindow takes window, part, screen");
+            return;
+          }
+          const HWND target = WindowFromId(window->second.LongValue());
+          const std::string to = *part;
+          const int number = *screen;
+          // Moving waits on the other app, which may be busy starting.
+          AnswerOffThread(GetHandle(), std::move(result), [target, to, number] {
+            if (target && IsAppWindow(target)) {
+              PlaceWindow(target, to, number);
+            }
+            return flutter::EncodableValue();
+          });
+        } else if (call.method_name() == "whatOpens") {
+          const auto* target = std::get_if<std::string>(call.arguments());
+          if (!target) {
+            result->Error("bad-args", "whatOpens takes a path or address");
+            return;
+          }
+          // A folder on a server that is off can take many seconds.
+          const std::wstring path = Wide(*target);
+          AnswerOffThread(GetHandle(), std::move(result),
+                          [path] { return Text(WhatOpens(path)); });
         } else if (call.method_name() == "listTabs") {
           const auto* ids = std::get_if<flutter::EncodableList>(call.arguments());
           if (!ids) {
