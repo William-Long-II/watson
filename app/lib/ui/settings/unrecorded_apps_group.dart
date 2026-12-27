@@ -25,7 +25,7 @@ class UnrecordedAppsGroup extends ConsumerStatefulWidget {
 /// Watson asks X11 which window has the keyboard, which a Wayland
 /// window is not, so its copies cannot be told apart.
 const _wayland =
-    ' Apps running natively on Wayland can\'t be recognised, so copies '
+    'Apps running natively on Wayland can\'t be recognised, so copies '
     'from them may still be recorded.';
 
 class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
@@ -76,9 +76,8 @@ class _UnrecordedAppsGroupState extends ConsumerState<UnrecordedAppsGroup> {
           ),
         SettingsRow(
           title: 'Add an app',
-          detail:
-              'As its window or program is named, such as "KeePassXC".'
-              '${unrecordedOnLinux ? _wayland : ''}',
+          detail: 'As its window or program is named, such as "KeePassXC".',
+          note: unrecordedOnLinux ? _wayland : null,
           control: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

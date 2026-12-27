@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -595,13 +596,16 @@ void main() {
       addTearDown(() => unrecordedOnLinux = Platform.isLinux);
       await pumpSettings(tester);
 
-      expect(
-        find.textContaining(
-          "Apps running natively on Wayland can't be recognised, so "
-          'copies from them may still be recorded.',
-        ),
-        linux ? findsOneWidget : findsNothing,
+      final wayland = find.textContaining(
+        "Apps running natively on Wayland can't be recognised, so "
+        'copies from them may still be recorded.',
       );
+      expect(wayland, linux ? findsOneWidget : findsNothing);
+      if (linux) {
+        // Shown whole, not cut off after the row's two lines of detail.
+        final paragraph = tester.renderObject<RenderParagraph>(wayland);
+        expect(paragraph.didExceedMaxLines, isFalse);
+      }
       expect(find.textContaining('such as "KeePassXC".'), findsOneWidget);
     });
   }
