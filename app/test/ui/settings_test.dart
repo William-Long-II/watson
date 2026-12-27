@@ -13,6 +13,7 @@ import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
+import 'package:watson/state/settings_file.dart';
 import 'package:watson/ui/app.dart';
 import 'package:watson/ui/schemes.dart';
 import 'package:watson/ui/settings/controls.dart';
@@ -741,6 +742,69 @@ void main() {
     await tester.tap(find.text('Choose file…'));
     await tester.pumpAndSettle();
     expect(find.text('That file is not a settings file.'), findsOneWidget);
+  });
+
+  testWidgets('About keeps settings in step through a folder', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('watson_sync_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    fakes.folders.choice = temp.path;
+    final choose = find.descendant(
+      of: find.byKey(const ValueKey('sync')),
+      matching: find.text('Choose folder…'),
+    );
+    await tester.ensureVisible(choose);
+    await tester.tap(choose);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Through ${temp.path}'), findsOneWidget);
+    final shared = File('${temp.path}/watson-settings.json');
+    expect(shared.existsSync(), isTrue);
+    // Worth knowing, not a problem: plain, not in the problem colour.
+    final stays = find.text(
+      'Scripts, folders, histories and the clipboard switches stay on '
+      'each computer.',
+    );
+    expect(stays, findsOneWidget);
+    expect(
+      tester.widget<Text>(stays).style?.color,
+      Palette.of(tester.element(stays)).dim,
+    );
+
+    await tester.tap(find.widgetWithText(SettingsButton, 'Stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Through ${temp.path}'), findsNothing);
+  });
+
+  testWidgets('a folder with settings asks whose to keep', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('watson_sync_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    File(
+      '${temp.path}/watson-settings.json',
+    ).writeAsStringSync(SettingsFile.write(const Settings(rankByUse: false)));
+    final fakes = await pumpSettings(tester);
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    fakes.folders.choice = temp.path;
+    final choose = find.descendant(
+      of: find.byKey(const ValueKey('sync')),
+      matching: find.text('Choose folder…'),
+    );
+    await tester.ensureVisible(choose);
+    await tester.tap(choose);
+    await tester.pumpAndSettle();
+    expect(find.text('That folder has settings already'), findsOneWidget);
+    expect(container.read(settingsProvider).rankByUse, isTrue);
+
+    await tester.tap(find.widgetWithText(SettingsButton, "Use the folder's"));
+    await tester.pumpAndSettle();
+
+    expect(container.read(settingsProvider).rankByUse, isFalse);
+    expect(find.text('Through ${temp.path}'), findsOneWidget);
   });
 
   testWidgets('About writes diagnostics to the folder chosen', (tester) async {

@@ -476,9 +476,18 @@ class SettingsController extends Notifier<Settings> {
   /// `BarController.changeHotkey`.
   void setHotkey(Hotkey hotkey) => _save(state.copyWith(hotkey: hotkey));
 
-  void _save(Settings settings) {
+  /// Settings that came from the folder kept in step with, which are
+  /// not to be written back to it as changed here.
+  void take(Settings settings) {
     state = settings;
     ref.read(settingsStoreProvider).write(settings);
+  }
+
+  void _save(Settings settings) {
+    final before = state;
+    state = settings;
+    ref.read(settingsStoreProvider).write(settings);
+    ref.read(settingsSyncProvider).changed(before, settings);
   }
 }
 

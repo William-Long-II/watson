@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On Linux, windows of apps running natively on Wayland are not moved.
   An older Watson given such a scene, by syncing or import, skips the
   lines with a place.
+- **Same settings on each computer (#193)** - Under About in Settings,
+  pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
+  on each computer, and Watson keeps its settings the same on all of
+  them. Whatever was changed last wins, setting by setting. Scripts,
+  the folders files and notes are found in, the clipboard history and
+  its switches, notes and browser history stay on each computer.
 
 ### Fixed
 

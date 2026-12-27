@@ -184,6 +184,7 @@ class SettingsRow extends StatelessWidget {
     this.detail,
     this.control,
     this.note,
+    this.remark,
     this.leading,
   });
 
@@ -195,6 +196,10 @@ class SettingsRow extends StatelessWidget {
 
   /// A problem to report under the row.
   final String? note;
+
+  /// A plain line under the row, for what is worth knowing but is no
+  /// problem.
+  final String? remark;
 
   @override
   Widget build(BuildContext context) {
@@ -247,6 +252,10 @@ class SettingsRow extends StatelessWidget {
               note!,
               style: TextStyle(fontSize: 11.5, color: palette.warnText),
             ),
+          ],
+          if (remark != null) ...[
+            const SizedBox(height: 6),
+            Text(remark!, style: TextStyle(fontSize: 11.5, color: palette.dim)),
           ],
         ],
       ),
