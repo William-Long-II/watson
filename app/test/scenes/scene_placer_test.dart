@@ -139,12 +139,15 @@ void main() {
     expect(switcher.placed, [(2, ScenePart.left, 0), (2, ScenePart.left, 0)]);
   });
 
-  test('a window the user goes back to later is not taken', () async {
+  test('an open window of the app that did not come forward is taken at '
+      'the last look, and none after', () async {
     final old = _window(1, _code);
     final other = _window(9, _chrome);
     switcher.open = [other, old];
-    final at = 10000 ~/ placer.every.inMilliseconds;
-    opensAt(at, [old, other]);
+    var looksBeforePlacing = 0;
+    switcher.onLook = (looks) {
+      if (switcher.placed.isEmpty) looksBeforePlacing = looks + 1;
+    };
 
     final placed = await placer.watch(
       before: switcher.open,
@@ -152,8 +155,39 @@ void main() {
       programs: [_code],
     );
 
-    expect(placed, isFalse);
-    expect(switcher.placed, isEmpty);
+    expect(placed, isTrue);
+    expect(switcher.placed.first, (1, ScenePart.left, 0));
+    expect(
+      looksBeforePlacing,
+      placer.frontUntil.inMilliseconds ~/ placer.every.inMilliseconds - 1,
+    );
+  });
+
+  test('a window of the app that was not open before is not taken after '
+      'the wait for one in front', () async {
+    switcher.open = [_window(9, _chrome)];
+    // The user opens one later themselves.
+    final at = 10000 ~/ placer.every.inMilliseconds;
+    opensAt(at, [_window(1, _code), _window(9, _chrome)]);
+
+    final placed = await placer.watch(
+      before: switcher.open,
+      place: _left,
+      programs: [_code],
+    );
+
+    expect(placed, isTrue, reason: 'a new window, within 15 s');
+    switcher.placed.clear();
+    final late = 16000 ~/ placer.every.inMilliseconds;
+    opensAt(switcher.looks + late, [_window(2, _code), _window(9, _chrome)]);
+    expect(
+      await placer.watch(
+        before: [_window(9, _chrome)],
+        place: _left,
+        programs: [_code],
+      ),
+      isFalse,
+    );
   });
 
   test('nothing is taken when nothing ties a window to the line', () async {
@@ -414,5 +448,55 @@ void main() {
       (1, ScenePart.left, 0),
       (2, ScenePart.right, 0),
     });
+  });
+
+  test(
+    'two apps already open are both placed when one stays in front',
+    () async {
+      const spotify = r'C:\Programs\Spotify\Spotify.exe';
+      const slack = r'C:\Programs\Slack\slack.exe';
+      final first = _window(1, spotify);
+      final second = _window(2, slack);
+      final other = _window(9, _chrome);
+      // Slack was in front, and is again by the time anything is looked
+      // at: Spotify's coming forward is not seen.
+      switcher.open = [second, first, other];
+
+      final placed = await Future.wait([
+        placer.watch(before: switcher.open, place: _left, programs: [spotify]),
+        placer.watch(
+          before: switcher.open,
+          place: const ScenePlace(ScenePart.right),
+          programs: [slack],
+        ),
+      ]);
+
+      expect(placed, [isTrue, isTrue]);
+      expect(switcher.placed.toSet(), {
+        (1, ScenePart.left, 0),
+        (2, ScenePart.right, 0),
+      });
+    },
+  );
+
+  test('an open window one line took is not taken by another line of the '
+      'same app', () async {
+    final old = _window(1, _code);
+    final other = _window(9, _chrome);
+    switcher.open = [other, old];
+    // Code comes forward, and no new window comes.
+    opensAt(1, [old, other]);
+
+    final placed = await Future.wait([
+      placer.watch(before: [other, old], place: _left, programs: [_code]),
+      placer.watch(
+        before: [other, old],
+        place: const ScenePlace(ScenePart.right),
+        programs: [_code],
+      ),
+    ]);
+
+    expect(placed, [isTrue, isFalse]);
+    expect(switcher.placed.toSet(), {(1, ScenePart.left, 0)});
   });
 }
