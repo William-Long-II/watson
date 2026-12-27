@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Spotlight: `.tmp` files, `thumbs.db`, `__pycache__` folders and
   names starting with `.`, `$` or `~`, and anything inside such a
   folder.
+- **`m³` is understood as Watson writes it (#283)** - "5 m³ to l" got
+  no answer, though "5 m3 to l" did and Watson shows `m³` in its own
+  answers, so pasting one back in failed.
+- **Moving a file to the bin does not raise it (#283)** - A file moved
+  to the bin counted as used, so it ranked higher until its folder was
+  read again.
 - **Megabits are not taken for megabytes (#274)** - "100 Mb to MB"
   answered 100 MB, though Mb is megabits, an eighth as much. Kb, Mb,
   Gb, Tb and Pb, and Kib to Pib, now get no answer rather than a wrong
