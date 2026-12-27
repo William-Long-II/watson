@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `headphones`, or `sound` for all of them, chooses where sound plays.
   On a desktop PC brightness reaches only screens that answer over
   DDC/CI, and on a Mac only its own screen.
+- **Bookmarks and browser history (#187)** - Bookmarks from Chrome,
+  Edge, Brave, Vivaldi, Opera and Firefox are found by name among apps
+  and files, from every profile. Type `h` and a space to list the pages
+  you visited lately, the latest first, or `h` and a word to find one.
+  They are read from the browsers' own files on your computer and
+  nothing is sent anywhere. Either can be turned off under Browsers in
+  Settings. Safari is not read.
 
 ### Fixed
 

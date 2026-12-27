@@ -69,6 +69,7 @@ higher one costs is the walk and the memory, not the typing.
 | `lib/web` | Web searches and their source | `search` |
 | `lib/clipboard` | Clipboard history and its source | `search` |
 | `lib/switcher` | Open windows and browser tabs as results | `search`, `platform` |
+| `lib/browsers` | Bookmarks and history read from the browsers' own files, and their source | `search` |
 | `lib/files` | Files and folders by name, the walk that finds them, the watch that keeps them current and the copy kept between runs | `search` |
 | `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
@@ -265,6 +266,12 @@ Done:
 - Open windows by title or app, and the tabs of Chrome, Edge, Brave,
   Firefox, Vivaldi and Opera by title; `w` and a space lists them
   all, the last used first; Enter switches
+- Bookmarks of Chrome, Edge, Brave, Vivaldi, Opera and Firefox, every
+  profile, listed under apps; `h` and a space lists the pages visited
+  lately, the latest first, and `h github` those with github in their
+  title or address. Both are read from the browsers' files on this
+  computer when the bar comes up, at most once a minute and only when
+  a file changed; each can be turned off in Settings
 - Notes: `n words` starts one, `n` and a space lists them; each is a
   `.md` file in the notes folder, found by its first line and written
   in a page of the window that saves as it is left

@@ -6,6 +6,7 @@ enum Keyword {
   scenes('sc', 'Scenes', 'The sets of things opened together'),
   windows('w', 'Open windows', 'Windows and browser tabs to switch to'),
   files('f', 'Files', 'Files and folders alone'),
+  history('h', 'Browser history', 'Pages visited in your browsers'),
   notes('n', 'Notes', 'A new note, and the ones written');
 
   const Keyword(this.standard, this.label, this.lists);

@@ -371,6 +371,10 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
     final browserTabs = ref.watch(
       settingsProvider.select((s) => s.browserTabs),
     );
+    final bookmarks = ref.watch(settingsProvider.select((s) => s.bookmarks));
+    final browserHistory = ref.watch(
+      settingsProvider.select((s) => s.browserHistory),
+    );
     final notesFolder = ref.watch(notesFolderProvider);
     final keywords = ref.watch(settingsProvider.select((s) => s.keywords));
     final ownNotesFolder = ref.watch(
@@ -475,6 +479,36 @@ class _GeneralPageState extends ConsumerState<_GeneralPage> {
                   onChanged: ref.read(settingsProvider.notifier).setBrowserTabs,
                 ),
               ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Browsers',
+          children: [
+            SettingsRow(
+              title: 'Find bookmarks',
+              detail:
+                  'From Chrome, Edge, Brave, Vivaldi, Opera and Firefox, '
+                  'among apps and files. Read from their files on this '
+                  'computer; nothing is sent anywhere.',
+              control: SettingsSwitch(
+                label: 'Find bookmarks',
+                value: bookmarks,
+                onChanged: ref.read(settingsProvider.notifier).setBookmarks,
+              ),
+            ),
+            SettingsRow(
+              title: 'Find browser history',
+              detail:
+                  'Type ${keywords[Keyword.history]} and a space to list '
+                  'the pages visited lately, the latest first.',
+              control: SettingsSwitch(
+                label: 'Find browser history',
+                value: browserHistory,
+                onChanged: ref
+                    .read(settingsProvider.notifier)
+                    .setBrowserHistory,
+              ),
+            ),
           ],
         ),
         SettingsGroup(

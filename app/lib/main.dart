@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import 'browsers/browser_profiles.dart';
 import 'calc/currency_rates.dart';
 import 'calc/tzif.dart';
 import 'clipboard/clipboard_history.dart';
@@ -107,6 +108,13 @@ void main(List<String> arguments) {
         ),
       ),
       recentFilesProvider.overrideWithValue(_recentFiles()),
+      browserProfilesProvider.overrideWith(
+        (ref) =>
+            () => findBrowserProfiles(
+              home: ref.watch(userFoldersProvider).home,
+              environment: Platform.environment,
+            ),
+      ),
       if (Platform.isWindows)
         fileFinderProvider.overrideWithValue(EverythingFinder())
       else if (Platform.isMacOS)

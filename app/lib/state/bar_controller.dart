@@ -342,7 +342,7 @@ class BarController extends Notifier<BarState> {
     }
     if (!ref.mounted) return;
     ref.read(timingsProvider).ms('indexed', clock.elapsedMicroseconds / 1000);
-    _appsScanned = ref.read(nowProvider)();
+    _appsScanned = _browsersRead = ref.read(nowProvider)();
     _appFolders.watch(ref.read(appCatalogProvider).folders);
     state = state.copyWith(
       indexing: false,
@@ -595,6 +595,30 @@ class BarController extends Notifier<BarState> {
         if (!known.containsKey(path)) path,
     ];
     if (unseen.isNotEmpty) _loadIcons(only: unseen);
+  }
+
+  /// When the browsers' files were last read: at launch, then as the
+  /// bar comes up once [_browsersFresh] has passed. A file that has
+  /// not changed is not read again, so this can be short.
+  DateTime? _browsersRead;
+  static const _browsersFresh = Duration(minutes: 1);
+
+  /// Reads the bookmarks and history that changed since they were
+  /// last read.
+  Future<void> readBrowsers() async {
+    _browsersRead = ref.read(nowProvider)();
+    final source = ref.read(browsersSourceProvider);
+    final clock = Stopwatch()..start();
+    await source.refresh();
+    if (!ref.mounted) return;
+    ref
+        .read(timingsProvider)
+        .ms(
+          'browsers',
+          clock.elapsedMicroseconds / 1000,
+          'bookmarks=${source.bookmarkCount} history=${source.historyCount}',
+        );
+    _showChange();
   }
 
   /// Asks what is open now. Run as the bar comes up, so the answer is
@@ -1037,6 +1061,15 @@ class BarController extends Notifier<BarState> {
           unawaited(scanFiles());
         }
         if (!_appFolders.whole && old(_appsScanned)) unawaited(scanApps());
+        // The engine gives the source what Settings now ask of it.
+        ref.read(searchEngineProvider);
+        final browsers = ref.read(browsersSourceProvider);
+        final browsersRead = _browsersRead;
+        if (!browsers.readAsAsked ||
+            browsersRead != null &&
+                now.difference(browsersRead) > _browsersFresh) {
+          unawaited(readBrowsers());
+        }
       case BarBlurred():
         // Settings and a note stay up while the user looks at another
         // window; the note is kept in case they never come back.

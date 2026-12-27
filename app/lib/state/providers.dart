@@ -4,6 +4,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
+import '../browsers/browser_profiles.dart';
+import '../browsers/browsers_source.dart';
 import '../calc/calculator_source.dart';
 import '../calc/currency_rates.dart';
 import '../calc/dates.dart';
@@ -226,6 +228,18 @@ final windowsSourceProvider = Provider<WindowsSource>(
   ),
 );
 
+/// Finds the profiles of the browsers on this computer, each time it
+/// is called. None until the app says where to look, so a test never
+/// reads the browsers of whoever runs it.
+final browserProfilesProvider = Provider<List<BrowserProfile> Function()>(
+  (ref) =>
+      () => const [],
+);
+
+final browsersSourceProvider = Provider<BrowsersSource>(
+  (ref) => BrowsersSource(ref.watch(browserProfilesProvider)),
+);
+
 /// What finds files across the disk where the OS has such a thing; the
 /// walk of the chosen folders where it has not.
 final fileFinderProvider = Provider<FileFinder?>((ref) => null);
@@ -257,6 +271,10 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
     ..keyword = keywords[Keyword.windows];
   final files = ref.watch(filesSourceProvider)
     ..keyword = keywords[Keyword.files];
+  final browsers = ref.watch(browsersSourceProvider)
+    ..keyword = keywords[Keyword.history]
+    ..bookmarks = ref.watch(settingsProvider.select((s) => s.bookmarks))
+    ..history = ref.watch(settingsProvider.select((s) => s.browserHistory));
   final scripts = ref.watch(scriptsSourceProvider)
     ..commands = ref.watch(settingsProvider.select((s) => s.scripts));
   return SearchEngine(
@@ -290,6 +308,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       ref.watch(appsSourceProvider),
       if (ref.watch(settingsProvider.select((s) => s.openWindows))) windows,
       if (ref.watch(settingsProvider.select((s) => s.files))) files,
+      browsers,
       NotesSource(
         ref.watch(noteStoreProvider),
         keyword: keywords[Keyword.notes],
@@ -300,6 +319,9 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         ),
         openWindows: ref.watch(settingsProvider.select((s) => s.openWindows)),
         files: ref.watch(settingsProvider.select((s) => s.files)),
+        browserHistory: ref.watch(
+          settingsProvider.select((s) => s.browserHistory),
+        ),
         keywords: keywords,
         screens: ref.watch(screenCountProvider),
         outputs: () => ref.read(soundOutputsProvider).known,

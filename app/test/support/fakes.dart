@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:watson/browsers/browser_pages.dart';
+import 'package:watson/browsers/browser_profiles.dart';
+import 'package:watson/browsers/browsers_source.dart';
 import 'package:watson/calc/currency_rates.dart';
 import 'package:watson/calc/dates.dart';
 import 'package:watson/calc/zones.dart';
@@ -702,6 +705,29 @@ class Fakes {
   /// What finds files across the disk, when a test has one.
   FileFinder? finder;
 
+  /// The browser profiles found, and what each of their files gives,
+  /// by path; a file not here is not there.
+  final browserProfiles = <BrowserProfile>[];
+  final browserFiles = <String, PagesRead>{};
+
+  /// When every browser file last changed, and how many were read.
+  DateTime browserFilesChanged = DateTime(2026);
+  int browserReads = 0;
+
+  Future<PagesRead> _readBrowserFile(
+    BrowserFamily family,
+    String file, {
+    required bool bookmarks,
+    required bool history,
+  }) async {
+    browserReads++;
+    final pages = browserFiles[file];
+    return (
+      bookmarks: bookmarks ? pages?.bookmarks ?? const [] : <BrowserPage>[],
+      history: history ? pages?.history ?? const [] : <BrowserPage>[],
+    );
+  }
+
   List<Override> get overrides => [
     fileFinderProvider.overrideWithValue(finder),
     barWindowProvider.overrideWithValue(window),
@@ -723,6 +749,14 @@ class Fakes {
     watchFolderProvider.overrideWithValue(watching.watch),
     folderPickerProvider.overrideWithValue(folders),
     windowSwitcherProvider.overrideWithValue(switcher),
+    browsersSourceProvider.overrideWith(
+      (ref) => BrowsersSource(
+        () => browserProfiles,
+        read: _readBrowserFile,
+        changed: (file) =>
+            browserFiles.containsKey(file) ? browserFilesChanged : null,
+      ),
+    ),
     noteStoreProvider.overrideWithValue(notes),
     userFoldersProvider.overrideWithValue(
       const UserFolders(

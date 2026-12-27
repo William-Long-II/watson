@@ -14,6 +14,7 @@ class CommandsSource implements SearchSource {
     required this.clipboardHistory,
     this.openWindows = false,
     this.files = false,
+    this.browserHistory = false,
     this.keywords = const Keywords(),
     this.update,
     this.screens = _unknown,
@@ -79,6 +80,9 @@ class CommandsSource implements SearchSource {
   final bool openWindows;
   final bool files;
 
+  /// Whether browser history is being read.
+  final bool browserHistory;
+
   /// What each list is opened by, to say so beside its command.
   final Keywords keywords;
 
@@ -112,6 +116,13 @@ class CommandsSource implements SearchSource {
           title: 'Find Files',
           subtitle: 'Or type ${keywords[Keyword.files]} and a space',
           action: ShowQuery('${keywords[Keyword.files]} '),
+        ),
+      if (browserHistory)
+        (
+          id: 'history',
+          title: 'Browser History',
+          subtitle: 'Or type ${keywords[Keyword.history]} and a space',
+          action: ShowQuery('${keywords[Keyword.history]} '),
         ),
       (
         id: 'note',

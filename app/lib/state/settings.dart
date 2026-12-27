@@ -47,6 +47,8 @@ class Settings {
     this.fileFolders,
     this.openWindows = true,
     this.browserTabs = true,
+    this.bookmarks = true,
+    this.browserHistory = true,
     this.notesFolder,
     this.keywords = const Keywords(),
     this.welcomed = true,
@@ -109,6 +111,11 @@ class Settings {
   final bool openWindows;
   final bool browserTabs;
 
+  /// Whether browsers' bookmarks are found among apps and files, and
+  /// their history listed under its keyword.
+  final bool bookmarks;
+  final bool browserHistory;
+
   /// Where notes are kept. Null is a folder of Watson's own, beside
   /// its other files.
   final String? notesFolder;
@@ -143,6 +150,8 @@ class Settings {
     Object? fileFolders = _keep,
     bool? openWindows,
     bool? browserTabs,
+    bool? bookmarks,
+    bool? browserHistory,
     Object? notesFolder = _keep,
     Keywords? keywords,
     bool? welcomed,
@@ -170,6 +179,8 @@ class Settings {
           : fileFolders as List<String>?,
       openWindows: openWindows ?? this.openWindows,
       browserTabs: browserTabs ?? this.browserTabs,
+      bookmarks: bookmarks ?? this.bookmarks,
+      browserHistory: browserHistory ?? this.browserHistory,
       notesFolder: identical(notesFolder, _keep)
           ? this.notesFolder
           : notesFolder as String?,
@@ -208,6 +219,8 @@ class Settings {
     'fileFolders': ?fileFolders,
     'openWindows': openWindows,
     'browserTabs': browserTabs,
+    'bookmarks': bookmarks,
+    'browserHistory': browserHistory,
     'notesFolder': ?notesFolder,
     'keywords': keywords.toJson(),
     'welcomed': welcomed,
@@ -237,6 +250,8 @@ class Settings {
     final fileFolders = json['fileFolders'];
     final openWindows = json['openWindows'];
     final browserTabs = json['browserTabs'];
+    final bookmarks = json['bookmarks'];
+    final browserHistory = json['browserHistory'];
     final notesFolder = json['notesFolder'];
     return Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
@@ -286,6 +301,10 @@ class Settings {
           : null,
       openWindows: openWindows is bool ? openWindows : defaults.openWindows,
       browserTabs: browserTabs is bool ? browserTabs : defaults.browserTabs,
+      bookmarks: bookmarks is bool ? bookmarks : defaults.bookmarks,
+      browserHistory: browserHistory is bool
+          ? browserHistory
+          : defaults.browserHistory,
       notesFolder: notesFolder is String && notesFolder.isNotEmpty
           ? notesFolder
           : null,
@@ -411,6 +430,11 @@ class SettingsController extends Notifier<Settings> {
   void setOpenWindows(bool find) => _save(state.copyWith(openWindows: find));
 
   void setBrowserTabs(bool find) => _save(state.copyWith(browserTabs: find));
+
+  void setBookmarks(bool find) => _save(state.copyWith(bookmarks: find));
+
+  void setBrowserHistory(bool find) =>
+      _save(state.copyWith(browserHistory: find));
 
   void setKeywords(Keywords keywords) =>
       _save(state.copyWith(keywords: keywords));
