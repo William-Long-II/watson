@@ -20,6 +20,7 @@ import 'icons.dart';
 import 'providers.dart';
 import 'settings.dart';
 import 'settings_file.dart';
+import 'settings_sync.dart';
 import 'update_controller.dart';
 
 /// Which of the window's faces is up.
@@ -88,10 +89,15 @@ class BarState {
     this.note,
     this.noteText = '',
     this.filling,
+    this.sync = const (folder: null, problem: null),
   }) : results = [for (final section in sections) ...section.results];
 
   final String query;
   final List<ResultSection> sections;
+
+  /// The folder settings are kept in step through, and what is wrong
+  /// with it; see [SettingsSync].
+  final SyncStatus sync;
 
   /// Every row of [sections] in order, which is what the highlight and
   /// the arrow keys move through.
@@ -154,8 +160,10 @@ class BarState {
     Object? note = _keep,
     String? noteText,
     Object? filling = _keep,
+    SyncStatus? sync,
   }) {
     return BarState(
+      sync: sync ?? this.sync,
       query: query ?? this.query,
       sections: sections ?? this.sections,
       selected: selected ?? this.selected,
@@ -212,6 +220,8 @@ class _OneAtATime {
 }
 
 /// How bringing in a settings file went.
+typedef SyncStatus = ({String? folder, String? problem});
+
 typedef ImportedSettings = ({bool hotkeyHeld, int scriptsLeftOut});
 
 final barControllerProvider = NotifierProvider<BarController, BarState>(
@@ -238,6 +248,12 @@ class BarController extends Notifier<BarState> {
   DateTime? _filesScanned;
   DateTime? _appsScanned;
   Timer? _lookTimer;
+
+  /// How often the folder settings are kept in step through is looked
+  /// at, bar open or not. Only its file's time is read unless it
+  /// changed.
+  static const _syncEvery = Duration(seconds: 30);
+  Timer? _syncTimer;
 
   /// The folders files were last looked for in.
   List<String> _fileRoots = const [];
@@ -290,6 +306,7 @@ class BarController extends Notifier<BarState> {
     );
     ref.onDispose(() {
       _lookTimer?.cancel();
+      _syncTimer?.cancel();
       _drawTimer?.cancel();
       apps.stop();
       files.stop();
@@ -323,6 +340,8 @@ class BarController extends Notifier<BarState> {
   /// With [show] the bar comes up without the hotkey, as it does for a
   /// copy started in place of one whose window had stopped.
   Future<void> start({bool show = false}) async {
+    await syncSettings();
+    _syncTimer = Timer.periodic(_syncEvery, (_) => unawaited(syncSettings()));
     unawaited(_watchClipboard(ref.read(settingsProvider)));
     final registered = await ref
         .read(barWindowProvider)
@@ -1002,6 +1021,64 @@ class BarController extends Notifier<BarState> {
     return (hotkeyHeld: held, scriptsLeftOut: scripts);
   }
 
+  /// Keeps the settings in step with [folder] from now on. With
+  /// [theirs] the folder's settings are taken, those here kept first as
+  /// [SettingsSync.beforeSync]; otherwise those here are written there.
+  Future<void> linkSettings(String folder, {required bool theirs}) async {
+    final sync = ref.read(settingsSyncProvider);
+    final current = ref.read(settingsProvider);
+    sync.link(folder, current, theirs: theirs);
+    await syncSettings();
+    sync.push(ref.read(settingsProvider));
+    _syncProblem();
+  }
+
+  /// Stops keeping the settings in step; the folder's file stays.
+  void unlinkSettings() {
+    ref.read(settingsSyncProvider).unlink();
+    _syncProblem();
+  }
+
+  /// Puts what [SettingsSync] knows where Settings shows it.
+  void _syncProblem() {
+    final sync = ref.read(settingsSyncProvider);
+    final status = (folder: sync.folder, problem: sync.problem);
+    if (status != state.sync) state = state.copyWith(sync: status);
+  }
+
+  /// Takes what was changed in the folder settings are kept in step
+  /// through since it was last looked at, and writes there what could
+  /// not be written before.
+  Future<void> syncSettings() async {
+    final sync = ref.read(settingsSyncProvider);
+    if (sync.folder == null) return;
+    final current = ref.read(settingsProvider);
+    final taken = sync.pull(
+      current,
+      folderExists: (folder) => Directory(folder).existsSync(),
+      onMac: Platform.isMacOS,
+    );
+    if (taken != null) {
+      var settled = taken;
+      if (taken.hotkey != current.hotkey) {
+        if (await ref.read(barWindowProvider).setHotkey(taken.hotkey)) {
+          state = state.copyWith(hotkey: taken.hotkey, hotkeyTaken: false);
+        } else {
+          // Held by another app here: this computer keeps its own, and
+          // the folder keeps the other.
+          settled = taken.copyWith(hotkey: current.hotkey);
+          await resumeHotkey();
+        }
+        if (!ref.mounted) return;
+      }
+      ref.read(settingsProvider.notifier).take(settled);
+      sync.settled(current, settled);
+      _search(state.query);
+    }
+    if (sync.behind) sync.push(ref.read(settingsProvider));
+    _syncProblem();
+  }
+
   /// Lets go of the hotkey, so pressing it can be read as a new choice.
   Future<void> suspendHotkey() => ref.read(barWindowProvider).setHotkey(null);
 
@@ -1048,6 +1125,7 @@ class BarController extends Notifier<BarState> {
     switch (event) {
       case BarShown():
         state = state.copyWith(lastShown: event, visible: true);
+        unawaited(syncSettings());
         unawaited(_lookAtWindows());
         unawaited(_lookAtOutputs());
         unawaited(_watchDrawing());

@@ -163,6 +163,37 @@ never taken, since a script is a program that runs as its keyword is
 typed; Watson says how many it left out. Notes, the clipboard history
 and what was opened most are not in it.
 
+"Same settings on each computer", also under About, keeps the settings
+in step through a folder you pick on each computer, one that OneDrive,
+iCloud Drive or Dropbox keeps in step (`lib/state/settings_sync.dart`).
+Watson keeps `watson-settings.json` there in the same format, read
+through the same rules as an import, with `"changed"` added: when each
+setting was last changed, in milliseconds. This computer's times, and
+the folder, are in `sync.json` beside `settings.json`. Each setting goes
+whichever way it was changed last, so a theme changed on one computer and
+a snippet on another both stay; a list (snippets, scenes, web searches)
+counts as one setting. A setting with no time, as in a file written by
+Export, counts as newer than one never changed here. Every change is
+written to the folder at once, and the folder is looked at when Watson
+starts, when the bar shows and every 30 seconds, reading only the
+file's time unless it changed. A file the cloud kept from another
+computer in place of this one's is put right on the next look.
+Copies the cloud makes of a file in dispute (`watson-settings (1).json`
+and the like) are not read.
+
+Scripts never go into the folder nor come out of it, nor do the folders
+files and notes are found in (they are this computer's own), whether
+the welcome was shown, the clipboard history, notes, browser bookmarks
+and history, or what was opened most. A hotkey that needs Cmd stays in
+the folder but is taken only on a Mac, and one another app holds here
+is not taken. Settings in the folder from a newer Watson, or a file
+there that is not settings, are neither taken nor written over, and
+Settings says so. Keys this version does not know are kept when it
+writes. When the folder picked already has settings, Watson asks
+whether to use them or put this computer's there; taking the folder's
+keeps those here first as `settings.before-sync.json` beside
+`settings.json`. Stop leaves the folder's file where it is.
+
 "Start at sign-in" is not in that file: Windows holds it, as a `Watson`
 value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 that points at the running executable.

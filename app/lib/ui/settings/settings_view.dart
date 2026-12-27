@@ -9,6 +9,7 @@ import '../../clipboard/clipboard_history.dart';
 import '../../state/bar_controller.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
+import '../../state/settings_sync.dart';
 import '../../version.dart';
 import '../schemes.dart';
 import '../../search/keywords.dart';
@@ -1132,7 +1133,112 @@ class _SettingsFileGroupState extends ConsumerState<_SettingsFileGroup> {
           note: _problem,
           control: SettingsButton(label: 'Choose file…', onPressed: _import),
         ),
+        const _SyncRow(),
       ],
+    );
+  }
+}
+
+/// Settings kept in step with other computers through a folder.
+class _SyncRow extends ConsumerStatefulWidget {
+  const _SyncRow();
+
+  @override
+  ConsumerState<_SyncRow> createState() => _SyncRowState();
+}
+
+class _SyncRowState extends ConsumerState<_SyncRow> {
+  /// A folder picked that already has settings, waiting for the user
+  /// to say whose to keep.
+  String? _asking;
+  String? _problem;
+
+  Future<void> _choose() async {
+    final folder = await ref.read(folderPickerProvider).pick();
+    if (folder == null || !mounted) return;
+    if (SettingsSync.hasFile(folder)) {
+      setState(() {
+        _asking = folder;
+        _problem = null;
+      });
+      return;
+    }
+    await _link(folder, theirs: false);
+  }
+
+  Future<void> _link(String folder, {required bool theirs}) async {
+    setState(() => _asking = null);
+    try {
+      await ref
+          .read(barControllerProvider.notifier)
+          .linkSettings(folder, theirs: theirs);
+      if (mounted) setState(() => _problem = null);
+    } on FileSystemException {
+      if (mounted) {
+        setState(() => _problem = 'Nothing could be written here.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(settingsProvider);
+    ref.watch(barControllerProvider.select((s) => s.sync));
+    final sync = ref.read(settingsSyncProvider);
+    final folder = sync.folder;
+    final asking = _asking;
+    final bar = ref.read(barControllerProvider.notifier);
+    if (asking != null) {
+      return SettingsRow(
+        key: const ValueKey('sync-asking'),
+        title: 'That folder has settings already',
+        detail: 'Use them, or put this computer\'s there?',
+        note:
+            'Taking the folder\'s keeps those here as '
+            '${SettingsSync.beforeSync} beside Watson\'s other files.',
+        control: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SettingsButton(
+              label: 'Use the folder\'s',
+              onPressed: () => _link(asking, theirs: true),
+            ),
+            const SizedBox(height: 6),
+            SettingsButton(
+              label: 'Use this computer\'s',
+              onPressed: () => _link(asking, theirs: false),
+            ),
+            const SizedBox(height: 6),
+            SettingsButton(
+              label: 'Cancel',
+              onPressed: () => setState(() => _asking = null),
+            ),
+          ],
+        ),
+      );
+    }
+    return SettingsRow(
+      key: const ValueKey('sync'),
+      title: 'Same settings on each computer',
+      detail: folder == null
+          ? 'Through a folder OneDrive, iCloud Drive or Dropbox keeps in step.'
+          : 'Through $folder',
+      note:
+          _problem ??
+          sync.problem ??
+          (folder == null
+              ? null
+              : 'Scripts, folders and histories stay on each computer.'),
+      control: folder == null
+          ? SettingsButton(label: 'Choose folder…', onPressed: _choose)
+          : SettingsButton(
+              label: 'Stop',
+              onPressed: () {
+                bar.unlinkSettings();
+                setState(() => _problem = null);
+              },
+            ),
     );
   }
 }

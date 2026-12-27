@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   They are read from the browsers' own files on your computer and
   nothing is sent anywhere. Either can be turned off under Browsers in
   Settings. Safari is not read.
+- **Same settings on each computer (#193)** - Under About in Settings,
+  pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
+  on each computer, and Watson keeps its settings the same on all of
+  them. Whatever was changed last wins, setting by setting. Scripts,
+  the folders files and notes are found in, the clipboard history,
+  notes and browser history stay on each computer.
 
 ### Fixed
 

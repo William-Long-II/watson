@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/settings.dart';
+import 'package:watson/state/settings_file.dart';
 
 import '../support/fakes.dart';
 
@@ -141,5 +145,86 @@ void main() {
     fakes.window.emit(shown);
 
     expect(state().lastShown, same(shown));
+  });
+
+  group('settings kept in step through a folder', () {
+    late Directory folder;
+    late File shared;
+
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('watson_sync_bar_test');
+      shared = File('${folder.path}/${SettingsFile.name}');
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    const ctrlSpace = Hotkey(ctrl: true, key: 'Space');
+
+    test('the folder\'s hotkey is taken and claimed', () async {
+      await start();
+      shared.writeAsStringSync(
+        SettingsFile.write(
+          const Settings(theme: ThemeChoice.dark, hotkey: ctrlSpace),
+        ),
+      );
+
+      await controller().linkSettings(folder.path, theirs: true);
+
+      expect(container.read(settingsProvider).theme, ThemeChoice.dark);
+      expect(container.read(settingsProvider).hotkey, ctrlSpace);
+      expect(fakes.window.hotkeys.last, ctrlSpace);
+      expect(state().hotkey, ctrlSpace);
+      expect(state().sync.folder, folder.path);
+    });
+
+    test('a hotkey another app holds here stays as it was', () async {
+      await start();
+      fakes.window.taken.add(ctrlSpace);
+      shared.writeAsStringSync(
+        SettingsFile.write(
+          const Settings(theme: ThemeChoice.dark, hotkey: ctrlSpace),
+        ),
+      );
+
+      await controller().linkSettings(folder.path, theirs: true);
+
+      expect(container.read(settingsProvider).theme, ThemeChoice.dark);
+      expect(container.read(settingsProvider).hotkey, Hotkey.altSpace);
+      expect(fakes.window.hotkeys.last, Hotkey.altSpace);
+      expect(state().hotkeyTaken, isFalse);
+      expect(shared.readAsStringSync(), contains('"ctrl": true'));
+    });
+
+    test('what another computer changed is taken when the bar shows', () async {
+      await start();
+      await controller().linkSettings(folder.path, theirs: false);
+      container.read(settingsProvider.notifier).setTheme(ThemeChoice.light);
+      expect(shared.readAsStringSync(), contains('"theme": "light"'));
+
+      final text = shared.readAsStringSync().replaceFirst(
+        '"theme": "light"',
+        '"theme": "dark"',
+      );
+      final changed = RegExp(r'"theme": (\d+)');
+      final time = int.parse(changed.firstMatch(text)!.group(1)!);
+      shared.writeAsStringSync(
+        text.replaceFirst(changed, '"theme": ${time + 1}'),
+      );
+      // A file time the same as the last write's would be skipped.
+      shared.setLastModifiedSync(DateTime(2030));
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await pumpEventQueue();
+
+      expect(container.read(settingsProvider).theme, ThemeChoice.dark);
+    });
+
+    test('a file it cannot read is shown as the problem', () async {
+      await start();
+      shared.writeAsStringSync('not json');
+
+      await controller().linkSettings(folder.path, theirs: true);
+
+      expect(state().sync.problem, contains('not a settings file'));
+      expect(shared.readAsStringSync(), 'not json');
+    });
   });
 }
