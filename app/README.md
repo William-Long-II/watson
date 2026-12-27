@@ -183,8 +183,9 @@ and the like) are not read.
 
 Scripts never go into the folder nor come out of it, nor do the folders
 files and notes are found in (they are this computer's own), whether
-the welcome was shown, the clipboard history, notes, browser bookmarks
-and history, or what was opened most. A hotkey that needs Cmd stays in
+the welcome was shown, the clipboard history and its switches (turning
+the history off deletes it), notes, browser bookmarks and history, or
+what was opened most. A hotkey that needs Cmd stays in
 the folder but is taken only on a Mac, and one another app holds here
 is not taken. Settings in the folder from a newer Watson, or a file
 there that is not settings, are neither taken nor written over, and

@@ -287,4 +287,115 @@ void main() {
     expect(one.sync.folder, isNull);
     expect(shared.readAsStringSync(), written);
   });
+
+  test('what another computer changed is taken after a change here', () {
+    one.link(folder, theirs: false);
+    two.link(folder, theirs: true);
+    two.change((s) => s.copyWith(theme: ThemeChoice.dark));
+    // Changed here before this computer looked at the folder.
+    one.change((s) => s.copyWith(snippets: [snippet]));
+    expect(inFolder()['theme'], 'dark');
+
+    one.look();
+    two.look();
+
+    expect(one.settings.theme, ThemeChoice.dark);
+    expect(two.settings.snippets.single.keyword, 'sig');
+  });
+
+  test('a change here wins over one taken from a clock that is ahead', () {
+    one.link(folder, theirs: false);
+    two.link(folder, theirs: true);
+    Computer.clock += 300000;
+    two.change((s) => s.copyWith(theme: ThemeChoice.dark));
+    Computer.clock -= 300000;
+    one.look();
+    expect(one.settings.theme, ThemeChoice.dark);
+
+    one.change((s) => s.copyWith(theme: ThemeChoice.light));
+    expect(inFolder()['theme'], 'light');
+    two.change((s) => s.copyWith(rankByUse: false));
+    one.look();
+    two.look();
+
+    expect(one.settings.theme, ThemeChoice.light);
+    expect(two.settings.theme, ThemeChoice.light);
+  });
+
+  test('this computer\'s settings win over a folder with later times', () {
+    Computer.clock += 300000;
+    two.change((s) => s.copyWith(theme: ThemeChoice.dark));
+    two.link(folder, theirs: false);
+    Computer.clock -= 300000;
+    one.change((s) => s.copyWith(theme: ThemeChoice.light));
+
+    one.link(folder, theirs: false);
+
+    expect(one.settings.theme, ThemeChoice.light);
+    expect(inFolder()['theme'], 'light');
+    two.look();
+    expect(two.settings.theme, ThemeChoice.light);
+  });
+
+  test('no setting is written with time 0', () {
+    shared.writeAsStringSync(
+      SettingsFile.write(const Settings(theme: ThemeChoice.dark)),
+    );
+    one.link(folder, theirs: true);
+    // Deleted, and written again by a computer that never changed it.
+    shared.deleteSync();
+    one.look();
+    one.sync.push(one.settings);
+
+    final times = (inFolder()['changed'] as Map).values;
+    expect(times, everyElement(greaterThanOrEqualTo(1)));
+    two.link(folder, theirs: true);
+    expect(two.settings.theme, ThemeChoice.dark);
+  });
+
+  test('linking again keeps the first copy of the settings here', () {
+    one.change((s) => s.copyWith(snippets: [snippet]));
+    shared.writeAsStringSync(SettingsFile.write(const Settings()));
+    one.link(folder, theirs: true);
+    expect(one.settings.snippets, isEmpty);
+
+    one.sync.unlink();
+    one.link(folder, theirs: true);
+
+    final kept = File('${temp.path}/one/${SettingsSync.beforeSync}');
+    expect(kept.readAsStringSync(), contains('Kind regards'));
+  });
+
+  test('the clipboard switches stay on each computer', () {
+    one.link(folder, theirs: false);
+    two.link(folder, theirs: true);
+    one.change(
+      (s) => s.copyWith(
+        clipboardHistory: false,
+        clipboardImages: false,
+        clipboardFiles: false,
+      ),
+    );
+    const keys = ['clipboardHistory', 'clipboardImages', 'clipboardFiles'];
+    for (final key in keys) {
+      expect(inFolder().containsKey(key), isFalse, reason: key);
+    }
+
+    // Put there by hand, or by an older copy of this version.
+    shared.writeAsStringSync(
+      jsonEncode({
+        ...inFolder(),
+        for (final key in keys) key: false,
+        'changed': {
+          ...inFolder()['changed'] as Map,
+          for (final key in keys) key: 1 << 50,
+        },
+      }),
+    );
+    two.look();
+
+    expect(two.settings.clipboardHistory, isTrue);
+    expect(two.settings.clipboardImages, isTrue);
+    expect(two.settings.clipboardFiles, isTrue);
+  });
 }

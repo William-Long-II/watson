@@ -17,7 +17,9 @@ import 'settings_file.dart';
 /// Scripts never go into the folder or come out of it: a script is a
 /// program, and whatever can write to the folder must not be able to
 /// add one. Nor do the folders files and notes are found in, which are
-/// this computer's own, or the welcome.
+/// this computer's own, or the welcome. Nor do the clipboard switches:
+/// turning the history off deletes it, which no other computer should
+/// do.
 class SettingsSync {
   SettingsSync({File? file, int Function()? now})
     : _kept = file == null ? null : KeptFile(file),
@@ -53,7 +55,15 @@ class SettingsSync {
   static const beforeSync = 'settings.before-sync.json';
 
   /// Settings that are never in the folder's file, whatever it holds.
-  static const private = {'scripts', 'fileFolders', 'notesFolder', 'welcomed'};
+  static const private = {
+    'scripts',
+    'fileFolders',
+    'notesFolder',
+    'welcomed',
+    'clipboardHistory',
+    'clipboardImages',
+    'clipboardFiles',
+  };
 
   /// Keys of the file that are not settings.
   static const _meta = {'format', 'version', 'changed'};
@@ -72,21 +82,34 @@ class SettingsSync {
   /// computer's do, and are written there.
   ///
   /// Before the folder's are taken, those here are written beside
-  /// [file] as `settings.before-sync.json`, so nothing is lost.
+  /// [file] as `settings.before-sync.json`, so nothing is lost. One
+  /// written before is kept: it holds the settings from before any
+  /// folder's were taken.
   void link(String folder, Settings settings, {required bool theirs}) {
     final kept = _kept;
     if (theirs && kept != null) {
-      File('${kept.file.parent.path}${Platform.pathSeparator}$beforeSync')
-          .writeAsStringSync(SettingsFile.write(settings));
+      final before = File(
+        '${kept.file.parent.path}${Platform.pathSeparator}$beforeSync',
+      );
+      if (!before.existsSync()) {
+        before.writeAsStringSync(SettingsFile.write(settings));
+      }
     }
     _folder = folder;
+    _changed = {};
+    if (!theirs) {
+      // Each starts above the time the folder has for it, so this
+      // computer's win even over a clock that is ahead.
+      final times = _read()?.$2 ?? const {};
+      final now = _now();
+      for (final key in _values(settings).keys) {
+        final there = times[key] ?? 0;
+        _changed[key] = now > there ? now : there + 1;
+      }
+    }
     _problem = null;
     _seen = null;
     _seenModified = null;
-    final now = _now();
-    _changed = theirs
-        ? {}
-        : {for (final key in _values(settings).keys) key: now};
     _save();
   }
 
@@ -108,7 +131,12 @@ class SettingsSync {
     final old = _values(before);
     final now = _now();
     _values(after).forEach((key, value) {
-      if (jsonEncode(old[key]) != jsonEncode(value)) _changed[key] = now;
+      if (jsonEncode(old[key]) != jsonEncode(value)) {
+        // Later than the change it replaces, even one taken from a
+        // computer whose clock is ahead.
+        final last = _changed[key] ?? 0;
+        _changed[key] = now > last ? now : last + 1;
+      }
     });
     _save();
     push(after);
@@ -135,7 +163,9 @@ class SettingsSync {
       final mine = _changed[key] ?? 0;
       if (!theirs.containsKey(key) || mine > _theirTime(times, key)) {
         out[key] = value;
-        changed[key] = mine;
+        // Never 0, which a computer taking the folder's would read as
+        // older than its own.
+        changed[key] = mine > 0 ? mine : 1;
       }
     });
     final text = const JsonEncoder.withIndent('  ').convert({
@@ -152,7 +182,15 @@ class SettingsSync {
       temp.writeAsStringSync(text, flush: true);
       temp.renameSync(file.path);
       _seen = text;
-      _seenModified = file.lastModifiedSync();
+      // What another computer changed later is left in the file; until
+      // it is taken here, the file must be read again.
+      final untaken = ours.keys.any(
+        (key) =>
+            theirs.containsKey(key) &&
+            _theirTime(times, key) > (_changed[key] ?? 0) &&
+            jsonEncode(theirs[key]) != jsonEncode(ours[key]),
+      );
+      _seenModified = untaken ? null : file.lastModifiedSync();
       _problem = null;
     } on FileSystemException {
       _problem = 'Nothing could be written in that folder.';
@@ -230,6 +268,18 @@ class SettingsSync {
       }
     });
     _save();
+  }
+
+  /// [taken], which [pull] made from [before], put over [now] instead,
+  /// so what was changed here while it was being taken stays.
+  static Settings over(Settings before, Settings taken, Settings now) {
+    if (identical(before, now)) return taken;
+    final was = before.toJson();
+    final json = now.toJson();
+    taken.toJson().forEach((key, value) {
+      if (jsonEncode(was[key]) != jsonEncode(value)) json[key] = value;
+    });
+    return Settings.fromJson(json);
   }
 
   /// A setting in a file with no time for it, as one written by Export,

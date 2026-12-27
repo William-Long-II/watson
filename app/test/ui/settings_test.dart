@@ -763,6 +763,16 @@ void main() {
     expect(find.text('Through ${temp.path}'), findsOneWidget);
     final shared = File('${temp.path}/watson-settings.json');
     expect(shared.existsSync(), isTrue);
+    // Worth knowing, not a problem: plain, not in the problem colour.
+    final stays = find.text(
+      'Scripts, folders, histories and the clipboard switches stay on '
+      'each computer.',
+    );
+    expect(stays, findsOneWidget);
+    expect(
+      tester.widget<Text>(stays).style?.color,
+      Palette.of(tester.element(stays)).dim,
+    );
 
     await tester.tap(find.widgetWithText(SettingsButton, 'Stop'));
     await tester.pumpAndSettle();

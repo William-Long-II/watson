@@ -1228,12 +1228,11 @@ class _SyncRowState extends ConsumerState<_SyncRow> {
       detail: folder == null
           ? 'Through a folder OneDrive, iCloud Drive or Dropbox keeps in step.'
           : 'Through $folder',
-      note:
-          _problem ??
-          sync.problem ??
-          (folder == null
-              ? null
-              : 'Scripts, folders and histories stay on each computer.'),
+      note: _problem ?? sync.problem,
+      remark: folder == null
+          ? null
+          : 'Scripts, folders, histories and the clipboard switches stay '
+                'on each computer.',
       control: folder == null
           ? SettingsButton(label: 'Choose folder…', onPressed: _choose)
           : SettingsButton(

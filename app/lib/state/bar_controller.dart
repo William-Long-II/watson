@@ -219,9 +219,11 @@ class _OneAtATime {
   }
 }
 
-/// How bringing in a settings file went.
+/// The folder settings are kept in step through, and what is wrong
+/// with it.
 typedef SyncStatus = ({String? folder, String? problem});
 
+/// How bringing in a settings file went.
 typedef ImportedSettings = ({bool hotkeyHeld, int scriptsLeftOut});
 
 final barControllerProvider = NotifierProvider<BarController, BarState>(
@@ -340,13 +342,14 @@ class BarController extends Notifier<BarState> {
   /// With [show] the bar comes up without the hotkey, as it does for a
   /// copy started in place of one whose window had stopped.
   Future<void> start({bool show = false}) async {
-    await syncSettings();
-    _syncTimer = Timer.periodic(_syncEvery, (_) => unawaited(syncSettings()));
     unawaited(_watchClipboard(ref.read(settingsProvider)));
     final registered = await ref
         .read(barWindowProvider)
         .setHotkey(state.hotkey);
     state = state.copyWith(hotkeyTaken: !registered);
+    // After the hotkey: a folder in the cloud can be slow to read.
+    await syncSettings();
+    _syncTimer = Timer.periodic(_syncEvery, (_) => unawaited(syncSettings()));
     if (!ref.read(settingsProvider).welcomed) {
       unawaited(_welcome());
     } else if (show) {
@@ -1071,9 +1074,12 @@ class BarController extends Notifier<BarState> {
         }
         if (!ref.mounted) return;
       }
+      // Anything changed here while the hotkey was claimed stays.
+      final now = ref.read(settingsProvider);
+      settled = SettingsSync.over(current, settled, now);
       ref.read(settingsProvider.notifier).take(settled);
-      sync.settled(current, settled);
-      _search(state.query);
+      sync.settled(now, settled);
+      _searchAgain(state.query);
     }
     if (sync.behind) sync.push(ref.read(settingsProvider));
     _syncProblem();
