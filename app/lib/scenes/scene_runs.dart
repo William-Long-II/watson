@@ -1,0 +1,184 @@
+import '../platform/platform.dart';
+import '../switcher/windows_source.dart';
+import 'scene.dart';
+
+/// What closing a scene came to, for the one row the bar shows.
+class SceneClosing {
+  const SceneClosing(this.title, [this.detail]);
+  final String title;
+
+  /// What is still open and what was left alone, if anything.
+  final String? detail;
+}
+
+/// The windows each scene opened since Watson started, so that closing
+/// a scene closes those and nothing the user had open already. Kept in
+/// memory only: once Watson quits, the OS may give a window's id to
+/// another window, and closing from an old record could close that.
+class SceneRuns {
+  /// The windows opened, by scene.
+  final _opened = <String, List<OpenWindow>>{};
+
+  /// What the runs opened but no window of theirs was taken for, and
+  /// why, by scene: said when the scene is closed.
+  final _leftAlone = <String, Set<String>>{};
+
+  /// The scenes for which the OS would not list windows.
+  final _unseen = <String>{};
+
+  static String _key(Scene scene) => scene.name.toLowerCase();
+
+  /// A run of [scene] begins: what was left alone is said for the
+  /// latest run only, while the windows earlier runs opened stay.
+  void begin(Scene scene) {
+    _leftAlone.remove(_key(scene));
+    _unseen.remove(_key(scene));
+  }
+
+  /// [window] was opened by a run of [scene].
+  void opened(Scene scene, OpenWindow window) {
+    final windows = _opened.putIfAbsent(_key(scene), () => []);
+    if (windows.every((known) => known.id != window.id)) windows.add(window);
+  }
+
+  /// A step of [scene] opened something whose window is not the
+  /// scene's to close; [note] names it and says why.
+  void leftAlone(Scene scene, String note) =>
+      _leftAlone.putIfAbsent(_key(scene), () => {}).add(note);
+
+  /// The OS would not list windows while [scene] ran.
+  void unseen(Scene scene) => _unseen.add(_key(scene));
+
+  /// Whether [window] is the one recorded: an id the OS gave again to
+  /// another program's window is not.
+  static bool _same(OpenWindow recorded, OpenWindow window) =>
+      recorded.id == window.id &&
+      recorded.path == window.path &&
+      recorded.program == window.program;
+
+  /// Whether closing [scene] has anything to close, given the windows
+  /// the bar knows are [open]; with none known, whether any were
+  /// recorded at all.
+  bool closable(Scene scene, List<OpenWindow> open) {
+    final opened = _opened[_key(scene)] ?? const [];
+    if (opened.isEmpty) return false;
+    if (open.isEmpty) return true;
+    return opened.any((recorded) => open.any((w) => _same(recorded, w)));
+  }
+
+  /// Closes each window a run of [scene] opened that is still open, as
+  /// its own close button would, so an app with unsaved work asks
+  /// first. A browser window is closed only when it holds one tab, and
+  /// only if [readTabs], as the user may have opened more in it since.
+  /// After [wait] the windows are listed again, and those still open,
+  /// the user having kept them when asked, are named and kept in the
+  /// record.
+  Future<SceneClosing> close(
+    Scene scene,
+    WindowSwitcher switcher, {
+    required bool readTabs,
+    required Future<void> Function() wait,
+  }) async {
+    final key = _key(scene);
+    final opened = _opened[key] ?? const <OpenWindow>[];
+    final leftAlone = [...?_leftAlone[key]];
+    if (opened.isEmpty) {
+      return SceneClosing(
+        _unseen.contains(key)
+            ? 'Watson could not see which windows ${scene.name} opened'
+            : 'Nothing of ${scene.name} is open',
+        _saying(leftAlone),
+      );
+    }
+    final List<OpenWindow> now;
+    try {
+      now = await switcher.windows();
+    } on Exception {
+      return SceneClosing('Watson could not list the open windows');
+    }
+    final open = [
+      for (final recorded in opened)
+        if (now.any((window) => _same(recorded, window))) recorded,
+    ];
+    if (open.isEmpty) {
+      _opened.remove(key);
+      return SceneClosing(
+        'Nothing of ${scene.name} is open',
+        _saying(leftAlone),
+      );
+    }
+
+    final browsers = [
+      for (final window in open)
+        if (WindowsSource.isBrowser(window.path)) window,
+    ];
+    final tabs = <int, int>{};
+    if (readTabs && browsers.isNotEmpty) {
+      try {
+        for (final tab in await switcher.tabs(browsers)) {
+          tabs[tab.window.id] = (tabs[tab.window.id] ?? 0) + 1;
+        }
+      } on Exception {
+        // Not known, so none is closed.
+      }
+    }
+    final closing = <OpenWindow>[];
+    final kept = <OpenWindow>[];
+    for (final window in open) {
+      if (browsers.contains(window) && tabs[window.id] != 1) {
+        kept.add(window);
+        leftAlone.add('${_name(window)} (it may have other tabs now)');
+      } else {
+        closing.add(window);
+      }
+    }
+    for (final window in closing) {
+      try {
+        await switcher.change(window.id, WindowChange.close);
+      } on Exception {
+        // Counted as still open below.
+      }
+    }
+    var after = now;
+    if (closing.isNotEmpty) {
+      await wait();
+      try {
+        after = await switcher.windows();
+      } on Exception {
+        // Taken as still open: the record stays.
+      }
+    }
+    final still = [
+      for (final window in closing)
+        if (after.any((open) => _same(window, open))) window,
+    ];
+    _opened[key] = [...kept, ...still];
+    final closed = closing.length - still.length;
+    return SceneClosing(
+      closed == 0
+          ? 'Closed nothing of ${scene.name}'
+          : 'Closed $closed ${closed == 1 ? 'window' : 'windows'} '
+                'of ${scene.name}',
+      [
+        if (still.isNotEmpty)
+          'Still open: ${still.map(_name).toSet().join(', ')}',
+        ?_saying(leftAlone),
+      ].join(' · ').emptyToNull,
+    );
+  }
+
+  static String? _saying(List<String> notes) =>
+      notes.isEmpty ? null : 'Left alone: ${notes.toSet().join(', ')}';
+
+  /// What the user calls [window]'s app.
+  static String _name(OpenWindow window) {
+    if (window.program.trim().isNotEmpty) return window.program.trim();
+    final file = window.path.split(RegExp(r'[\\/]')).last;
+    final dot = file.lastIndexOf('.');
+    return dot > 0 ? file.substring(0, dot) : file;
+  }
+}
+
+extension on String {
+  String? get emptyToNull => isEmpty ? null : this;
+}

@@ -48,6 +48,9 @@ class WindowsSource implements SearchSource {
   List<BrowserTab> _tabs = const [];
   Object? _latest;
 
+  /// The windows open when the bar last looked; none if it has not.
+  List<OpenWindow> get known => _windows;
+
   /// The programs whose icons the rows show.
   Iterable<String> get iconPaths => {
     for (final window in _windows)
@@ -75,7 +78,7 @@ class WindowsSource implements SearchSource {
     if (!tabs) return;
     final browsers = [
       for (final window in windows)
-        if (_isBrowser(window.path)) window,
+        if (isBrowser(window.path)) window,
     ];
     if (browsers.isEmpty) return;
     final found = await _switcher.tabs(browsers);
@@ -89,7 +92,8 @@ class WindowsSource implements SearchSource {
     _tabs = const [];
   }
 
-  static bool _isBrowser(String path) {
+  /// Whether [path] is the program of a browser whose tabs can be read.
+  static bool isBrowser(String path) {
     // The last part of the path, however this OS divides one.
     final name = path.split(RegExp(r'[\\/]')).last.toLowerCase();
     return _browsers.any(name.contains);

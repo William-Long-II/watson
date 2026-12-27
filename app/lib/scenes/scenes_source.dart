@@ -7,9 +7,18 @@ import 'scene.dart';
 /// Finds scenes by name or keyword, and lists them all when the query
 /// starts with [keyword] and a space.
 class ScenesSource implements SearchSource {
-  ScenesSource(this.scenes, {this.keyword = 'sc'});
+  ScenesSource(
+    this.scenes, {
+    this.keyword = 'sc',
+    bool Function(Scene)? closable,
+  }) : _closable = closable ?? _never;
 
   final String keyword;
+
+  /// Whether a run of a scene left windows that closing it would close.
+  final bool Function(Scene) _closable;
+
+  static bool _never(Scene scene) => false;
 
   /// A scene's own keyword, typed whole, is what the user meant: above
   /// any app, under a web search keyword.
@@ -106,6 +115,7 @@ class ScenesSource implements SearchSource {
       ].join(' · '),
       kind: ResultKind.scene,
       action: RunScene(scene),
+      more: [if (_closable(scene)) CloseScene(scene)],
       score: score,
       highlights: highlights,
       exclusive: exclusive,

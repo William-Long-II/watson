@@ -56,12 +56,14 @@ class ScenePlacer {
   /// [WindowSwitcher.whatOpens]) and [name] the app's name. With
   /// neither, nothing ties a window to the step, so none is taken. True
   /// when a window was taken; false when none came in time, or the OS
-  /// would not list or move windows.
+  /// would not list or move windows. [taken] is told the window taken,
+  /// and whether it is new rather than one open before the step.
   Future<bool> watch({
     required List<OpenWindow> before,
     ScenePlace? place,
     List<String> programs = const [],
     String? name,
+    void Function(OpenWindow window, {required bool opened})? taken,
   }) async {
     if (programs.isEmpty && (name == null || name.trim().isEmpty)) {
       return false;
@@ -73,7 +75,7 @@ class ScenePlacer {
         belongsTo(window, programs, name);
     _waiting.add(wants);
     try {
-      return await _watch(before, place, programs, name, wants);
+      return await _watch(before, place, programs, name, wants, taken);
     } on Exception {
       return false;
     } finally {
@@ -87,6 +89,7 @@ class ScenePlacer {
     List<String> programs,
     String? name,
     bool Function(OpenWindow) wants,
+    void Function(OpenWindow window, {required bool opened})? taken,
   ) async {
     final was = before.firstOrNull;
     final titles = {for (final window in before) window.id: window.title};
@@ -129,6 +132,7 @@ class ScenePlacer {
       }
       if (found == null) continue;
       _claimed.add(found.id);
+      taken?.call(found, opened: !titles.containsKey(found.id));
       if (place == null) return true;
       await _switcher.place(found.id, place.part, place.screen);
       await _wait(settle);

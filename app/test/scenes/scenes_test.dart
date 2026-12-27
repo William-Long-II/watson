@@ -415,14 +415,117 @@ void main() {
       expect(fakes.switcher.placed, isEmpty);
     });
 
-    test('a line with no place is not watched', () async {
+    test('a line with no place is watched for its window, but not '
+        'placed', () async {
       await start();
+      fakes.switcher.programs = {
+        r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+      };
+      final from = fakes.switcher.looks;
+      fakes.switcher.onLook = (looks) {
+        if (looks == from + 2) fakes.switcher.open = [_paint(3)];
+      };
       controller().setQuery('mw');
-      final looks = fakes.switcher.looks;
       await controller().openSelected();
 
       expect(fakes.switcher.placed, isEmpty);
-      expect(fakes.switcher.looks, looks);
+      expect(fakes.switcher.looks, greaterThan(from + 2));
+    });
+
+    group('closing', () {
+      const desk = Scene(name: 'Desk', steps: ['Paint', 'Calc']);
+      final mine = _paint(2);
+      final theirs = _paint(1);
+
+      /// Runs Desk with [theirs] open already; Paint opens [mine], and
+      /// Calc no window Watson can tell.
+      Future<void> runDesk() async {
+        await start(scenes: const [desk]);
+        fakes.switcher
+          ..open = [theirs]
+          ..programs = {
+            r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+          };
+        final from = fakes.switcher.looks;
+        fakes.switcher.onLook = (looks) {
+          if (looks == from + 2) fakes.switcher.open = [mine, theirs];
+        };
+        controller().setQuery('desk');
+        await controller().openSelected();
+        fakes.switcher.onLook = null;
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await pumpEventQueue();
+      }
+
+      CloseScene? closeAction() =>
+          state().results.first.more.whereType<CloseScene>().firstOrNull;
+
+      test('is not offered before the scene has run', () async {
+        await start(scenes: const [desk]);
+        controller().setQuery('desk');
+
+        expect(state().results.first.title, 'Desk');
+        expect(closeAction(), isNull);
+      });
+
+      test('closes only the windows the run opened, and says what was '
+          'left alone', () async {
+        await runDesk();
+        controller().setQuery('desk');
+        final close = closeAction();
+        expect(close?.label, 'Close Desk');
+        fakes.switcher.onChange = () => fakes.switcher.open = [theirs];
+
+        await controller().run(state().results.first, close!);
+
+        expect(fakes.switcher.changed, [(2, WindowChange.close)]);
+        final row = state().results.single;
+        expect(row.title, 'Closed 1 window of Desk');
+        expect(row.subtitle, 'Left alone: Calc (no new window came)');
+        expect(fakes.window.hides, 1, reason: 'the bar stays to say so');
+
+        controller().setQuery('desk');
+        expect(closeAction(), isNull, reason: 'nothing of Desk is open');
+      });
+
+      test('a window still open after asking stays the scene\'s', () async {
+        await runDesk();
+        controller().setQuery('desk');
+
+        // The app asked to save, and the user kept it.
+        await controller().run(state().results.first, closeAction()!);
+
+        expect(state().results.single.title, 'Closed nothing of Desk');
+        expect(
+          state().results.single.subtitle,
+          startsWith('Still open: mspaint.exe'),
+        );
+        controller().setQuery('desk');
+        expect(closeAction(), isNotNull);
+      });
+
+      test('a second run adds to what closing closes', () async {
+        await runDesk();
+        final from = fakes.switcher.looks;
+        fakes.switcher.onLook = (looks) {
+          if (looks == from + 2) {
+            fakes.switcher.open = [_paint(5), mine, theirs];
+          }
+        };
+        controller().setQuery('desk');
+        await controller().openSelected();
+        fakes.switcher.onLook = null;
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await pumpEventQueue();
+        controller().setQuery('desk');
+
+        await controller().run(state().results.first, closeAction()!);
+
+        expect(fakes.switcher.changed, [
+          (2, WindowChange.close),
+          (5, WindowChange.close),
+        ]);
+      });
     });
 
     test('an app is found by part of its name', () async {

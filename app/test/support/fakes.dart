@@ -804,6 +804,7 @@ class Fakes {
     ),
     dataFolderProvider.overrideWithValue('C:\\data'),
     sceneGapProvider.overrideWithValue(Duration.zero),
+    sceneCloseWaitProvider.overrideWithValue(Duration.zero),
     scenePlacerProvider.overrideWithValue(
       (switcher) => ScenePlacer(switcher, wait: (_) async {}),
     ),

@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On Linux, windows of apps running natively on Wayland are not moved.
   An older Watson given such a scene, by syncing or import, skips the
   lines with a place.
+- **Close a scene (#177)** - Once a scene has run, its action list
+  (Ctrl+K, Cmd+K on a Mac) has Close, which closes the windows that run
+  opened, the way their close buttons do, so an app with unsaved work
+  asks first. Windows that were open before the scene are left alone,
+  and so is a browser window with more than one tab, or whose tabs
+  Watson does not read; the bar says what was closed, what is still
+  open and what was left alone. Watson remembers what a scene opened
+  until it quits. A Mac closes the windows but does not quit the apps.
 - **Same settings on each computer (#193)** - Under About in Settings,
   pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
   on each computer, and Watson keeps its settings the same on all of

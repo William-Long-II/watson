@@ -415,4 +415,27 @@ void main() {
       (2, ScenePart.right, 0),
     });
   });
+
+  test('the window taken is told, and whether it is new', () async {
+    final taken = <(int, bool)>[];
+    void told(OpenWindow window, {required bool opened}) =>
+        taken.add((window.id, opened));
+    opensAt(1, [_window(2, _code)]);
+    await placer.watch(before: const [], programs: [_code], taken: told);
+
+    // A tab opens in the browser in front: no new window.
+    final browser = _window(4, _chrome);
+    switcher.open = [browser];
+    switcher.onLook = (looks) => switcher.open = [
+      OpenWindow(id: 4, title: 'New tab', program: '', path: _chrome),
+    ];
+    await placer.watch(
+      before: [browser],
+      place: _left,
+      programs: [_chrome],
+      taken: told,
+    );
+
+    expect(taken, [(2, true), (4, false)]);
+  });
 }
