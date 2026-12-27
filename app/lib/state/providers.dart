@@ -83,6 +83,11 @@ final signInLaunchProvider = Provider<SignInLaunch>(
   (ref) => throw UnimplementedError('signInLaunchProvider has no override'),
 );
 
+/// Where secrets such as a service's key are kept: the OS's own store.
+final keyStoreProvider = Provider<KeyStore>(
+  (ref) => throw UnimplementedError('keyStoreProvider has no override'),
+);
+
 /// Where the app keeps its files, for "Open" in Settings.
 final dataFolderProvider = Provider<String>(
   (ref) => throw UnimplementedError('dataFolderProvider has no override'),

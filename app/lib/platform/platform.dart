@@ -523,3 +523,30 @@ abstract interface class IconSource {
   /// The icon of each path, in order; null where the OS has none.
   Future<List<IconPixels?>> load(List<String> paths);
 }
+
+/// The OS's own safe place for secrets, such as a key for a service:
+/// Credential Manager on Windows, the Keychain on a Mac and the Secret
+/// Service (GNOME Keyring or KWallet) on Linux. What is kept there stays
+/// on this computer and is never in Watson's own files.
+abstract interface class KeyStore {
+  /// The secret kept under [name], or null when there is none, or none
+  /// can be read.
+  Future<String?> read(String name);
+
+  /// Keeps [secret] under [name], in place of any kept there before.
+  /// Throws [KeyStoreFailure] when it could not be kept.
+  Future<void> write(String name, String secret);
+
+  /// Forgets what is kept under [name]; nothing when there is none.
+  /// Throws [KeyStoreFailure] when it could not be forgotten.
+  Future<void> delete(String name);
+}
+
+/// Why a secret could not be kept or forgotten, in words for the user.
+class KeyStoreFailure implements Exception {
+  const KeyStoreFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
