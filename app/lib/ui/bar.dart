@@ -699,6 +699,16 @@ class ResultRow extends StatelessWidget {
                       size: Metrics.iconSize - 2,
                       color: palette.dim,
                     ),
+                    ResultKind.bookmark => Icon(
+                      Icons.bookmark_border_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
+                    ResultKind.history => Icon(
+                      Icons.history_rounded,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
                     ResultKind.file => Icon(
                       Icons.insert_drive_file_outlined,
                       size: Metrics.iconSize - 3,

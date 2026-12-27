@@ -236,6 +236,8 @@ void main() {
       'files',
       'openWindows',
       'browserTabs',
+      'bookmarks',
+      'browserHistory',
       'keywords',
       'welcomed',
       'fileFolders',

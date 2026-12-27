@@ -401,6 +401,8 @@ enum ResultKind {
   app('Apps'),
   window('Windows'),
   tab('Browser tabs'),
+  bookmark('Bookmarks'),
+  history('History'),
   file('Files'),
   note('Notes'),
   calculator('Calculator'),
