@@ -768,13 +768,15 @@ class BarController extends Notifier<BarState> {
         return _enterScript(action);
       case PinCopy(:final entry):
         final pinned = ref.read(clipboardHistoryProvider).togglePin(entry);
+        final was = state.selected;
         _search(state.query);
-        // The bar stays open, and the highlight follows the entry.
+        // The bar stays open, and the highlight follows the entry, or
+        // stays in its place if unpinning deleted it.
         final at = state.results.indexWhere(
           (row) =>
               row.more.any((more) => more is PinCopy && more.entry == pinned),
         );
-        return select(at);
+        return select(at >= 0 ? at : was.clamp(0, state.results.length - 1));
       case MarkCopy(:final entry):
         ref.read(clipboardMarksProvider).toggle(entry);
         final at = state.selected;

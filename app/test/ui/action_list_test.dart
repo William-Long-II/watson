@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/ui/action_list.dart';
 import 'package:watson/ui/theme.dart';
@@ -243,6 +244,36 @@ void main() {
       await tester.tap(find.text(trash.confirm));
       expect(calls.ran, [trash]);
     });
+  });
+
+  testWidgets('Unpin that would delete asks, and one Enter leaves it pinned', (
+    tester,
+  ) async {
+    final history = ClipboardHistory(now: () => DateTime(2026))..addText('old');
+    final pinned = history.togglePin(history.entries.single)!;
+    final unpin = PinCopy(pinned, drops: true);
+    final calls = await pumpList(
+      tester,
+      of: SearchResult(
+        id: 'clipboard:old',
+        title: 'old',
+        kind: ResultKind.clipboard,
+        action: const PasteText('old'),
+        score: 0,
+        more: [unpin],
+      ),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls.ran, isEmpty);
+    expect(find.text('Enter again to unpin and delete it'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(calls.ran, isEmpty);
+    expect(pinned.pinned, isTrue);
   });
 
   testWidgets('tells a screen reader which action is chosen', (tester) async {

@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Unpin asks before it deletes a clipboard entry (#281)** - Unpinning
+  an entry copied more than a month ago, or one with a hundred newer
+  entries (twenty newer pictures) after it, deleted it at once with no
+  way back. Unpin now asks for a second Enter first, as Delete does,
+  and the entry stays pinned unless you press it.
 - **A script stopped on Windows is ended at once (#270)** - Ending a
   script that ran too long, or was no longer wanted, together with what
   it started, could take seconds on a busy PC, and that went on running

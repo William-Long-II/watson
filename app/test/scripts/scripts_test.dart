@@ -2075,11 +2075,13 @@ void main() {
       );
       // Ended before the failure is told, so a tick under way has long
       // finished by then; then long enough for two more.
+      // No file at all when it was ended before its first tick.
+      int ticked() => ticks.existsSync() ? ticks.lengthSync() : 0;
       await Future<void>.delayed(const Duration(seconds: 2));
-      final then = ticks.lengthSync();
+      final then = ticked();
       await Future<void>.delayed(const Duration(seconds: 3));
 
-      expect(ticks.lengthSync(), then);
+      expect(ticked(), then);
     }
 
     test('that is stopped is ended with what it started', () async {
