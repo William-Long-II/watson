@@ -31,6 +31,7 @@ import '../timings.dart';
 import '../web/web_source.dart';
 import 'icon_store.dart';
 import 'settings.dart';
+import 'settings_sync.dart';
 import 'update_controller.dart';
 
 // The operating system and the disk. `main` supplies the real ones and
@@ -72,6 +73,10 @@ final usageStoreProvider = Provider<UsageStore>(
 final settingsStoreProvider = Provider<SettingsStore>(
   (ref) => throw UnimplementedError('settingsStoreProvider has no override'),
 );
+
+/// Settings kept in step through a folder. Until overridden, what it
+/// knows lasts only while Watson runs.
+final settingsSyncProvider = Provider<SettingsSync>((ref) => SettingsSync());
 
 final signInLaunchProvider = Provider<SignInLaunch>(
   (ref) => throw UnimplementedError('signInLaunchProvider has no override'),

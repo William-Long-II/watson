@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Same settings on each computer (#193)** - Under About in Settings,
+  pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
+  on each computer, and Watson keeps its settings the same on all of
+  them. Whatever was changed last wins, setting by setting. Scripts,
+  the folders files and notes are found in, the clipboard history and
+  its switches, notes and browser history stay on each computer.
+
 ### Fixed
 
 - **What clipboard history skips is shown whole (#287)** - In Settings,

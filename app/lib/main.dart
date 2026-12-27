@@ -29,6 +29,7 @@ import 'state/bar_controller.dart';
 import 'state/icon_store.dart';
 import 'state/providers.dart';
 import 'state/settings.dart';
+import 'state/settings_sync.dart';
 import 'timings.dart';
 import 'ui/app.dart';
 import 'update/update_feed.dart';
@@ -141,6 +142,9 @@ void main(List<String> arguments) {
       ),
       settingsStoreProvider.overrideWithValue(
         SettingsStore(file: File(at('settings.json'))),
+      ),
+      settingsSyncProvider.overrideWithValue(
+        SettingsSync(file: File(at('sync.json'))),
       ),
       signInLaunchProvider.overrideWithValue(
         Platform.isLinux ? LinuxSignInLaunch() : ChannelSignInLaunch(),
