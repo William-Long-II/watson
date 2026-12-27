@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the part saying which copies are skipped never showed. It now
   shows in full under the row.
 
+## [2.7.0] - 2026-12-27
+
 ### Added
 
 - **System controls (#191)** - Mute Sound, Unmute Sound, Volume Up and
