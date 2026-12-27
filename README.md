@@ -10,7 +10,11 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   keyword that opens a page of yours, such as `mail`
 - Clipboard history, snippets and notes
 - Arithmetic and unit conversion as you type
-- Scenes that open the apps, folders and pages for a piece of work
+- Scenes that open the apps, folders and pages for a piece of work,
+  and put each window where it goes: end a line with `@ left`,
+  `@ right`, `@ full` or `@ centre`, and `screen 2` to choose a screen
+  (`Visual Studio Code @ left screen 2`); a screen that is not there
+  means the main one
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 
@@ -46,7 +50,9 @@ Download from the [newest release](https://github.com/William-Long-II/watson/rel
   in the desktop's menu. It needs GTK 3 and an X11 session. Under
   Wayland the hotkey cannot be claimed: give your desktop a keyboard
   shortcut that runs `watson-launcher` (or `watson/watson`), which
-  shows the bar of the copy already running.
+  shows the bar of the copy already running. Scenes place only the
+  windows of apps running through XWayland; those running natively on
+  Wayland open where the desktop puts them.
 
 After that Watson offers newer versions itself, under Settings → About
 and as "Update Watson" in the bar. A copy installed from the `.deb`

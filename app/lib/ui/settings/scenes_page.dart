@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,30 @@ import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../theme.dart';
 import 'controls.dart';
+
+/// Whether windows may be on Wayland, where Watson sees and moves only
+/// those of apps running through XWayland; tests set it to see either.
+@visibleForTesting
+bool scenesOnWayland =
+    Platform.isLinux &&
+    (Platform.environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
+
+const _wayland =
+    'Apps running natively on Wayland can\'t be moved, so their windows '
+    'open where your desktop puts them.';
+
+/// Where [place] puts a window, in words.
+String placeWords(ScenePlace place) {
+  final part = switch (place.part) {
+    ScenePart.left => 'left half',
+    ScenePart.right => 'right half',
+    ScenePart.full => 'filling',
+    ScenePart.centre => 'centred',
+  };
+  return place.screen == 0
+      ? '$part, main screen'
+      : '$part, screen ${place.screen}';
+}
 
 /// The scenes, and a form that adds one or changes one.
 class ScenesPage extends ConsumerStatefulWidget {
@@ -34,32 +60,38 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
   }
 
   void _look() {
-    final apps = ref.read(appsSourceProvider);
-    final kindOf = ref.read(pathKindProvider);
-    final opens = [
-      for (final line in Scene.stepsFrom(_steps.text))
-        switch (SceneStep.parse(line)) {
-          OpenApp(:final name) => switch (apps.find(name)) {
-            final app? => _Opens(Icons.apps_rounded, app.name, 'app'),
-            null => _Opens.nothing('No app is called “$name”'),
-          },
-          OpenFile(:final path) => switch (kindOf(path)) {
-            PathKind.folder => _Opens(Icons.folder_outlined, path, 'folder'),
-            PathKind.file => _Opens(
-              Icons.insert_drive_file_outlined,
-              path,
-              'file',
-            ),
-            PathKind.missing => _Opens.nothing('There is nothing at $path'),
-          },
-          OpenLink(:final address) => _Opens(
-            Icons.public_rounded,
-            address,
-            address.toLowerCase().startsWith('http') ? 'web page' : 'link',
-          ),
-        },
+    final steps = [
+      for (final line in Scene.stepsFrom(_steps.text)) SceneStep.parse(line),
     ];
-    setState(() => _opens = opens);
+    setState(() => _opens = [for (final step in steps) _opensOf(step)]);
+  }
+
+  /// What [step] will open, and where its window goes if it says.
+  _Opens _opensOf(SceneStep step) {
+    final opens = switch (step) {
+      OpenApp(:final name) => switch (ref.read(appsSourceProvider).find(name)) {
+        final app? => _Opens(Icons.apps_rounded, app.name, 'app'),
+        null => _Opens.nothing('No app is called “$name”'),
+      },
+      OpenFile(:final path) => switch (ref.read(pathKindProvider)(path)) {
+        PathKind.folder => _Opens(Icons.folder_outlined, path, 'folder'),
+        PathKind.file => _Opens(Icons.insert_drive_file_outlined, path, 'file'),
+        PathKind.missing => _Opens.nothing('There is nothing at $path'),
+      },
+      OpenLink(:final address) => _Opens(
+        Icons.public_rounded,
+        address,
+        address.toLowerCase().startsWith('http') ? 'web page' : 'link',
+      ),
+    };
+    return switch ((step.place, opens.kind)) {
+      (final place?, final kind?) => _Opens(
+        opens.icon,
+        opens.what,
+        '$kind · ${placeWords(place)}',
+      ),
+      _ => opens,
+    };
   }
 
   @override
@@ -215,6 +247,20 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                   const SizedBox(height: 2),
                   for (final (index, opens) in _opens.indexed)
                     _OpensLine(opens, key: ValueKey('opens-$index')),
+                  if (scenesOnWayland &&
+                      Scene.stepsFrom(
+                        _steps.text,
+                      ).any((line) => SceneStep.parse(line).place != null)) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _wayland,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.4,
+                        color: palette.dim,
+                      ),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 8),
                 Row(
@@ -223,8 +269,10 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                       child: Text(
                         _problem ??
                             'Each line is the name of an app, the whole path '
-                                'of a file or folder, or a web address. The '
-                                'keyword is optional.',
+                                'of a file or folder, or a web address. End a '
+                                'line with @ left, right, full or centre, and '
+                                'screen 2 if you like, to say where its window '
+                                'goes. The keyword is optional.',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,

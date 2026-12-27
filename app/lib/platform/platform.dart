@@ -2,6 +2,7 @@
 /// these in its own folder; tests use fakes.
 library;
 
+import '../scenes/scene.dart';
 import '../update/release.dart';
 
 import 'dart:io';
@@ -474,6 +475,17 @@ abstract interface class WindowSwitcher {
   /// on the next screen; or fills its screen, or half of it, or puts it
   /// in the middle. With no [windowId], the window with the keyboard.
   Future<void> change(int? windowId, WindowChange change);
+
+  /// Puts the window in [part] of a screen: the OS's main screen for 0,
+  /// otherwise the screen of that number, counted from 1 left to right
+  /// as the screens are arranged; the main one when there is no such
+  /// screen. `full` fills that screen as maximising would.
+  Future<void> place(int windowId, ScenePart part, int screen);
+
+  /// The program file [target] opens in, as [OpenWindow.path] names
+  /// programs: for an app, its own; for a file, folder or link, the one
+  /// the OS opens it with. Null when the OS will not say.
+  Future<String?> whatOpens(String target);
 }
 
 /// The OS's own window for choosing a folder, or a file.

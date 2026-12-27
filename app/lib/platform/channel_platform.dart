@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../scenes/scene.dart';
 import 'platform.dart';
 
 /// What the runner registers a hotkey by: the OS's own numbers for
@@ -354,6 +355,20 @@ class ChannelWindowSwitcher implements WindowSwitcher {
         'window': ?windowId,
         'change': change.name,
       });
+
+  @override
+  Future<void> place(int windowId, ScenePart part, int screen) =>
+      _channel.invokeMethod<void>('placeWindow', {
+        'window': windowId,
+        'part': part.name,
+        'screen': screen,
+      });
+
+  @override
+  Future<String?> whatOpens(String target) async {
+    final program = await _channel.invokeMethod<String>('whatOpens', target);
+    return program == null || program.isEmpty ? null : program;
+  }
 
   @override
   Future<void> focusTab(BrowserTab tab) async {

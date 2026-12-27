@@ -21,6 +21,7 @@ import '../notes/notes_source.dart';
 import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../scenes/scene.dart';
+import '../scenes/scene_placer.dart';
 import '../scenes/scenes_source.dart';
 import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
@@ -189,6 +190,12 @@ final pathKindProvider = Provider<PathKind Function(String)>(
 /// so their windows come up in order.
 final sceneGapProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 150),
+);
+
+/// Makes the placer for one run of a scene; tests make one that does not
+/// wait on the clock.
+final scenePlacerProvider = Provider<ScenePlacer Function(WindowSwitcher)>(
+  (ref) => ScenePlacer.new,
 );
 
 /// How long typing rests before a script is run for it.

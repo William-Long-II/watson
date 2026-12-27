@@ -356,6 +356,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         MainFlutterWindow.change(element, to: change)
       }
       result(nil)
+    case "placeWindow":
+      if let id = (map?["window"] as? NSNumber)?.intValue,
+        let element = listed[id]?.element
+      {
+        MainFlutterWindow.place(
+          element, part: map?["part"] as? String ?? "",
+          screen: (map?["screen"] as? NSNumber)?.intValue ?? 0)
+      }
+      result(nil)
+    case "whatOpens":
+      result(MainFlutterWindow.whatOpens(call.arguments as? String ?? ""))
     case "listTabs":
       let ids = (call.arguments as? [NSNumber])?.map { $0.intValue } ?? []
       let windows = listed
@@ -642,14 +653,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Fills [window]'s screen, or its left or right half, or puts the
   /// window in the middle of it at its size; at two thirds of the screen
   /// if it fills it.
-  private static func snap(_ window: AXUIElement, to place: String) {
+  /// With [chosen], in that screen area rather than the window's own.
+  private static func snap(
+    _ window: AXUIElement, to place: String, in chosen: CGRect? = nil
+  ) {
     guard
       let position = read(window, kAXPositionAttribute, .cgPoint, CGPoint.zero),
       let size = read(window, kAXSizeAttribute, .cgSize, CGSize.zero)
     else { return }
     let areas = screenAreas()
     let middle = CGPoint(x: position.x + size.width / 2, y: position.y + size.height / 2)
-    guard let area = areas.first(where: { $0.contains(middle) }) ?? areas.first
+    guard let area = chosen ?? areas.first(where: { $0.contains(middle) }) ?? areas.first
     else { return }
     let half = (area.width / 2).rounded(.down)
     var frame: CGRect
@@ -679,6 +693,35 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
       AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, point)
     }
+  }
+
+  /// Puts [window] in a part of the screen a scene names: the main one
+  /// for 0, otherwise the one of that number counted from 1 left to
+  /// right (top to bottom where two share a column), and the main one
+  /// again when there is no such one. Full is the screen's area for
+  /// windows, not full screen, which would make a Space of its own.
+  private static func place(_ window: AXUIElement, part: String, screen: Int) {
+    let areas = screenAreas()
+    guard let main = areas.first else { return }
+    var area = main
+    if screen >= 1 && screen <= areas.count {
+      let arranged = areas.sorted {
+        $0.minX != $1.minX ? $0.minX < $1.minX : $0.minY < $1.minY
+      }
+      area = arranged[screen - 1]
+    }
+    let to = ["left": "leftHalf", "right": "rightHalf", "centre": "centre"][part] ?? "maximise"
+    snap(window, to: to, in: area)
+  }
+
+  /// The app [target] opens in, as the open windows list names apps by
+  /// their bundle: an app itself, or the one macOS opens the file,
+  /// folder or link with. Nil when that is not known.
+  private static func whatOpens(_ target: String) -> String? {
+    if target.hasSuffix(".app") || target.hasSuffix(".app/") { return target }
+    let url = target.hasPrefix("/") ? URL(fileURLWithPath: target) : URL(string: target)
+    guard let url else { return nil }
+    return NSWorkspace.shared.urlForApplication(toOpen: url)?.path
   }
 
   /// The same place on the next screen, pulled in if it would hang off.

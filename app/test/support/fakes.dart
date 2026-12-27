@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:watson/browsers/browser_pages.dart';
@@ -16,6 +17,7 @@ import 'package:watson/files/folder_watch.dart';
 import 'package:watson/notes/note_store.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
+import 'package:watson/scenes/scene_placer.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/search/usage.dart';
 import 'package:watson/state/icon_store.dart';
@@ -288,10 +290,33 @@ class FakeWindowSwitcher implements WindowSwitcher {
   final focused = <int>[];
   final focusedTabs = <BrowserTab>[];
 
+  /// Called before each look at the windows, for a test whose windows
+  /// open as it goes; given how many looks there were before.
+  void Function(int looks)? onLook;
+
   @override
   Future<List<OpenWindow>> windows() async {
+    onLook?.call(looks);
     looks++;
     return open;
+  }
+
+  final placed = <(int, ScenePart, int)>[];
+
+  @override
+  Future<void> place(int windowId, ScenePart part, int screen) async =>
+      placed.add((windowId, part, screen));
+
+  /// What [whatOpens] answers, by target.
+  var programs = <String, String>{};
+
+  /// Whether [whatOpens] fails, as on an OS that cannot say.
+  var whatOpensFails = false;
+
+  @override
+  Future<String?> whatOpens(String target) async {
+    if (whatOpensFails) throw PlatformException(code: 'unknown');
+    return programs[target];
   }
 
   @override
@@ -770,6 +795,9 @@ class Fakes {
     ),
     dataFolderProvider.overrideWithValue('C:\\data'),
     sceneGapProvider.overrideWithValue(Duration.zero),
+    scenePlacerProvider.overrideWithValue(
+      (switcher) => ScenePlacer(switcher, wait: (_) async {}),
+    ),
     scriptRunnerProvider.overrideWithValue(scripts),
     updateFeedProvider.overrideWithValue(updates),
     updateInstallerProvider.overrideWithValue(updates),
