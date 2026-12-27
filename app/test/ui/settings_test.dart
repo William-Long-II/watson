@@ -588,6 +588,24 @@ void main() {
     expect(apps(), [...usualUnrecordedApps, 'Vault', 'Strongbox Beta']);
   });
 
+  for (final linux in [true, false]) {
+    testWidgets('apps never recorded from warn of Wayland '
+        '${linux ? 'on Linux' : 'only on Linux'}', (tester) async {
+      unrecordedOnLinux = linux;
+      addTearDown(() => unrecordedOnLinux = Platform.isLinux);
+      await pumpSettings(tester);
+
+      expect(
+        find.textContaining(
+          "Apps running natively on Wayland can't be recognised, so "
+          'copies from them may still be recorded.',
+        ),
+        linux ? findsOneWidget : findsNothing,
+      );
+      expect(find.textContaining('such as "KeePassXC".'), findsOneWidget);
+    });
+  }
+
   testWidgets('the list says when it has nothing, and when it is as usual', (
     tester,
   ) async {
