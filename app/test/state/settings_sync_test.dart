@@ -322,6 +322,48 @@ void main() {
     expect(two.settings.theme, ThemeChoice.light);
   });
 
+  test('a change soon after linking wins over a clock that is ahead, '
+      'though the setting was the same on both', () {
+    Computer.clock += 300000;
+    two.link(folder, theirs: false);
+    Computer.clock -= 300000;
+    one.link(folder, theirs: true);
+    expect(one.settings.theme, two.settings.theme);
+
+    one.change((s) => s.copyWith(theme: ThemeChoice.light));
+    expect(inFolder()['theme'], 'light');
+    two.change((s) => s.copyWith(rankByUse: false));
+    one.look();
+    two.look();
+
+    expect(one.settings.theme, ThemeChoice.light);
+    expect(two.settings.theme, ThemeChoice.light);
+  });
+
+  test('two changes with the same time end the same on both', () {
+    final three = Computer(Directory('${temp.path}/three')..createSync());
+    one.link(folder, theirs: false);
+    two.link(folder, theirs: true);
+    // A third computer whose clock is ahead of both.
+    Computer.clock += 300000;
+    three.link(folder, theirs: true);
+    three.change((s) => s.copyWith(theme: ThemeChoice.light));
+    Computer.clock -= 300000;
+    one.look();
+    two.look();
+
+    // Each goes one above the third's time, so both write the same.
+    one.change((s) => s.copyWith(theme: ThemeChoice.dark));
+    two.change((s) => s.copyWith(theme: ThemeChoice.system));
+    one.look();
+    two.look();
+    one.look();
+
+    expect(one.settings.theme, ThemeChoice.dark);
+    expect(two.settings.theme, ThemeChoice.dark);
+    expect(inFolder()['theme'], 'dark');
+  });
+
   test('this computer\'s settings win over a folder with later times', () {
     Computer.clock += 300000;
     two.change((s) => s.copyWith(theme: ThemeChoice.dark));

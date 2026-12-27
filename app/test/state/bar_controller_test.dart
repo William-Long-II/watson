@@ -266,6 +266,31 @@ void main() {
       expect(shared.readAsStringSync(), contains('"rankByUse": false'));
     });
 
+    test('a setting changed here later than the folder\'s, while the '
+        'hotkey is claimed, stays and reaches the folder', () async {
+      await start();
+      await controller().linkSettings(folder.path, theirs: false);
+      final json =
+          jsonDecode(shared.readAsStringSync()) as Map<String, Object?>;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      json['hotkey'] = ctrlSpace.toJson();
+      json['theme'] = 'dark';
+      (json['changed'] as Map)['hotkey'] = now + 5000;
+      (json['changed'] as Map)['theme'] = now + 1;
+      shared.writeAsStringSync(jsonEncode(json));
+      shared.setLastModifiedSync(DateTime(2030));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final going = controller().syncSettings();
+      container.read(settingsProvider.notifier).setTheme(ThemeChoice.light);
+      await going;
+
+      expect(container.read(settingsProvider).theme, ThemeChoice.light);
+      await controller().syncSettings();
+      expect(container.read(settingsProvider).theme, ThemeChoice.light);
+      expect(shared.readAsStringSync(), contains('"theme": "light"'));
+    });
+
     test('the hotkey is claimed before the folder is read', () async {
       final home = Directory('${folder.path}/home')..createSync();
       File(

@@ -187,7 +187,7 @@ class SettingsSync {
       final untaken = ours.keys.any(
         (key) =>
             theirs.containsKey(key) &&
-            _theirTime(times, key) > (_changed[key] ?? 0) &&
+            _theirTime(times, key) >= (_changed[key] ?? 0) &&
             jsonEncode(theirs[key]) != jsonEncode(ours[key]),
       );
       _seenModified = untaken ? null : file.lastModifiedSync();
@@ -232,15 +232,29 @@ class SettingsSync {
       }
     }
     final taken = <String, Object?>{};
+    var noted = false;
     for (final entry in theirs.entries) {
       final key = entry.key;
       if (_meta.contains(key) || private.contains(key)) continue;
       if (!ours.containsKey(key)) continue;
-      if (_theirTime(times, key) <= (_changed[key] ?? 0)) continue;
-      if (jsonEncode(entry.value) == jsonEncode(ours[key])) continue;
+      final there = _theirTime(times, key);
+      final mine = _changed[key] ?? 0;
+      // At the same time the folder's wins, so two computers that wrote
+      // different values with one time still end the same.
+      if (there < mine) continue;
+      if (jsonEncode(entry.value) == jsonEncode(ours[key])) {
+        // The same here already: only its later time is news, which a
+        // change here must go above to reach the folder.
+        if (there > mine) {
+          _changed[key] = there;
+          noted = true;
+        }
+        continue;
+      }
       taken[key] = entry.value;
     }
     _seenModified = modified;
+    if (noted) _save();
     if (taken.isEmpty) return null;
     return SettingsFile.read(
       jsonEncode({
@@ -271,13 +285,18 @@ class SettingsSync {
   }
 
   /// [taken], which [pull] made from [before], put over [now] instead,
-  /// so what was changed here while it was being taken stays.
+  /// so what was changed here while it was being taken stays, the same
+  /// setting included.
   static Settings over(Settings before, Settings taken, Settings now) {
     if (identical(before, now)) return taken;
     final was = before.toJson();
     final json = now.toJson();
     taken.toJson().forEach((key, value) {
-      if (jsonEncode(was[key]) != jsonEncode(value)) json[key] = value;
+      final old = jsonEncode(was[key]);
+      // A setting changed here meanwhile is the later change: it stays.
+      if (old != jsonEncode(value) && old == jsonEncode(json[key])) {
+        json[key] = value;
+      }
     });
     return Settings.fromJson(json);
   }
