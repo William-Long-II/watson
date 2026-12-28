@@ -63,11 +63,12 @@ class WindowsSource implements SearchSource {
   Future<void> refresh() async {}
 
   /// Replaces what is known with what is open now. The windows are
-  /// known first; reading [tabs] takes longer.
-  Future<void> look({required bool tabs}) async {
+  /// known first; reading [tabs] takes longer. True when what is open
+  /// was taken, false when a later look or [forget] came first.
+  Future<bool> look({required bool tabs}) async {
     final mine = _latest = Object();
     final windows = await _switcher.windows();
-    if (!identical(mine, _latest)) return;
+    if (!identical(mine, _latest)) return false;
     _windows = windows;
     final open = {for (final window in windows) window.id: window};
     _tabs = [
@@ -75,14 +76,15 @@ class WindowsSource implements SearchSource {
         for (final tab in _tabs)
           if (open.containsKey(tab.window.id)) tab,
     ];
-    if (!tabs) return;
+    if (!tabs) return true;
     final browsers = [
       for (final window in windows)
         if (isBrowser(window.path)) window,
     ];
-    if (browsers.isEmpty) return;
+    if (browsers.isEmpty) return true;
     final found = await _switcher.tabs(browsers);
     if (identical(mine, _latest)) _tabs = found;
+    return true;
   }
 
   /// Nothing is open as far as the bar knows.

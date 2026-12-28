@@ -106,4 +106,78 @@ void main() {
 
     expect((await close()).detail, 'Left alone: Notes (no new window came)');
   });
+
+  test('a browser that is not in the list is known by opening web '
+      'addresses, and left alone', () async {
+    const arc = r'C:\Users\sam\AppData\Local\Arc\Arc.exe';
+    final browser = _window(1, path: arc);
+    runs.opened(_work, browser);
+    switcher
+      ..open = [browser]
+      ..programs = {
+        'https://example.com': [arc],
+      };
+
+    final closing = await close();
+
+    expect(switcher.changed, isEmpty);
+    expect(closing.detail, 'Left alone: Arc (it may have other tabs now)');
+  });
+
+  test('a program whose name has a browser\'s name in it is not taken for '
+      'one by opening web addresses', () async {
+    final search = _window(1, path: r'C:\Programs\Search\search.exe');
+    runs.opened(_work, search);
+    switcher
+      ..open = [search]
+      ..programs = {
+        'https://example.com': [r'C:\Users\sam\AppData\Local\Arc\Arc.exe'],
+      }
+      ..onChange = () => switcher.open = const [];
+
+    await close();
+
+    expect(switcher.changed, [(1, WindowChange.close)]);
+  });
+
+  test('a window recorded while closing waits is kept', () async {
+    final first = _window(1);
+    final later = _window(7);
+    runs.opened(_work, first);
+    switcher
+      ..open = [first]
+      ..onChange = () {
+        switcher.open = [later];
+        // A run of the scene still going takes a window meanwhile.
+        runs.opened(_work, later);
+      };
+
+    await close();
+
+    expect(runs.closable(_work, [later]), isTrue);
+  });
+
+  test('a window gone when the windows are listed is forgotten, so its id '
+      'given again is not closed', () async {
+    runs.opened(_work, _window(3));
+    final mark = runs.mark;
+    runs.opened(_work, _window(5));
+
+    // Listed after the mark: 3 has gone; 5 was recorded since, so it
+    // may have come after the list was taken.
+    runs.forgetGone([_window(8)], mark: mark);
+    switcher.open = [_window(3), _window(5)];
+    switcher.onChange = () => switcher.open = [_window(3)];
+    await close();
+
+    expect(switcher.changed, [(5, WindowChange.close)]);
+  });
+
+  test('an empty list of windows forgets nothing', () {
+    runs.opened(_work, _window(3));
+
+    runs.forgetGone(const [], mark: runs.mark);
+
+    expect(runs.closable(_work, [_window(3)]), isTrue);
+  });
 }

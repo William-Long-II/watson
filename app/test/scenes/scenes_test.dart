@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -525,6 +527,73 @@ void main() {
           (2, WindowChange.close),
           (5, WindowChange.close),
         ]);
+      });
+
+      test('an app already open that the scene brings forward is left '
+          'alone', () async {
+        const front = Scene(name: 'Front', steps: ['Paint']);
+        await start(scenes: const [front]);
+        final other = _paint(9);
+        fakes.switcher
+          ..open = [theirs]
+          ..programs = {
+            r'C:\apps\Paint.lnk': [r'C:\Windows\mspaint.exe'],
+          };
+        controller().setQuery('front');
+        await controller().openSelected();
+        // The user opens another Paint window themselves.
+        fakes.switcher.open = [other, theirs];
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await pumpEventQueue();
+        controller().setQuery('front');
+
+        expect(closeAction(), isNull);
+        await controller().run(state().results.first, const CloseScene(front));
+
+        expect(fakes.switcher.changed, isEmpty);
+        expect(
+          state().results.single.subtitle,
+          'Left alone: Paint (it was open before the scene)',
+        );
+      });
+
+      test('the closing row is not shown once other words are typed', () async {
+        await runDesk();
+        controller().setQuery('desk');
+        fakes.switcher.onChange = () {
+          fakes.switcher.open = [theirs];
+          controller().setQuery('paint');
+        };
+
+        await controller().run(state().results.first, closeAction()!);
+
+        expect(fakes.switcher.changed, [(2, WindowChange.close)]);
+        expect(state().query, 'paint');
+        expect(
+          state().results.map((result) => result.title),
+          isNot(contains('Closed 1 window of Desk')),
+        );
+      });
+
+      test('the closing row is not shown once the bar has closed', () async {
+        await runDesk();
+        controller().setQuery('desk');
+        fakes.switcher.onChange = () {
+          fakes.switcher.open = [theirs];
+          // An app asking to save takes the keyboard, and the bar goes.
+          unawaited(controller().dismiss());
+        };
+
+        await controller().run(state().results.first, closeAction()!);
+        await pumpEventQueue();
+        fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+        await pumpEventQueue();
+
+        expect(state().visible, isTrue);
+        expect(
+          state().results.map((result) => result.title),
+          isNot(contains('Closed 1 window of Desk')),
+        );
       });
     });
 

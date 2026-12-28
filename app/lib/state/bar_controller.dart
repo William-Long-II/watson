@@ -655,8 +655,11 @@ class BarController extends Notifier<BarState> {
     final settings = ref.read(settingsProvider);
     if (!settings.openWindows) return;
     final source = ref.read(windowsSourceProvider);
-    await source.look(tabs: settings.browserTabs);
+    final runs = ref.read(sceneRunsProvider);
+    final mark = runs.mark;
+    final listed = await source.look(tabs: settings.browserTabs);
     if (!ref.mounted) return;
+    if (listed) runs.forgetGone(source.known, mark: mark);
     // Typed before the answer came: show it, unless the user has
     // already moved down the list.
     if (state.query.trim().isNotEmpty && state.selected == 0) {
@@ -1267,9 +1270,13 @@ class BarController extends Notifier<BarState> {
   }
 
   /// Closes what a run of [scene] opened, then shows what that came to
-  /// in one row, while nothing new is typed.
+  /// in one row, if the bar is still open on the same words: closing
+  /// waits a moment, and the user may have typed on, or an app asking
+  /// to save may have taken the bar away.
   Future<void> _closeScene(Scene scene) async {
     final wait = ref.read(sceneCloseWaitProvider);
+    final typed = state.query;
+    final shown = state.lastShown;
     final closing = await ref
         .read(sceneRunsProvider)
         .close(
@@ -1278,7 +1285,13 @@ class BarController extends Notifier<BarState> {
           readTabs: ref.read(settingsProvider).browserTabs,
           wait: () => Future<void>.delayed(wait),
         );
-    if (!ref.mounted) return;
+    if (!ref.mounted ||
+        !state.visible ||
+        state.page != BarPage.search ||
+        state.query != typed ||
+        !identical(state.lastShown, shown)) {
+      return;
+    }
     state = state.copyWith(
       sections: [
         ResultSection('Scene', [

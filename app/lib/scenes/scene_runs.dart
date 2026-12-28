@@ -1,6 +1,7 @@
 import '../platform/platform.dart';
 import '../switcher/windows_source.dart';
 import 'scene.dart';
+import 'scene_placer.dart';
 
 /// What closing a scene came to, for the one row the bar shows.
 class SceneClosing {
@@ -18,6 +19,13 @@ class SceneClosing {
 class SceneRuns {
   /// The windows opened, by scene.
   final _opened = <String, List<OpenWindow>>{};
+
+  /// When each window recorded was recorded, as a count of records.
+  final _recordedAt = <OpenWindow, int>{};
+  var _records = 0;
+
+  /// A mark to give [forgetGone], taken before the windows are listed.
+  int get mark => _records;
 
   /// What the runs opened but no window of theirs was taken for, and
   /// why, by scene: said when the scene is closed.
@@ -38,7 +46,34 @@ class SceneRuns {
   /// [window] was opened by a run of [scene].
   void opened(Scene scene, OpenWindow window) {
     final windows = _opened.putIfAbsent(_key(scene), () => []);
-    if (windows.every((known) => known.id != window.id)) windows.add(window);
+    if (windows.every((known) => known.id != window.id)) {
+      windows.add(window);
+      _recordedAt[window] = ++_records;
+    }
+  }
+
+  /// Forgets each window recorded before [mark] that is not among
+  /// [open], the windows listed after [mark] was taken: once gone, the
+  /// OS may give its id to a window the user opens later. An empty list
+  /// is taken as not known.
+  void forgetGone(List<OpenWindow> open, {required int mark}) {
+    if (open.isEmpty) return;
+    _forget(
+      (recorded) =>
+          (_recordedAt[recorded] ?? 0) <= mark &&
+          !open.any((window) => _same(recorded, window)),
+    );
+  }
+
+  void _forget(bool Function(OpenWindow) gone) {
+    for (final windows in _opened.values) {
+      windows.removeWhere((window) {
+        if (!gone(window)) return false;
+        _recordedAt.remove(window);
+        return true;
+      });
+    }
+    _opened.removeWhere((_, windows) => windows.isEmpty);
   }
 
   /// A step of [scene] opened something whose window is not the
@@ -80,7 +115,7 @@ class SceneRuns {
     required Future<void> Function() wait,
   }) async {
     final key = _key(scene);
-    final opened = _opened[key] ?? const <OpenWindow>[];
+    final opened = [...?_opened[key]];
     final leftAlone = [...?_leftAlone[key]];
     if (opened.isEmpty) {
       return SceneClosing(
@@ -101,16 +136,28 @@ class SceneRuns {
         if (now.any((window) => _same(recorded, window))) recorded,
     ];
     if (open.isEmpty) {
-      _opened.remove(key);
+      _forget((window) => opened.contains(window) && !open.contains(window));
       return SceneClosing(
         'Nothing of ${scene.name} is open',
         _saying(leftAlone),
       );
     }
 
+    // A browser whose tabs cannot be read is known by opening web
+    // addresses, and kept as its tabs are not known.
+    var browsing = const <String>[];
+    if (open.any((window) => !WindowsSource.isBrowser(window.path))) {
+      try {
+        browsing = await switcher.whatOpens(_webAddress);
+      } on Exception {
+        // Taken as no other browser.
+      }
+    }
     final browsers = [
       for (final window in open)
-        if (WindowsSource.isBrowser(window.path)) window,
+        if (WindowsSource.isBrowser(window.path) ||
+            ScenePlacer.belongsTo(window, browsing, null))
+          window,
     ];
     final tabs = <int, int>{};
     if (readTabs && browsers.isNotEmpty) {
@@ -152,7 +199,8 @@ class SceneRuns {
       for (final window in closing)
         if (after.any((open) => _same(window, open))) window,
     ];
-    _opened[key] = [...kept, ...still];
+    // Those recorded meanwhile, by a run still going, stay.
+    _forget((window) => closing.contains(window) && !still.contains(window));
     final closed = closing.length - still.length;
     return SceneClosing(
       closed == 0
@@ -166,6 +214,8 @@ class SceneRuns {
       ].join(' · ').emptyToNull,
     );
   }
+
+  static const _webAddress = 'https://example.com';
 
   static String? _saying(List<String> notes) =>
       notes.isEmpty ? null : 'Left alone: ${notes.toSet().join(', ')}';
