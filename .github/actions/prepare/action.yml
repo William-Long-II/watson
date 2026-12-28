@@ -21,7 +21,8 @@ runs:
         sudo apt-get install -y clang cmake ninja-build pkg-config \
           libgtk-3-dev libxtst-dev liblzma-dev \
           xvfb openbox xdotool x11-utils x11-xserver-utils \
-          dpkg-dev desktop-file-utils
+          dpkg-dev desktop-file-utils \
+          dbus gnome-keyring libsecret-1-0
 
     - name: Check
       shell: bash
@@ -29,4 +30,11 @@ runs:
       run: |
         flutter pub get --enforce-lockfile
         flutter analyze
-        flutter test
+        if [ "$RUNNER_OS" = Linux ]; then
+          # A keyring of the tests' own, so the key store's tests reach a
+          # real Secret Service; without one they are skipped.
+          dbus-run-session -- sh -c \
+            'echo ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; flutter test'
+        else
+          flutter test
+        fi

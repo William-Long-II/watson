@@ -17,9 +17,12 @@ import 'platform/channel_platform.dart';
 import 'platform/frame_probe.dart';
 import 'platform/linux/linux_platform.dart';
 import 'platform/linux/linux_update.dart';
+import 'platform/linux/secret_service.dart';
+import 'platform/macos/keychain.dart';
 import 'platform/macos/mac_update.dart';
 import 'platform/macos/spotlight.dart';
 import 'platform/macos/macos_platform.dart';
+import 'platform/windows/credentials.dart';
 import 'platform/windows/everything.dart';
 import 'platform/windows/icu_zones.dart';
 import 'platform/windows/windows_platform.dart';
@@ -148,6 +151,13 @@ void main(List<String> arguments) {
       ),
       signInLaunchProvider.overrideWithValue(
         Platform.isLinux ? LinuxSignInLaunch() : ChannelSignInLaunch(),
+      ),
+      keyStoreProvider.overrideWithValue(
+        Platform.isWindows
+            ? const WindowsKeyStore()
+            : Platform.isMacOS
+            ? const MacKeyStore()
+            : const LinuxKeyStore(),
       ),
       dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
