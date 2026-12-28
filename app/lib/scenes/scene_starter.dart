@@ -301,8 +301,9 @@ class SceneStarter {
         _steadying?.cancel();
         _steadying = Timer(steady, () => unawaited(_lookAtScreens()));
       case ScreenLocked():
+        // The settle after a wake goes on: nothing starts while locked,
+        // and screens connected meanwhile are looked at as they come.
         _locked = true;
-        _settling?.cancel();
       case ScreenUnlocked():
         _locked = false;
         // Unlocking needs the displays on, should their coming on not
@@ -373,6 +374,11 @@ class SceneStarter {
     try {
       screens = await desktop.screens();
     } on Exception {
+      // Tried again at the unlock or the next change. While locked, a
+      // screen connected now counts from now at the latest; otherwise
+      // the next look is timed afresh.
+      _screensUnseen = true;
+      _changedUnseen = _locked ? _changedUnseen ?? _now() : null;
       return;
     }
     if (_cannotLook) {

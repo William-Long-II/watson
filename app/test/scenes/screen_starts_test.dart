@@ -73,6 +73,9 @@ class _Watson {
   }
 
   void emit(BarWindowEvent event) {
+    // As the system answers when asked.
+    if (event is ScreenLocked) desktop.locked = true;
+    if (event is ScreenUnlocked) desktop.locked = false;
     starter.onEvent(event);
     async.flushMicrotasks();
   }
@@ -489,6 +492,58 @@ void main() {
         watson.emit(const ScreenUnlocked());
         async.elapse(_settle + _steady);
         expect(watson.ran, isEmpty);
+        watson.starter.dispose();
+      });
+    });
+
+    test('a lock just after a wake does not lose one connected later', () {
+      fakeAsync((async) {
+        final watson = _Watson(async, connected: const [_lg])..begin();
+        watson.emit(const ComputerSleeping());
+        watson.emit(const ComputerWoke());
+        async.elapse(const Duration(seconds: 1));
+        watson.emit(const ScreensChanged());
+        async.elapse(const Duration(seconds: 1));
+        watson.emit(const ScreenLocked());
+        async.elapse(const Duration(minutes: 45));
+        watson.connect(const [_lg, _dell]);
+        async.elapse(const Duration(minutes: 1));
+        watson.emit(const ScreenUnlocked());
+        async.elapse(_settle);
+        expect(watson.ran, hasLength(1));
+        watson.starter.dispose();
+      });
+    });
+
+    test('one connected while the screens cannot be read waits for them', () {
+      fakeAsync((async) {
+        final watson = _Watson(async)..begin();
+        watson.emit(const ScreenLocked());
+        watson.desktop.screensFail = true;
+        watson.connect(const [_dell]);
+        async.elapse(const Duration(minutes: 1));
+        watson.desktop.screensFail = false;
+        watson.emit(const ScreenUnlocked());
+        async.elapse(_settle);
+        expect(watson.ran, hasLength(1));
+        watson.starter.dispose();
+      });
+    });
+
+    test('a look that failed leaves no old time behind', () {
+      fakeAsync((async) {
+        final watson = _Watson(async)..begin();
+        watson.emit(const ComputerSleeping());
+        watson.emit(const ComputerWoke());
+        watson.desktop.screensFail = true;
+        async.elapse(const Duration(seconds: 1));
+        watson.emit(const ScreensChanged());
+        async.elapse(const Duration(minutes: 1));
+        watson.desktop.screensFail = false;
+        async.elapse(const Duration(minutes: 45));
+        watson.connect(const [_dell]);
+        async.elapse(_steady);
+        expect(watson.ran, hasLength(1));
         watson.starter.dispose();
       });
     });
