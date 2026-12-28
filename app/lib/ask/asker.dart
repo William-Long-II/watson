@@ -49,6 +49,21 @@ enum AiService {
   /// What the service's key is kept under in the OS's key store.
   String get keyName => 'ai-$name';
 
+  /// Whether [text] holds a key: Anthropic's and OpenAI's begin `sk-`
+  /// (`sk-ant-`, `sk-proj-` and the like), Google's `AIza` or, for newer
+  /// ones, `AQ.`. A key may follow other text, such as a model already in
+  /// the field, a quote or `Bearer `, so the shapes are looked for
+  /// anywhere, not only at the start. No model's name holds one (a
+  /// fine-tuned name like `ft:gpt-6-luna:my-org:task-sorter:abc123` has
+  /// `sk-` only before a short word), so text like this in the Model field
+  /// is a key pasted in the wrong place, and is never kept, synced or
+  /// written out as a model. Case matters, as it does in keys.
+  static bool looksLikeKey(String text) => _key.hasMatch(text.trim());
+
+  static final _key = RegExp(
+    r'^sk-|sk-(ant|proj|svcacct|admin)-|sk-[A-Za-z0-9]{20}|AIza|AQ\.',
+  );
+
   /// Where questions go, but for [base] in tests.
   Uri endpoint(String model, {Uri? base}) {
     final root = base ?? Uri.parse(_hosts[this]!);

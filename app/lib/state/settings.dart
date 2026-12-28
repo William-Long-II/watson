@@ -247,7 +247,10 @@ class Settings {
     'notesFolder': ?notesFolder,
     'askAi': askAi,
     'askService': askService.name,
-    'askModel': ?askModel,
+    // A key in the wrong field is never written anywhere.
+    'askModel': ?(askModel != null && AiService.looksLikeKey(askModel!)
+        ? null
+        : askModel),
     'keywords': keywords.toJson(),
     'welcomed': welcomed,
   };
@@ -339,7 +342,10 @@ class Settings {
       askService:
           AiService.values.asNameMap()[json['askService']] ??
           defaults.askService,
-      askModel: askModel is String && askModel.trim().isNotEmpty
+      askModel:
+          askModel is String &&
+              askModel.trim().isNotEmpty &&
+              !AiService.looksLikeKey(askModel)
           ? askModel.trim()
           : null,
       // A file from before the welcome belongs to someone who has no
@@ -487,9 +493,11 @@ class SettingsController extends Notifier<Settings> {
   void setAskService(AiService service) =>
       _save(state.copyWith(askService: service, askModel: null));
 
-  /// Blank, or the service's own, is no choice of the user's.
+  /// Blank, or the service's own, is no choice of the user's. A key
+  /// pasted here is not kept: the model stays as it was.
   void setAskModel(String model) {
     final trimmed = model.trim();
+    if (AiService.looksLikeKey(trimmed)) return;
     _save(
       state.copyWith(
         askModel: trimmed.isEmpty || trimmed == state.askService.standardModel

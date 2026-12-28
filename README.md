@@ -25,6 +25,10 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   whose tabs Watson does not read still has its windows closed
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
+- The same settings on each computer: pick a folder that OneDrive,
+  iCloud Drive or Dropbox keeps in step, under About in Settings.
+  Scripts, the folders files and notes are found in, the clipboard
+  history, notes and browser history stay on each computer
 - Ask an AI, off until you turn it on in Settings and add your own
   key for Claude (Anthropic), ChatGPT (OpenAI) or Gemini (Google):
   `ai` and a question, then Enter. Only the question is sent, with a

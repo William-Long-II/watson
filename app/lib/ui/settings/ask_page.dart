@@ -210,6 +210,10 @@ class _AskPageState extends ConsumerState<AskPage> {
               detail:
                   'Blank asks ${service.standardModel}, $company\'s own '
                   'small, quick model.',
+              note: AiService.looksLikeKey(_model.text)
+                  ? 'This is a key, not a model, so it is not kept. A key '
+                        'goes under $company key above.'
+                  : null,
             ),
             Padding(
               padding: const EdgeInsets.only(bottom: 11),
@@ -217,7 +221,11 @@ class _AskPageState extends ConsumerState<AskPage> {
                 controller: _model,
                 hint: service.standardModel,
                 mono: true,
-                onChanged: settings.setAskModel,
+                onChanged: (model) {
+                  settings.setAskModel(model);
+                  // The note on a key pasted here follows what is typed.
+                  setState(() {});
+                },
               ),
             ),
           ],

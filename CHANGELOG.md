@@ -28,20 +28,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens where it would. A Mac needs Accessibility allowed for Watson,
   as for snapping windows, and the Scenes page says so until it is.
   On Linux, windows of apps running natively on Wayland are not moved.
-  An older Watson given such a scene, by syncing or import, skips the
-  lines with a place.
+  An older Watson given such a scene, by import, skips the lines with
+  a place.
 - **Close a scene (#177)** - Once a scene has run, its action list
   (Ctrl+K, Cmd+K on a Mac) has Close, which closes the windows that run
   opened, the way their close buttons do, so an app with unsaved work
   asks first. Windows that were open before the scene are left alone,
-  and so is a browser window with more than one tab, or whose tabs
-  Watson does not read; the bar says what was closed, what is still
-  open and what was left alone. Watson remembers what a scene opened
-  until it quits. A Mac closes the windows but does not quit the apps.
+  and so is a browser window with more than one tab, and any window of
+  Arc, Zen, LibreWolf, Waterfox, Floorp or your default browser if
+  Watson does not read its tabs. Another browser whose tabs Watson
+  does not read still has its windows closed. The bar says what was
+  closed, what is still open and what was left alone. Watson
+  remembers what a scene opened until it quits. A Mac closes the windows but does not quit the apps.
 - **Same settings on each computer (#193)** - Under About in Settings,
   pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
   on each computer, and Watson keeps its settings the same on all of
-  them. Whatever was changed last wins, setting by setting. Scripts,
+  them. Whatever was changed last wins, setting by setting; the AI
+  service and its model count as one, so a model never ends up with
+  another service. Scripts,
   the folders files and notes are found in, the clipboard history and
   its switches, notes and browser history stay on each computer.
 

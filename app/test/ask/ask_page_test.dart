@@ -266,6 +266,32 @@ void main() {
     expect(textIn(keyField('Google')), isEmpty);
   });
 
+  testWidgets('a key pasted as the model says why it is not kept', (
+    tester,
+  ) async {
+    await pumpAsk(tester);
+    final model = find.descendant(
+      of: field('claude-haiku-5-5'),
+      matching: find.byType(TextField),
+    );
+
+    await tester.enterText(model, key);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).askModel, isNull);
+    expect(
+      find.text(
+        'This is a key, not a model, so it is not kept. A key goes under '
+        'Anthropic key above.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(model, 'claude-opus-5-6');
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).askModel, 'claude-opus-5-6');
+    expect(find.textContaining('This is a key'), findsNothing);
+  });
+
   testWidgets('a key saved while Settings is closed is still the one in '
       'use', (tester) async {
     await pumpAsk(tester);
