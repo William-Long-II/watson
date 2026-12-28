@@ -49,6 +49,14 @@ enum AiService {
   /// What the service's key is kept under in the OS's key store.
   String get keyName => 'ai-$name';
 
+  /// Whether [text] has the start of a key: Anthropic's and OpenAI's
+  /// begin `sk-`, Google's `AIza`. No model's name does, so text like
+  /// this in the Model field is a key pasted in the wrong place, and is
+  /// never kept, synced or written out as a model.
+  static bool looksLikeKey(String text) => _keyStart.hasMatch(text.trim());
+
+  static final _keyStart = RegExp(r'^(sk-|AIza)', caseSensitive: false);
+
   /// Where questions go, but for [base] in tests.
   Uri endpoint(String model, {Uri? base}) {
     final root = base ?? Uri.parse(_hosts[this]!);

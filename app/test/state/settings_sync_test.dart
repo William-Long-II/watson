@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/ask/asker.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/snippets/snippet.dart';
@@ -103,6 +104,82 @@ void main() {
       expect(computer.settings.theme, ThemeChoice.dark);
       expect(computer.settings.snippets.single.keyword, 'sig');
     }
+  });
+
+  group('the AI model', () {
+    setUp(() {
+      one.link(folder, theirs: false);
+      two.link(folder, theirs: true);
+    });
+
+    void bothHave(AiService service, String? model) {
+      for (final computer in [one, two]) {
+        expect(computer.settings.askService, service);
+        expect(computer.settings.askModel, model);
+      }
+    }
+
+    test('typed on one computer reaches the other', () {
+      one.change((s) => s.copyWith(askModel: 'claude-opus-5-6'));
+      two.look();
+      bothHave(AiService.anthropic, 'claude-opus-5-6');
+    });
+
+    test('cleared on one computer is cleared on the other', () {
+      one.change((s) => s.copyWith(askModel: 'claude-opus-5-6'));
+      two.look();
+      one.change((s) => s.copyWith(askModel: null));
+      two.look();
+      bothHave(AiService.anthropic, null);
+    });
+
+    test('goes back to the service\'s own on the other computer when the '
+        'service changes', () {
+      one.change((s) => s.copyWith(askModel: 'claude-opus-5-6'));
+      two.look();
+      one.change(
+        (s) => s.copyWith(askService: AiService.openai, askModel: null),
+      );
+      two.look();
+      bothHave(AiService.openai, null);
+    });
+
+    test('typed on one computer while the other changes the service stays '
+        'with its own service', () {
+      final before = shared.readAsStringSync();
+      one.change(
+        (s) => s.copyWith(askService: AiService.openai, askModel: null),
+      );
+      // The second wrote before the first's file reached it, and the
+      // cloud kept the second's.
+      shared.writeAsStringSync(before);
+      two.change((s) => s.copyWith(askModel: 'claude-opus-5-6'));
+      one.look();
+      two.look();
+      bothHave(AiService.anthropic, 'claude-opus-5-6');
+    });
+
+    test('cleared by a sync while another setting changes here is cleared', () {
+      const before = Settings(askModel: 'claude-opus-5-6');
+      final taken = before.copyWith(askModel: null);
+      final now = before.copyWith(theme: ThemeChoice.dark);
+      final kept = SettingsSync.over(before, taken, now);
+      expect(kept.askModel, isNull);
+      expect(kept.theme, ThemeChoice.dark);
+    });
+
+    test('typed here while a sync changes the service keeps its own '
+        'service', () {
+      const before = Settings(askModel: 'claude-opus-5-6');
+      final taken = before.copyWith(
+        askService: AiService.openai,
+        askModel: null,
+      );
+      final now = before.copyWith(askModel: 'claude-sonnet-5-6');
+      final kept = SettingsSync.over(before, taken, now);
+      expect(kept.askService, AiService.anthropic);
+      expect(kept.askModel, 'claude-sonnet-5-6');
+    });
   });
 
   test('the newer change to one setting wins', () {

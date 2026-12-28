@@ -71,6 +71,17 @@ class SettingsSync {
   /// Keys of the file that are not settings.
   static const _meta = {'format', 'version', 'changed'};
 
+  /// Settings that go together: a model is one service's, so the two
+  /// are changed, taken and kept as one, and a model typed on one
+  /// computer never ends up with a service chosen on another.
+  static const _together = {'askService', 'askModel'};
+
+  /// [keys] with the rest of [_together] if any of it is among them.
+  static Set<String> _withTogether(Iterable<String> keys) => {
+    ...keys,
+    if (keys.any(_together.contains)) ..._together,
+  };
+
   File? get _file => _folder == null
       ? null
       : File('$_folder${Platform.pathSeparator}${SettingsFile.name}');
@@ -133,14 +144,23 @@ class SettingsSync {
     if (_folder == null) return;
     final old = _values(before);
     final now = _now();
-    _values(after).forEach((key, value) {
-      if (jsonEncode(old[key]) != jsonEncode(value)) {
-        // Later than the change it replaces, even one taken from a
-        // computer whose clock is ahead.
-        final last = _changed[key] ?? 0;
-        _changed[key] = now > last ? now : last + 1;
-      }
+    final values = _values(after);
+    final changed = _withTogether(
+      values.keys.where(
+        (key) => jsonEncode(old[key]) != jsonEncode(values[key]),
+      ),
+    );
+    // Those that go together share one time, the latest any of them
+    // needs, so they are always taken together.
+    final last = changed.fold(0, (last, key) {
+      final time = _changed[key] ?? 0;
+      return time > last ? time : last;
     });
+    for (final key in changed) {
+      // Later than the change it replaces, even one taken from a
+      // computer whose clock is ahead.
+      _changed[key] = now > last ? now : last + 1;
+    }
     _save();
     push(after);
   }
@@ -292,12 +312,15 @@ class SettingsSync {
   /// setting included.
   static Settings over(Settings before, Settings taken, Settings now) {
     if (identical(before, now)) return taken;
-    final was = before.toJson();
-    final json = now.toJson();
-    taken.toJson().forEach((key, value) {
-      final old = jsonEncode(was[key]);
-      // A setting changed here meanwhile is the later change: it stays.
-      if (old != jsonEncode(value) && old == jsonEncode(json[key])) {
+    final was = _json(before);
+    final json = _json(now);
+    bool changedHere(String key) =>
+        jsonEncode(was[key]) != jsonEncode(json[key]);
+    _json(taken).forEach((key, value) {
+      // A setting changed here meanwhile is the later change: it stays,
+      // with those that go together with it.
+      if (jsonEncode(was[key]) != jsonEncode(value) &&
+          !_withTogether([key]).any(changedHere)) {
         json[key] = value;
       }
     });
@@ -375,8 +398,15 @@ class SettingsSync {
 
   /// The settings that go into the folder, as the file has them.
   static Map<String, Object?> _values(Settings settings) => {
-    for (final entry in settings.toJson().entries)
+    for (final entry in _json(settings).entries)
       if (!private.contains(entry.key)) entry.key: entry.value,
+  };
+
+  /// [settings] as a file has them, with no model as a blank one, so a
+  /// model cleared is a change like any other, not a setting gone.
+  static Map<String, Object?> _json(Settings settings) => {
+    'askModel': '',
+    ...settings.toJson(),
   };
 
   void _load() {
