@@ -26,6 +26,7 @@ void main() {
     bool hotkeyFree = true,
     List<String> files = const [],
     List<Snippet> snippets = const [],
+    bool webOffer = true,
   }) async {
     // The real window is 720 x 468 logical pixels and never resizes.
     tester.view.physicalSize = const Size(720, 468);
@@ -34,7 +35,9 @@ void main() {
 
     final fakes = Fakes(apps: apps)..window.hotkeyFree = hotkeyFree;
     fakes.files.files = files;
-    if (snippets.isNotEmpty) fakes.settings.write(Settings(snippets: snippets));
+    if (snippets.isNotEmpty || !webOffer) {
+      fakes.settings.write(Settings(snippets: snippets, webOffer: webOffer));
+    }
     final container = ProviderContainer(overrides: fakes.overrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -273,6 +276,25 @@ void main() {
 
     expect(find.textContaining('Marked 1'), findsOneWidget);
     expect(fakes.clipboard.copied, isEmpty);
+  });
+
+  testWidgets('with no row chosen, a screen reader is told how many '
+      'there are', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpBar(tester, apps: [], webOffer: false);
+    await tester.runAsync(() => pumpEventQueue());
+    tester.takeAnnouncements();
+
+    // With the web search not offered, a lone symbol is not chosen.
+    for (final (word, said) in [
+      ('euro', '1 result, none chosen'),
+      ('pound', '2 results, none chosen'),
+    ]) {
+      await tester.enterText(find.byType(TextField), word);
+      await tester.pumpAndSettle();
+      expect([for (final a in tester.takeAnnouncements()) a.message], [said]);
+    }
+    semantics.dispose();
   });
 
   testWidgets('marking says so, by Shift+Enter or the action list', (

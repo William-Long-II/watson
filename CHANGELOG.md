@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Symbols chosen only by you (#307)** - With the web search turned
+  off, a word typed without `:` that finds only symbols starts with
+  none chosen, so Enter pastes nothing until you press Down or point
+  at one. When the list changes while the bar is open, a symbol no
+  longer becomes chosen by moving into the place of a window that
+  closed, and a symbol you chose stays chosen when files found later
+  are listed above it. A screen reader says "1 result" for one row.
+
 ## [2.9.0] - 2026-12-28
 
 ### Added

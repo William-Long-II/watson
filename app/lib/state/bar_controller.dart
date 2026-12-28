@@ -1417,7 +1417,9 @@ class BarController extends Notifier<BarState> {
 
   /// Shows what [query] finds, with the highlight on the row at [keep]
   /// if there is one, else on the first, unless that is a symbol found
-  /// by a word typed without `:`: then on none.
+  /// by a word typed without `:`: then on none. A symbol highlighted
+  /// is followed to where it is now; any other row whose place a
+  /// symbol takes, after such a word, leaves none highlighted.
   void _search(String query, {int? keep}) {
     if (state.filling case final filling?) {
       state = state.copyWith(
@@ -1434,15 +1436,25 @@ class BarController extends Notifier<BarState> {
       0,
       (sum, section) => sum + section.results.length,
     );
-    state = state.copyWith(
-      query: query,
-      sections: sections,
-      selected: keep != null && keep >= 0 && keep < count
-          ? keep
-          : _symbolFirst(query, sections)
-          ? -1
-          : 0,
-    );
+    var at = keep != null && keep >= 0 && keep < count
+        ? keep
+        : _symbolFirst(query, sections)
+        ? -1
+        : 0;
+    if (keep != null && at >= 0 && count > 0) {
+      final rows = [for (final section in sections) ...section.results];
+      final was = state.selectedResult;
+      if (was?.kind == ResultKind.emoji) {
+        // Files found later are listed above a symbol already chosen.
+        final now = rows.indexWhere((row) => row.id == was!.id);
+        if (now >= 0) at = now;
+      } else if (rows[at].kind == ResultKind.emoji &&
+          !query.trimLeft().startsWith(EmojiSource.mark)) {
+        // The row highlighted is gone, and a symbol took its place.
+        at = -1;
+      }
+    }
+    state = state.copyWith(query: query, sections: sections, selected: at);
     unawaited(_runScript());
     unawaited(_findFiles());
     unawaited(_loadWanted());
