@@ -1,0 +1,84 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/emoji/emoji_table.dart';
+import 'package:watson/search/result.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  late Fakes fakes;
+  late ProviderContainer container;
+
+  BarState state() => container.read(barControllerProvider);
+  BarController controller() => container.read(barControllerProvider.notifier);
+
+  Future<void> start({List<String> apps = const []}) async {
+    fakes = Fakes(apps: apps);
+    container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    await container.read(emojiTableProvider.future);
+    await controller().start();
+  }
+
+  test(':smile lists emoji, and Enter pastes the chosen one into the app '
+      'the user came from', () async {
+    await start();
+    controller().setQuery(':smile');
+
+    final rows = state().results;
+    expect(rows, isNotEmpty);
+    expect(rows.every((r) => r.kind == ResultKind.emoji), isTrue);
+    expect(rows.map((r) => r.emoji), contains('😀'));
+
+    await controller().openSelected();
+
+    expect(fakes.clipboard.copied, [rows.first.emoji]);
+    expect(fakes.window.hides, 1);
+    expect(fakes.window.pastes, 1);
+  });
+
+  test('a symbol\'s keyword lists it, under an app it names', () async {
+    await start(apps: ['Degree Planner']);
+    controller().setQuery('degree');
+
+    final [app, symbol, ...] = state().results;
+    expect(app.title, 'Degree Planner');
+    expect(symbol.emoji, '°');
+
+    controller().setQuery('euro');
+    await controller().openSelected();
+
+    expect(fakes.clipboard.copied, ['€']);
+    expect(fakes.window.pastes, 1);
+  });
+
+  test('what is pasted often comes first', () async {
+    await start();
+    controller().setQuery(':thumbs');
+    expect(state().results.first.emoji, '👍');
+    controller().select(1);
+    final down = state().selectedResult!.emoji;
+    for (var i = 0; i < 3; i++) {
+      controller().setQuery(':thumbs');
+      controller().select(1);
+      await controller().openSelected();
+    }
+
+    controller().setQuery(':thumbs');
+    expect(state().results.first.emoji, down);
+  });
+
+  test('with no table read, the bar finds the rest as before', () async {
+    fakes = Fakes(apps: ['Euro Truck'])..emoji = EmojiTable.empty;
+    container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    await controller().start();
+
+    controller().setQuery('euro');
+    expect([for (final r in state().results) r.title], ['Euro Truck']);
+    controller().setQuery(':smile');
+    expect(state().results.where((r) => r.kind == ResultKind.emoji), isEmpty);
+  });
+}

@@ -10,6 +10,11 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   keyword that opens a page of yours, such as `mail`
 - Clipboard history, snippets and notes
 - Arithmetic and unit conversion as you type
+- Emoji and symbols: `:` and a name (`:smile`, `:thumbs up`) lists
+  emoji, and a word such as `arrow`, `plus`, `euro` or `degree` lists
+  symbols, under apps, files and notes whose names start with it. Enter pastes the one chosen
+  into the app you were in. Names are in English; skin tones and the
+  newest emoji are not listed yet
 - Scenes that open the apps, folders and pages for a piece of work,
   and put each window where it goes: end a line with `@ left`,
   `@ right`, `@ full` or `@ centre`, and `screen 2` to choose a screen
@@ -115,3 +120,7 @@ test and release it, and how it is laid out.
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+The emoji and symbol names and keywords come from Unicode's emoji data
+and CLDR, under the Unicode License v3; see
+[app/assets/emoji/LICENSE-Unicode.txt](app/assets/emoji/LICENSE-Unicode.txt).

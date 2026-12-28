@@ -73,6 +73,7 @@ higher one costs is the walk and the memory, not the typing.
 | `lib/files` | Files and folders by name, the walk that finds them, the watch that keeps them current and the copy kept between runs | `search` |
 | `lib/notes` | Notes as text files, and their source | `search` |
 | `lib/snippets` | Snippets, their variables and their source | `search` |
+| `lib/emoji` | The emoji and symbol table, read once from `assets/emoji`, and its source | `search` |
 | `lib/scenes` | Scenes, what each line of one opens, and their source | `search` |
 | `lib/scripts` | Script commands: how one is run and what it may print | `search`, `platform` |
 | `lib/update` | Releases: reading the manifest, fetching and checking an installer | `platform` |
@@ -118,6 +119,13 @@ and a 110 ms fade as the bar arrives. The values are in
 `lib/ui/theme.dart`; no Shush code is copied.
 
 ## Data
+
+`assets/emoji/table.txt` is the emoji and symbols the bar finds, one
+per line: kind, character, name and keywords. `tool/emoji_table.dart`
+makes it from Unicode's `emoji-test.txt` and CLDR's English
+annotations (`common/annotations/en.xml`), both under the Unicode
+License v3 kept beside it; run it again when Unicode publishes a new
+version. It is read once, when the bar first starts, and kept.
 
 `%APPDATA%\Watson\next\usage.json` holds how often each result was
 opened, and after which first letters of a query (up to four, of the

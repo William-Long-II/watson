@@ -71,6 +71,8 @@ flutter:
 
   assets:
     - assets/fonts/JetBrainsMono-OFL.txt
+    - assets/emoji/table.txt
+    - assets/emoji/LICENSE-Unicode.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

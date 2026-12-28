@@ -433,6 +433,7 @@ enum ResultKind {
   web('Web'),
   clipboard('Clipboard'),
   snippet('Snippets'),
+  emoji('Emoji and symbols'),
   scene('Scenes'),
   script('Scripts'),
   ask('Ask an AI'),

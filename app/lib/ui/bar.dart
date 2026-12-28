@@ -741,6 +741,7 @@ class ResultRow extends StatelessWidget {
                       size: Metrics.iconSize - 2,
                       color: palette.dim,
                     ),
+                    ResultKind.emoji => _character(result.emoji ?? '', palette),
                     ResultKind.command => Icon(
                       Icons.bolt_rounded,
                       size: Metrics.iconSize - 1,
@@ -1023,6 +1024,18 @@ class _Footer extends ConsumerWidget {
   }
 }
 
+/// One character, such as an emoji, drawn as an icon.
+Widget _character(String text, Palette palette) => FittedBox(
+  child: Text(
+    text,
+    style: TextStyle(
+      fontSize: Metrics.iconSize - 2,
+      height: 1,
+      color: palette.text,
+    ),
+  ),
+);
+
 /// What a script asked its row to show; the Scripts icon when it asked
 /// for none, or for a picture that is missing or cannot be read. A
 /// file the OS has no icon for comes here too, by having none.
@@ -1032,18 +1045,7 @@ Widget _scriptIcon(SearchResult result, Palette palette) {
     size: Metrics.iconSize - 2,
     color: palette.dim,
   );
-  if (result.emoji case final emoji?) {
-    return FittedBox(
-      child: Text(
-        emoji,
-        style: TextStyle(
-          fontSize: Metrics.iconSize - 2,
-          height: 1,
-          color: palette.text,
-        ),
-      ),
-    );
-  }
+  if (result.emoji case final emoji?) return _character(emoji, palette);
   if (result.picturePath case final path?) {
     return Image.file(
       File(path),
