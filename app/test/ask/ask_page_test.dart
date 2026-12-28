@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -218,6 +219,51 @@ void main() {
       ),
       'gemini-9-pro',
     );
+  });
+
+  /// Ctrl+Z in the key field, then Save.
+  Future<void> undoAndSave(WidgetTester tester, String company) async {
+    await tester.tap(keyField(company));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tapButton(tester, 'Save');
+  }
+
+  testWidgets('undo does not bring back a key typed for the service before '
+      'one chosen here', (tester) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(keyField('Anthropic'), key);
+    // Past the undo history's pause, so the typed key is in it.
+    await tester.pump(const Duration(seconds: 1));
+    await tapButton(tester, 'Use');
+    await undoAndSave(tester, 'OpenAI');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(textIn(keyField('OpenAI')), isEmpty);
+  });
+
+  testWidgets('undo does not bring back a key typed for the service before '
+      'one chosen on another computer', (tester) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(keyField('Anthropic'), key);
+    await tester.pump(const Duration(seconds: 1));
+    container
+        .read(settingsProvider.notifier)
+        .replace(
+          container
+              .read(settingsProvider)
+              .copyWith(askService: AiService.gemini),
+        );
+    await tester.pumpAndSettle();
+    await undoAndSave(tester, 'Google');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(textIn(keyField('Google')), isEmpty);
   });
 
   testWidgets('a key saved while Settings is closed is still the one in '

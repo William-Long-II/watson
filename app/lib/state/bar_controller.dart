@@ -8,6 +8,7 @@ import '../clipboard/unrecorded_apps.dart';
 import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
+import '../scenes/scene.dart';
 import '../platform/platform.dart';
 import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
@@ -663,8 +664,11 @@ class BarController extends Notifier<BarState> {
     final settings = ref.read(settingsProvider);
     if (!settings.openWindows) return;
     final source = ref.read(windowsSourceProvider);
-    await source.look(tabs: settings.browserTabs);
+    final runs = ref.read(sceneRunsProvider);
+    final mark = runs.mark;
+    final listed = await source.look(tabs: settings.browserTabs);
     if (!ref.mounted) return;
+    if (listed) runs.forgetGone(source.known, mark: mark);
     // Typed before the answer came: show it, unless the user has
     // already moved down the list.
     if (state.query.trim().isNotEmpty && state.selected == 0) {
@@ -792,8 +796,11 @@ class BarController extends Notifier<BarState> {
     // What is typed for a field may be private: it is neither kept to
     // put back nor counted.
     if (action is FillField) return _fill();
-    // Moving a file to the bin is not using it.
-    if (result.remembered && action is! Forget && action is! TrashPath) {
+    // Moving a file to the bin, or closing a scene, is not using it.
+    if (result.remembered &&
+        action is! Forget &&
+        action is! TrashPath &&
+        action is! CloseScene) {
       ref.read(usageStoreProvider).record(result.id, typed: state.query);
     }
     if (action is! ShowQuery &&
@@ -829,6 +836,8 @@ class BarController extends Notifier<BarState> {
         return _enterScript(action);
       case AskAi(:final words):
         return _ask(words);
+      case CloseScene(:final scene):
+        return _closeScene(scene);
       case PinCopy(:final entry):
         final pinned = ref.read(clipboardHistoryProvider).togglePin(entry);
         final was = state.selected;
@@ -1274,6 +1283,48 @@ class BarController extends Notifier<BarState> {
     if (!answered || !ref.mounted) return;
     // The rows it printed a line at a time stay put as it ends.
     _searchAgain(state.query);
+  }
+
+  /// Closes what a run of [scene] opened, then shows what that came to
+  /// in one row, if the bar is still open on the same words: closing
+  /// waits a moment, and the user may have typed on, or an app asking
+  /// to save may have taken the bar away.
+  Future<void> _closeScene(Scene scene) async {
+    final wait = ref.read(sceneCloseWaitProvider);
+    final typed = state.query;
+    final shown = state.lastShown;
+    final closing = await ref
+        .read(sceneRunsProvider)
+        .close(
+          scene,
+          ref.read(windowSwitcherProvider),
+          readTabs: ref.read(settingsProvider).browserTabs,
+          wait: () => Future<void>.delayed(wait),
+        );
+    if (!ref.mounted ||
+        !state.visible ||
+        state.page != BarPage.search ||
+        state.query != typed ||
+        !identical(state.lastShown, shown)) {
+      return;
+    }
+    state = state.copyWith(
+      sections: [
+        ResultSection('Scene', [
+          SearchResult(
+            id: 'scene-closed:${scene.name.toLowerCase()}',
+            title: closing.title,
+            subtitle: closing.detail,
+            kind: ResultKind.scene,
+            action: const NoAction(),
+            score: 0,
+            remembered: false,
+            exclusive: true,
+          ),
+        ]),
+      ],
+      selected: 0,
+    );
   }
 
   /// Runs a script set to run on Enter, showing it running; then, if

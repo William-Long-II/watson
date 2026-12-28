@@ -499,4 +499,89 @@ void main() {
     expect(placed, [isTrue, isFalse]);
     expect(switcher.placed.toSet(), {(1, ScenePart.left, 0)});
   });
+
+  test('the window taken is told, and whether it is new', () async {
+    final taken = <(int, bool)>[];
+    void told(OpenWindow window, {required bool opened}) =>
+        taken.add((window.id, opened));
+    opensAt(1, [_window(2, _code)]);
+    await placer.watch(before: const [], programs: [_code], taken: told);
+
+    // A tab opens in the browser in front: no new window.
+    final browser = _window(4, _chrome);
+    switcher.open = [browser];
+    switcher.onLook = (looks) => switcher.open = [
+      OpenWindow(id: 4, title: 'New tab', program: '', path: _chrome),
+    ];
+    await placer.watch(
+      before: [browser],
+      place: _left,
+      programs: [_chrome],
+      taken: told,
+    );
+
+    expect(taken, [(2, true), (4, false)]);
+  });
+
+  test('a window of an app already open that the user opens later is not '
+      'taken by a line with no place', () async {
+    final old = _window(1, _code);
+    final other = _window(9, _chrome);
+    final taken = <(int, bool)>[];
+    // Code comes forward, and no new window comes; at 4 s the user
+    // opens one.
+    switcher.open = [other, old];
+    switcher.onLook = (looks) {
+      if (looks == 1) switcher.open = [old, other];
+      if (looks == 16) switcher.open = [_window(2, _code), old, other];
+    };
+
+    final took = await placer.watch(
+      before: [other, old],
+      programs: [_code],
+      taken: (window, {required opened}) => taken.add((window.id, opened)),
+    );
+
+    expect(took, isTrue);
+    expect(taken, [(1, false)]);
+    expect(switcher.looks, lessThan(16), reason: 'stopped watching');
+    expect(switcher.placed, isEmpty);
+  });
+
+  test('a line with no place leaves an open window it found for a later '
+      'line to place', () async {
+    final old = _window(1, _code);
+    final other = _window(9, _chrome);
+    switcher.open = [other, old];
+    opensAt(1, [old, other]);
+
+    final placed = await Future.wait([
+      placer.watch(before: [other, old], programs: [_code]),
+      placer.watch(before: [other, old], place: _left, programs: [_code]),
+    ]);
+
+    expect(placed, [isTrue, isTrue]);
+    expect(switcher.placed, [(1, ScenePart.left, 0), (1, ScenePart.left, 0)]);
+  });
+
+  test('a line with no place passes over a splash screen that goes, and '
+      'takes the window after it', () async {
+    final taken = <(int, bool)>[];
+    switcher.onLook = (looks) {
+      if (looks == 1) switcher.open = [_window(1, _code)];
+      // Gone by the look after the settle.
+      if (looks == 2) switcher.open = const [];
+      if (looks == 4) switcher.open = [_window(2, _code)];
+    };
+
+    final took = await placer.watch(
+      before: const [],
+      programs: [_code],
+      taken: (window, {required opened}) => taken.add((window.id, opened)),
+    );
+
+    expect(took, isTrue);
+    expect(taken, [(1, true), (2, true)]);
+    expect(switcher.placed, isEmpty);
+  });
 }

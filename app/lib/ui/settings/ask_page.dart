@@ -185,6 +185,10 @@ class _AskPageState extends ConsumerState<AskPage> {
                   children: [
                     Expanded(
                       child: SettingsInput(
+                        // A new field for each service, with no undo
+                        // history, so Ctrl+Z can't bring back a key typed
+                        // for the one before.
+                        key: ValueKey(service),
                         controller: _key,
                         hint: 'Paste your $company key',
                         mono: true,
