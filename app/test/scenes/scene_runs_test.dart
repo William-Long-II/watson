@@ -181,6 +181,11 @@ void main() {
       '/usr/lib/zen/zen',
       r'C:\Program Files\LibreWolf\librewolf.exe',
       '/Applications/LibreWolf.app',
+      '/opt/zen-browser-bin/zen-bin',
+      '/opt/zen/zen (deleted)',
+      '/usr/lib/librewolf/librewolf-bin',
+      r'C:\Program Files\Waterfox\waterfox.exe',
+      '/Applications/Floorp.app',
     ]) {
       expect(WindowsSource.isOtherBrowser(path), isTrue, reason: path);
     }
@@ -189,6 +194,7 @@ void main() {
       '/usr/bin/zenity',
       r'C:\Nmap\zenmap.exe',
       '/Applications/Search.app',
+      '/usr/bin/zen-bin-tools',
     ]) {
       expect(WindowsSource.isOtherBrowser(path), isFalse, reason: path);
     }

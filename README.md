@@ -20,8 +20,9 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   offers Close, which closes the windows that run opened, as their
   close buttons would, so unsaved work still asks first; what was open
   before is left alone, as is a browser window with more than one tab,
-  and any window of a browser whose tabs Watson does not read (such as
-  Arc, Zen or LibreWolf)
+  and any window of Arc, Zen, LibreWolf, Waterfox, Floorp or your
+  default browser if Watson does not read its tabs. Another browser
+  whose tabs Watson does not read still has its windows closed
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 

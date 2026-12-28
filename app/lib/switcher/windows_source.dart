@@ -95,8 +95,16 @@ class WindowsSource implements SearchSource {
   }
 
   /// Browsers whose tabs are not read, known only by their whole file
-  /// name less `.exe` or `.app`: a part would match other programs.
-  static const _otherBrowsers = {'arc', 'zen', 'librewolf'};
+  /// name less `.exe`, `.app` or `-bin` (as some Linux packages start
+  /// them), and Linux's ` (deleted)` once a running one is updated: a
+  /// part would match other programs.
+  static const _otherBrowsers = {
+    'arc',
+    'zen',
+    'librewolf',
+    'waterfox',
+    'floorp',
+  };
 
   /// The last part of [path], however this OS divides one, in lower case.
   static String _fileName(String path) =>
@@ -108,7 +116,8 @@ class WindowsSource implements SearchSource {
   /// Whether [path] is the program of a browser Watson knows by name but
   /// does not read the tabs of.
   static bool isOtherBrowser(String path) => _otherBrowsers.contains(
-    _fileName(path).replaceFirst(RegExp(r'\.(exe|app)$'), ''),
+    _fileName(path)
+        .replaceFirst(RegExp(r'(\.exe|\.app|(-bin)?( \(deleted\))?)$'), ''),
   );
 
   static final _spaces = RegExp(r'\s+');
