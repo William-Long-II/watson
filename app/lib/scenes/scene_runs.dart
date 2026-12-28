@@ -143,10 +143,15 @@ class SceneRuns {
       );
     }
 
-    // A browser whose tabs cannot be read is known by opening web
-    // addresses, and kept as its tabs are not known.
+    // A browser whose tabs are not read is known by its name or by
+    // opening web addresses, and always kept: its tabs are not known.
+    bool other(OpenWindow window) =>
+        !WindowsSource.isBrowser(window.path) &&
+        WindowsSource.isOtherBrowser(window.path);
     var browsing = const <String>[];
-    if (open.any((window) => !WindowsSource.isBrowser(window.path))) {
+    if (open.any(
+      (window) => !WindowsSource.isBrowser(window.path) && !other(window),
+    )) {
       try {
         browsing = await switcher.whatOpens(_webAddress);
       } on Exception {
@@ -156,13 +161,20 @@ class SceneRuns {
     final browsers = [
       for (final window in open)
         if (WindowsSource.isBrowser(window.path) ||
+            other(window) ||
             ScenePlacer.belongsTo(window, browsing, null))
           window,
     ];
+    // Only the browsers listed are asked: what another one would say of
+    // its tabs is not known.
+    final listed = [
+      for (final window in browsers)
+        if (WindowsSource.isBrowser(window.path)) window,
+    ];
     final tabs = <int, int>{};
-    if (readTabs && browsers.isNotEmpty) {
+    if (readTabs && listed.isNotEmpty) {
       try {
-        for (final tab in await switcher.tabs(browsers)) {
+        for (final tab in await switcher.tabs(listed)) {
           tabs[tab.window.id] = (tabs[tab.window.id] ?? 0) + 1;
         }
       } on Exception {

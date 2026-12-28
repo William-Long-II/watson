@@ -19,7 +19,10 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   with a place before the pages. Once a scene has run, Ctrl+K on it
   offers Close, which closes the windows that run opened, as their
   close buttons would, so unsaved work still asks first; what was open
-  before, and a browser window with more than one tab, is left alone
+  before is left alone, as is a browser window with more than one tab,
+  and any window of Arc, Zen, LibreWolf, Waterfox, Floorp or your
+  default browser if Watson does not read its tabs. Another browser
+  whose tabs Watson does not read still has its windows closed
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 - Ask an AI, off until you turn it on in Settings and add your own
