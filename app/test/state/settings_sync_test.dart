@@ -250,23 +250,30 @@ void main() {
     expect(two.settings.welcomed, isTrue);
   });
 
-  test('the times scenes start sync; letting them start does not', () {
+  test('the times and screens scenes start sync; letting them does not', () {
     const start = SceneStart(scene: 'Work', hour: 9, minute: 0);
+    const screen = ScreenStart(
+      scene: 'Work',
+      screen: 'DEL:41A2:12345',
+      name: 'DELL U2723QE',
+    );
     one.settings = const Settings(
       scenes: [
         Scene(name: 'Work', steps: ['Mail']),
       ],
       sceneStarts: [start],
+      screenStarts: [screen],
       sceneStartsOn: true,
     );
     one.link(folder, theirs: false);
 
     final json = inFolder();
     expect(json.containsKey('sceneStartsOn'), isFalse);
-    expect(json['sceneStarts'], [start.toJson()]);
+    expect(json['sceneStarts'], [start.toJson(), screen.toJson()]);
 
     two.link(folder, theirs: true);
     expect(two.settings.sceneStarts, [start]);
+    expect(two.settings.screenStarts, [screen]);
     expect(two.settings.sceneStartsOn, isFalse);
 
     // Turned on there, it stays off here.

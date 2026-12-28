@@ -110,6 +110,20 @@ final notificationsAllowedProvider = FutureProvider.autoDispose<bool>((
   }
 });
 
+/// The screens connected now, for choosing one a scene starts with;
+/// looked at again as they change.
+final screensProvider = FutureProvider.autoDispose<List<Screen>>((ref) async {
+  final events = ref.watch(barWindowProvider).events.listen((event) {
+    if (event is ScreensChanged) ref.invalidateSelf();
+  });
+  ref.onDispose(events.cancel);
+  try {
+    return await ref.read(desktopProvider).screens();
+  } on Exception {
+    return const [];
+  }
+});
+
 /// What this computer knows of the scenes that start by themselves.
 /// Until overridden, it lasts only while Watson runs.
 final startRecordProvider = Provider<StartRecord>((ref) => StartRecord());
@@ -257,7 +271,8 @@ final sceneRunsProvider = Provider<SceneRuns>((ref) => SceneRuns());
 /// started again by itself.
 const sceneStartGap = Duration(minutes: 15);
 
-/// Starts scenes at the times set for them; see [SceneStarter]. Begun
+/// Starts scenes at the times set for them and as their screens
+/// connect; see [SceneStarter]. Begun
 /// by `BarController.start`.
 final sceneStarterProvider = Provider<SceneStarter>((ref) {
   final now = ref.watch(nowProvider);
@@ -273,6 +288,7 @@ final sceneStarterProvider = Provider<SceneStarter>((ref) {
   void take(Settings settings) => starter.update(
     scenes: settings.scenes,
     starts: settings.sceneStarts,
+    screens: settings.screenStarts,
     on: settings.sceneStartsOn,
   );
   take(ref.read(settingsProvider));

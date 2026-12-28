@@ -66,6 +66,8 @@ class FlutterWindow : public Win32Window {
   // The window that had focus when the bar opened.
   HWND previous_ = nullptr;
   HICON tray_icon_ = nullptr;
+  // Registered to hear when the displays turn off and on.
+  HPOWERNOTIFY display_state_ = nullptr;
   // What the last notification shown was about, told when it is clicked.
   std::string notification_tag_;
   // The kinds of copy Dart wants to hear about.

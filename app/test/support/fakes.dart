@@ -108,6 +108,18 @@ class FakeDesktop implements Desktop {
   int asks = 0;
   final shown = <({String title, String body, String tag})>[];
 
+  /// The screens connected now; [screens] fails while [screensFail].
+  var connected = <Screen>[];
+  var screensFail = false;
+  int screenLooks = 0;
+
+  @override
+  Future<List<Screen>> screens() async {
+    screenLooks++;
+    if (screensFail) throw Exception('no screens');
+    return [...connected];
+  }
+
   @override
   Future<bool> isLocked() async => locked;
 

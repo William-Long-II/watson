@@ -175,3 +175,61 @@ class SceneStart {
   @override
   int get hashCode => Object.hash(scene, setting);
 }
+
+/// When a scene starts by itself: when a chosen screen is connected.
+class ScreenStart {
+  const ScreenStart({
+    required this.scene,
+    required this.screen,
+    required this.name,
+  });
+
+  /// The name of the scene it starts.
+  final String scene;
+
+  /// [Screen.id] of the screen it waits for.
+  final String screen;
+
+  /// What the screen was called when it was chosen, for showing while
+  /// it is not connected.
+  final String name;
+
+  /// What it does, in words.
+  String get words => 'When $name connects';
+
+  Map<String, Object> toJson() => {
+    'scene': scene,
+    'screen': {'id': screen, 'name': name},
+  };
+
+  /// Null when [json] is not a screen start this version can use.
+  static ScreenStart? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final scene = json['scene'];
+    final screen = json['screen'];
+    if (scene is! String || scene.trim().isEmpty || screen is! Map) {
+      return null;
+    }
+    final id = screen['id'];
+    final name = screen['name'];
+    if (id is! String || id.isEmpty) return null;
+    return ScreenStart(
+      scene: scene,
+      screen: id,
+      name: name is String && name.trim().isNotEmpty ? name.trim() : id,
+    );
+  }
+
+  /// Whether it belongs to the scene called [name].
+  bool belongsTo(String name) => scene.toLowerCase() == name.toLowerCase();
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenStart &&
+      other.scene == scene &&
+      other.screen == screen &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(scene, screen, name);
+}

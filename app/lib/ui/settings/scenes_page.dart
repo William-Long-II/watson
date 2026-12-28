@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../platform/platform.dart';
 import '../../scenes/scene.dart';
 import '../../scenes/scene_start.dart';
 import '../../state/providers.dart';
@@ -30,14 +31,26 @@ const _notificationsOff =
 const _notificationSettings =
     'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
 
-/// What [start] does, for the scene's row: when it starts, whether it
-/// may on this computer, and the last time it missed.
-String _startWords(SceneStart start, {required bool on, String? missed}) => [
-  'Starts at ${start.at}, ${start.dayWords}'
-      '${on ? '' : ' (not on this computer)'}',
-  if (missed != null)
-    'Missed $missed: the computer was asleep, locked or Watson was closed',
-].join(' · ');
+/// What a scene's starts do, for its row: when it starts, whether it
+/// may on this computer, and the last time it missed; null when it
+/// has none.
+String? _startWords(
+  SceneStart? start,
+  ScreenStart? screen, {
+  required bool on,
+  String? missed,
+}) {
+  final when = [
+    if (start != null) 'at ${start.at}, ${start.dayWords}',
+    if (screen != null) 'when ${screen.name} connects',
+  ];
+  if (when.isEmpty) return null;
+  return [
+    'Starts ${when.join(' and ')}${on ? '' : ' (not on this computer)'}',
+    if (start != null && missed != null)
+      'Missed $missed: the computer was asleep, locked or Watson was closed',
+  ].join(' · ');
+}
 
 const _wayland =
     'Apps running natively on Wayland can\'t be moved, so their windows '
@@ -70,6 +83,9 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
   final _steps = TextEditingController();
   final _time = TextEditingController();
   var _days = SceneStart.weekdays;
+
+  /// The screen the scene starts with as it connects, by id and name.
+  ({String id, String name})? _screen;
   String? _problem;
 
   /// The scene the form is changing; null when it is adding one.
@@ -132,10 +148,12 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
 
   void _fill(Scene? scene) {
     final start = scene == null ? null : _startOf(scene);
+    final screen = scene == null ? null : _screenOf(scene);
     setState(() {
       _editing = scene;
       _problem = null;
       _days = start?.days ?? SceneStart.weekdays;
+      _screen = screen == null ? null : (id: screen.screen, name: screen.name);
     });
     _keyword.text = scene?.keyword ?? '';
     _name.text = scene?.name ?? '';
@@ -145,6 +163,13 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
 
   SceneStart? _startOf(Scene scene) {
     for (final start in ref.read(settingsProvider).sceneStarts) {
+      if (start.belongsTo(scene.name)) return start;
+    }
+    return null;
+  }
+
+  ScreenStart? _screenOf(Scene scene) {
+    for (final start in ref.read(settingsProvider).screenStarts) {
       if (start.belongsTo(scene.name)) return start;
     }
     return null;
@@ -205,6 +230,14 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
             minute: time.minute,
             days: _days,
           );
+    final screen = switch (_screen) {
+      (:final id, :final name) => ScreenStart(
+        scene: scene.name,
+        screen: id,
+        name: name,
+      ),
+      null => null,
+    };
     ref
         .read(settingsProvider.notifier)
         .setScenes(
@@ -220,8 +253,13 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
               if (!other.belongsTo(scene.name)) other,
             ?start,
           ],
+          screens: [
+            for (final other in settings.screenStarts)
+              if (!other.belongsTo(scene.name)) other,
+            ?screen,
+          ],
         );
-    if (start != null) _askToNotify();
+    if (start != null || screen != null) _askToNotify();
     _fill(null);
   }
 
@@ -254,6 +292,9 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
     final palette = Palette.of(context);
     final scenes = ref.watch(settingsProvider.select((s) => s.scenes));
     final starts = ref.watch(settingsProvider.select((s) => s.sceneStarts));
+    final screenStarts = ref.watch(
+      settingsProvider.select((s) => s.screenStarts),
+    );
     final startsOn = ref.watch(settingsProvider.select((s) => s.sceneStartsOn));
     final record = ref.read(startRecordProvider);
     final notifying = ref.watch(notificationsAllowedProvider).value ?? true;
@@ -270,10 +311,11 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
               title: 'Let scenes start by themselves on this computer',
               detail:
                   'A scene given a time below opens then on the days '
-                  'chosen, and a notification says so.',
+                  'chosen, and one given a screen opens as that screen is '
+                  'connected. A notification says so.',
               remark:
                   'Off on each computer until it\'s turned on there, even '
-                  'for times that come from sync.',
+                  'for starts that come from sync.',
               control: SettingsSwitch(
                 label: 'Let scenes start by themselves on this computer',
                 value: startsOn,
@@ -310,16 +352,16 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                 key: ValueKey('scene-${scene.name}'),
                 title: scene.name,
                 detail: scene.steps.join(', '),
-                remark: switch (starts
-                    .where((start) => start.belongsTo(scene.name))
-                    .firstOrNull) {
-                  final start? => _startWords(
-                    start,
-                    on: startsOn,
-                    missed: record.entry(scene.name)?.missedWords,
-                  ),
-                  null => null,
-                },
+                remark: _startWords(
+                  starts
+                      .where((start) => start.belongsTo(scene.name))
+                      .firstOrNull,
+                  screenStarts
+                      .where((start) => start.belongsTo(scene.name))
+                      .firstOrNull,
+                  on: startsOn,
+                  missed: record.entry(scene.name)?.missedWords,
+                ),
                 // Names line up once any scene has a keyword.
                 leading: scene.keyword.isNotEmpty
                     ? KeyCap(scene.keyword)
@@ -407,6 +449,16 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                   onSubmitted: _save,
                 ),
                 const SizedBox(height: 8),
+                _ScreenFields(
+                  chosen: _screen,
+                  connected: [
+                    for (final screen
+                        in ref.watch(screensProvider).value ?? const <Screen>[])
+                      if (!screen.builtIn) screen,
+                  ],
+                  onChoose: (screen) => setState(() => _screen = screen),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -416,7 +468,7 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                                 'of a file or folder, or a web address. End a '
                                 'line with @ left, right, full or centre, and '
                                 'screen 2 if you like, to say where its window '
-                                'goes. The keyword and the time are optional.',
+                                'goes. The keyword, the time and the screen are optional.',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,
@@ -597,6 +649,105 @@ class _DayToggle extends StatelessWidget {
             name.substring(0, 2),
             style: TextStyle(
               fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: on ? Colors.white : palette.dim,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The screen a scene starts with as it is connected: one of those
+/// connected now, or the one chosen before though it is not.
+class _ScreenFields extends StatelessWidget {
+  const _ScreenFields({
+    required this.chosen,
+    required this.connected,
+    required this.onChoose,
+  });
+
+  final ({String id, String name})? chosen;
+  final List<Screen> connected;
+  final ValueChanged<({String id, String name})?> onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final chosen = this.chosen;
+    final away =
+        chosen != null && !connected.any((screen) => screen.id == chosen.id);
+    final names = Screen.namesOf(connected);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Start by itself when this screen connects',
+          style: TextStyle(fontSize: 12, color: palette.text),
+        ),
+        const SizedBox(width: 2),
+        for (final screen in connected)
+          _ScreenChip(
+            label: names[screen.id]!,
+            on: chosen?.id == screen.id,
+            onPressed: () => onChoose(
+              chosen?.id == screen.id
+                  ? null
+                  : (id: screen.id, name: names[screen.id]!),
+            ),
+          ),
+        if (away)
+          _ScreenChip(
+            label: '${chosen.name} (not connected)',
+            on: true,
+            onPressed: () => onChoose(null),
+          ),
+        if (connected.isEmpty && !away)
+          Text(
+            'Connect a screen to choose it; the laptop\'s own isn\'t offered.',
+            style: TextStyle(fontSize: 11.5, color: palette.dim),
+          ),
+      ],
+    );
+  }
+}
+
+/// A screen that may be chosen, shaded while it is.
+class _ScreenChip extends StatelessWidget {
+  const _ScreenChip({
+    required this.label,
+    required this.on,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Pressable(
+      label: label,
+      toggled: on,
+      onPressed: onPressed,
+      builder: (context, hovered, focused) => Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? palette.accent : palette.ink(hovered ? 0x24 : 0x14),
+          borderRadius: BorderRadius.circular(13),
+          border: focusRing(palette, focused),
+        ),
+        child: ExcludeSemantics(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: on ? Colors.white : palette.dim,
             ),

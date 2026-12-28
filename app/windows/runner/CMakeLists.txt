@@ -35,7 +35,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "version.lib"
-  "wintrust.lib" "crypt32.lib" "shlwapi.lib" "dxva2.lib" "wbemuuid.lib" "wtsapi32.lib")
+  "wintrust.lib" "crypt32.lib" "shlwapi.lib" "dxva2.lib" "wbemuuid.lib" "wtsapi32.lib"
+  "setupapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

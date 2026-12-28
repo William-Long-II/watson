@@ -54,6 +54,12 @@ class ChannelBarWindow implements BarWindow {
         _events.add(const ScreenUnlocked());
       case 'clockChanged':
         _events.add(const ClockChanged());
+      case 'screensChanged':
+        _events.add(const ScreensChanged());
+      case 'screensAsleep':
+        _events.add(const ScreensAsleep());
+      case 'screensAwake':
+        _events.add(const ScreensAwake());
       case 'notificationClicked':
         if (call.arguments case final String tag) {
           _events.add(NotificationClicked(tag));
@@ -178,6 +184,12 @@ class ChannelDesktop implements Desktop {
   Future<bool> allowNotifications() async =>
       !Platform.isMacOS ||
       (await _channel.invokeMethod<bool>('allowNotifications') ?? false);
+
+  @override
+  Future<List<Screen>> screens() async {
+    final found = await _channel.invokeMethod<List<Object?>>('screens');
+    return [for (final each in found ?? const []) ?Screen.fromNative(each)];
+  }
 }
 
 /// Whether the OS starts Watson at sign-in, which the runner reads and

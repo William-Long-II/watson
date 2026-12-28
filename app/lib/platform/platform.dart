@@ -187,6 +187,24 @@ final class ClockChanged extends BarWindowEvent {
   const ClockChanged();
 }
 
+/// A screen was connected or disconnected, or the screens changed in
+/// some other way, as in their size: [Desktop.screens] says which are
+/// there now.
+final class ScreensChanged extends BarWindowEvent {
+  const ScreensChanged();
+}
+
+/// The displays turned off to save power, the computer still awake.
+/// Not told on Linux.
+final class ScreensAsleep extends BarWindowEvent {
+  const ScreensAsleep();
+}
+
+/// The displays turned back on.
+final class ScreensAwake extends BarWindowEvent {
+  const ScreensAwake();
+}
+
 /// The user clicked a notification Watson showed with [tag].
 final class NotificationClicked extends BarWindowEvent {
   const NotificationClicked(this.tag);
@@ -210,6 +228,135 @@ abstract interface class Desktop {
   /// Asks the user, on a Mac, to let Watson show notifications; the
   /// OS asks only once. Whether they are allowed.
   Future<bool> allowNotifications();
+
+  /// The screens connected now, built-in ones too.
+  Future<List<Screen>> screens();
+}
+
+/// A screen connected to the computer.
+class Screen {
+  const Screen({required this.id, required this.name, this.builtIn = false});
+
+  /// The same for the same monitor on every computer and system: its
+  /// maker's three letters, product code and serial number, as the
+  /// monitor itself tells them (its EDID); or, where the system does
+  /// not pass those on, its maker and model. The serial written out in
+  /// words comes first, as two monitors of a kind may share the number.
+  final String id;
+
+  /// What the user calls it, such as "DELL U2723QE".
+  final String name;
+
+  /// Whether it is the laptop's own screen.
+  final bool builtIn;
+
+  /// The screen a runner describes in [json]: the monitor's `edid`
+  /// bytes; or its `vendor`, `product` and `serial` numbers, with the
+  /// serial in words as `serialText` when known; or only its `make` and
+  /// `name`. Null when none of these is there.
+  static Screen? fromNative(Object? json) {
+    if (json is! Map) return null;
+    final builtIn = json['builtIn'] == true;
+    var name = json['name'] is String ? (json['name'] as String).trim() : '';
+    final make = json['make'] is String ? (json['make'] as String).trim() : '';
+    final edid = json['edid'];
+    int? vendor = json['vendor'] is int ? json['vendor'] as int : null;
+    int? product = json['product'] is int ? json['product'] as int : null;
+    int? serial = json['serial'] is int ? json['serial'] as int : null;
+    var serialText = json['serialText'] is String
+        ? (json['serialText'] as String).trim()
+        : '';
+    if (edid is List<int> && edid.length >= 128 && _isEdid(edid)) {
+      vendor = edid[8] << 8 | edid[9];
+      product = edid[10] | edid[11] << 8;
+      serial = edid[12] | edid[13] << 8 | edid[14] << 16 | edid[15] << 24;
+      serialText = _edidText(edid, 0xFF) ?? '';
+      if (name.isEmpty) name = edidName(edid) ?? '';
+    }
+    final letters = vendor == null ? null : makerLetters(vendor);
+    final String id;
+    if (letters != null && product != null) {
+      final code = product.toRadixString(16).toUpperCase().padLeft(4, '0');
+      id = serialText.isNotEmpty
+          ? '$letters:$code:$serialText'
+          : serial == null || serial == 0
+          ? '$letters:$code'
+          : '$letters:$code:$serial';
+    } else {
+      final words = [make, name].where((w) => w.isNotEmpty).join(' ');
+      if (words.isEmpty) return null;
+      id = 'model:$words';
+    }
+    if (name.isEmpty) name = [?letters, if (make.isNotEmpty) make].join(' ');
+    if (name.isEmpty) name = 'A screen';
+    return Screen(id: id, name: name, builtIn: builtIn);
+  }
+
+  /// What to call each of [screens], by id: its name, with the end of
+  /// its serial when another has the same name, as two monitors of one
+  /// model do.
+  static Map<String, String> namesOf(List<Screen> screens) {
+    final counts = <String, int>{};
+    for (final screen in screens) {
+      counts[screen.name] = (counts[screen.name] ?? 0) + 1;
+    }
+    return {
+      for (final screen in screens)
+        screen.id: (counts[screen.name] ?? 0) > 1
+            ? '${screen.name} …${_serialEnd(screen.id)}'
+            : screen.name,
+    };
+  }
+
+  /// The last four characters of the serial in [id], or of the id when
+  /// it has no serial.
+  static String _serialEnd(String id) {
+    final parts = id.split(':');
+    final serial = parts.length == 3 ? parts.last : id;
+    return serial.length <= 4 ? serial : serial.substring(serial.length - 4);
+  }
+
+  static bool _isEdid(List<int> edid) =>
+      edid[0] == 0 &&
+      edid[7] == 0 &&
+      Iterable<int>.generate(6, (i) => i + 1).every((i) => edid[i] == 0xFF);
+
+  /// The maker's three capital letters, packed five bits each into the
+  /// 16-bit number [vendor] as EDID has them (`DEL` is 0x10AC); null
+  /// when they are not letters.
+  static String? makerLetters(int vendor) {
+    final codes = [vendor >> 10 & 0x1F, vendor >> 5 & 0x1F, vendor & 0x1F];
+    if (codes.any((c) => c < 1 || c > 26)) return null;
+    return String.fromCharCodes([for (final c in codes) 0x40 + c]);
+  }
+
+  /// The monitor's name, from the EDID's name descriptor; null when it
+  /// has none.
+  static String? edidName(List<int> edid) => _edidText(edid, 0xFC);
+
+  /// The text of the EDID's descriptor of [kind]: 0xFC for the name,
+  /// 0xFF for the serial.
+  static String? _edidText(List<int> edid, int kind) {
+    for (var at = 54; at + 18 <= 126; at += 18) {
+      if (edid[at] == 0 && edid[at + 1] == 0 && edid[at + 3] == kind) {
+        final text = String.fromCharCodes(
+          edid.sublist(at + 5, at + 18).takeWhile((c) => c != 0x0A),
+        ).trim();
+        if (text.isNotEmpty) return text;
+      }
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Screen && other.id == id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+
+  @override
+  String toString() => 'Screen($id, $name${builtIn ? ', built in' : ''})';
 }
 
 /// The bar's native window.

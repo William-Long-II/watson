@@ -24,15 +24,22 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   default browser if Watson does not read its tabs. Another browser
   whose tabs Watson does not read still has its windows closed
 - Scenes that start by themselves: give a scene a time and the days
-  it starts on, and turn on "Let scenes start by themselves on this
+  it starts on, or a screen that starts it when connected (a monitor
+  at your desk, say), and turn on "Let scenes start by themselves on this
   computer" under Scenes in Settings, on each computer you want it on.
   A notification says when one starts; click it to see the scene in
   the bar. Asleep, locked or with Watson closed at the time, the scene
   starts when you are back if that is within 30 minutes, and is
   otherwise missed, as Settings then says. A scene started in the
   last 15 minutes, by hand or by itself, is not started again. The
-  times sync with the scenes; the switch does not. A Mac asks once
-  whether Watson may show notifications
+  times and screens sync with the scenes; the switch does not. A
+  screen counts once connected for 5 seconds, so a dock that flickers
+  or a screen that blinks as the computer sleeps does not start
+  anything; one connected while the screen is locked starts its scene
+  on unlocking, within 30 minutes. On Linux, screens are read from the
+  kernel (/sys/class/drm), so a driver that does not list them there
+  gives none to choose. A Mac asks once whether Watson may show
+  notifications
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 - The same settings on each computer: pick a folder that OneDrive,

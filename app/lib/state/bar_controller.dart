@@ -1224,6 +1224,9 @@ class BarController extends Notifier<BarState> {
           ComputerWoke() ||
           ScreenLocked() ||
           ScreenUnlocked() ||
+          ScreensChanged() ||
+          ScreensAsleep() ||
+          ScreensAwake() ||
           ClockChanged():
         break;
     }
