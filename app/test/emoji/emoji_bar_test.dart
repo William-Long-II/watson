@@ -4,6 +4,7 @@ import 'package:watson/emoji/emoji_table.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
+import 'package:watson/state/settings.dart';
 
 import '../support/fakes.dart';
 
@@ -34,7 +35,8 @@ void main() {
 
     await controller().openSelected();
 
-    expect(fakes.clipboard.copied, [rows.first.emoji]);
+    expect(rows.first.emoji, '😄');
+    expect(fakes.clipboard.copied, ['😄']);
     expect(fakes.window.hides, 1);
     expect(fakes.window.pastes, 1);
   });
@@ -52,6 +54,28 @@ void main() {
 
     expect(fakes.clipboard.copied, ['€']);
     expect(fakes.window.pastes, 1);
+  });
+
+  test('with the web search offered, Enter on a word a symbol has only as '
+      'a keyword still searches the web', () async {
+    await start();
+    container.read(settingsProvider.notifier).setWebOffer(true);
+
+    for (final word in ['weather', 'music', 'time', 'work']) {
+      controller().setQuery(word);
+      final enter = state().selectedResult!;
+      expect(enter.kind, ResultKind.web, reason: word);
+      expect(enter.action, isA<OpenUrl>(), reason: word);
+      expect(
+        state().results.where((r) => r.kind == ResultKind.emoji),
+        isNotEmpty,
+        reason: word,
+      );
+    }
+
+    controller().setQuery('euro');
+    await controller().openSelected();
+    expect(fakes.clipboard.copied, ['€']);
   });
 
   test('what is pasted often comes first', () async {

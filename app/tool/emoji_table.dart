@@ -72,8 +72,11 @@ void main(List<String> args) {
       continue;
     }
     final name = m[3]!;
-    // One older character, such as © or ↔, is a symbol as well.
-    final kind = bare.runes.length == 1 && bare.runes.first < 0x3000
+    // An older character such as © or ↔, drawn as text unless U+FE0F
+    // asks for the colour picture, is a symbol as well. ➕ or ⭐, drawn
+    // in colour with or without it, is only an emoji.
+    final kind =
+        emoji != bare && bare.runes.length == 1 && bare.runes.first < 0x3000
         ? 'b'
         : 'e';
     emojiLines.writeln(

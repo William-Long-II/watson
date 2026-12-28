@@ -6,6 +6,7 @@ import 'package:watson/emoji/emoji_table.dart';
 import 'package:watson/search/engine.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/snippets/snippets_source.dart';
+import 'package:watson/web/web_source.dart';
 
 /// The table Watson ships, as the app reads it.
 final shipped = EmojiTable.parse(
@@ -137,6 +138,53 @@ void main() {
       // then a match by words apart.
       expect(chars(source.search(':grinning face')), ['😀', '😃', '😆']);
       expect(chars(source.search(':grin')), ['😃', '😀', '😆', '😁']);
+      // In the scores too, since the bar sorts by them and a tie goes
+      // by title.
+      final scores = [for (final r in source.search(':grin')) r.score];
+      for (var i = 1; i < scores.length; i++) {
+        expect(scores[i], lessThan(scores[i - 1]));
+      }
+    });
+
+    test('the names people know from chat apps give the usual emoji '
+        'first', () {
+      final source = EmojiSource(shipped);
+
+      for (final (typed, emoji) in [
+        (':smile', '😄'),
+        (':heart', '❤️'),
+        (':+1', '👍'),
+        (':-1', '👎'),
+        (':pray', '🙏'),
+        (':wave', '👋'),
+        (':joy', '😂'),
+        (':thumbsup', '👍'),
+        (':thumbsdown', '👎'),
+      ]) {
+        final results = source.search(typed);
+        expect(pasted(results.first), emoji, reason: typed);
+        expect(chars(results).where((c) => c == emoji), hasLength(1));
+      }
+      // `+1` is not a search for `1`.
+      expect(chars(source.search(':+1')), ['👍']);
+    });
+
+    test('a usual name the table lacks is searched as any other', () {
+      final source = EmojiSource(
+        EmojiTable.parse('e\t😼\tcat with wry smile\t\n'),
+      );
+
+      expect(chars(source.search(':smile')), ['😼']);
+      expect(source.search(':+1'), isEmpty);
+    });
+
+    test('a word found inside a word of the name, by a keyword, counts as '
+        'the keyword', () {
+      final results = EmojiSource(shipped).search(':hero');
+      final superhero = results.firstWhere((r) => r.title == 'superhero');
+
+      expect(superhero.highlights, isEmpty);
+      expect(superhero.score, lessThanOrEqualTo(EmojiSource.emojiBands.other));
     });
 
     test('every word typed must start a word of the name or a keyword', () {
@@ -214,6 +262,49 @@ void main() {
       expect(chars(source.search('copyright')), isNot(contains('©️')));
     });
 
+    test('plus, minus and divide give the sign, not the coloured emoji', () {
+      final source = EmojiSource(shipped);
+
+      expect(pasted(source.search('plus').first), '+');
+      expect(pasted(source.search('minus').first), '−');
+      expect(pasted(source.search('divide').first), '÷');
+      for (final word in ['plus', 'minus', 'divide', 'star', 'check']) {
+        for (final c in ['➕', '➖', '➗', '⭐', '✅']) {
+          expect(chars(source.search(word)), isNot(contains(c)));
+        }
+      }
+    });
+
+    test('in the table, only an emoji with a text form is a symbol', () {
+      for (final e in shipped.entries.where((e) => e.isEmoji && e.isSymbol)) {
+        expect(e.char, contains('\u{FE0F}'), reason: e.name);
+      }
+      final plus = shipped.byChar('➕')!;
+      expect(plus.isSymbol, isFalse);
+      expect(shipped.byChar('©️')!.isSymbol, isTrue);
+    });
+
+    test('a symbol found only by a keyword or by the start of a word comes '
+        'under the web search offered for any words', () {
+      final source = EmojiSource(shipped);
+
+      for (final word in ['weather', 'music', 'time', 'work', 'power']) {
+        final results = source.search(word);
+        expect(results, isNotEmpty, reason: word);
+        for (final r in results) {
+          expect(r.score, lessThan(WebSource.offerScore), reason: word);
+        }
+      }
+      // A whole word of the name stays over it.
+      for (final word in ['euro', 'degree', 'plus', 'arrow', 'note']) {
+        expect(
+          source.search(word).first.score,
+          greaterThan(WebSource.offerScore + SearchEngine.maxUsageBonus),
+          reason: word,
+        );
+      }
+    });
+
     test('the symbol named exactly comes first', () {
       final [first, ...] = EmojiSource(shipped).search('euro');
 
@@ -240,6 +331,7 @@ void main() {
       final source = EmojiSource(shipped);
 
       expect(source.search('eu'), isEmpty);
+      expect(source.search('up'), isEmpty);
       expect(source.search('10 euro'), isEmpty);
       expect(source.search('euro sign'), isEmpty);
       expect(source.search(''), isEmpty);
@@ -263,6 +355,7 @@ void main() {
       'above', () {
     const e = EmojiSource.emojiBands;
     const s = EmojiSource.symbolBands;
+    const u = EmojiSource.symbolUnderBands;
     final emoji = shipped.entries.where((x) => x.isEmoji).length;
     final room = SearchEngine.maxUsageBonus;
 
@@ -273,15 +366,17 @@ void main() {
     ]) {
       expect(gap, greaterThan(emoji + room));
     }
-    for (final gap in [
-      s.whole - s.start,
-      s.start - s.words,
-      s.words - s.other,
-    ]) {
-      expect(gap, greaterThan(200 + room));
+    for (final gap in [s.whole - s.first, s.first - s.word]) {
+      expect(gap, greaterThan(shipped.symbolCount + room));
     }
+    // Under the web offer, Unicode's order takes under 20 in a band.
+    for (final gap in [u.keyword - u.start, u.start - u.other]) {
+      expect(gap, greaterThanOrEqualTo(20));
+    }
+    expect(u.keyword, lessThan(WebSource.offerScore));
+    expect(u.other - 20, greaterThan(0));
     // The best emoji stays under a snippet's own keyword.
-    expect(e.whole + room, lessThan(SnippetsSource.keywordScore));
+    expect(e.whole + 1 + room, lessThan(SnippetsSource.keywordScore));
   });
 
   test('a search looks only at entries with a word starting so', () {

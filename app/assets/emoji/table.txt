@@ -538,7 +538,7 @@ e	💤	ZZZ	comic|good|goodnight|night|sleep|sleeping|sleepy|tired
 e	👋	waving hand	bye|cya|g2g|greetings|gtg|hello|hey|hi|later|outtie|ttfn|ttyl|wave|yo|you
 e	🤚	raised back of hand	backhand
 e	🖐️	hand with fingers splayed	finger|raised|stop
-b	✋	raised hand	5|five|high|stop
+e	✋	raised hand	5|five|high|stop
 e	🖖	vulcan salute	finger|hand|hands
 e	🫱	rightwards hand	handshake|hold|reach|right|rightward|shake
 e	🫲	leftwards hand	handshake|hold|left|leftward|reach|shake
@@ -564,7 +564,7 @@ b	☝️	index pointing up	finger|hand|point|this
 e	🫵	index pointing at the viewer	finger|hand|poke|you
 e	👍	thumbs up	+1|good|hand|like|thumb|yes
 e	👎	thumbs down	-1|bad|dislike|good|hand|no|nope|thumb
-b	✊	raised fist	clenched|hand|punch|solidarity
+e	✊	raised fist	clenched|hand|punch|solidarity
 e	👊	oncoming fist	absolutely|agree|boom|bro|bruh|bump|clenched|correct|hand|knuckle|pound|punch|rock|ttyl
 e	🤛	left-facing fist	leftwards
 e	🤜	right-facing fist	rightwards
@@ -1183,7 +1183,7 @@ e	🍮	custard	dessert|pudding|sweet
 e	🍯	honey pot	barrel|bear|food|honeypot|jar|sweet
 e	🍼	baby bottle	babies|birth|born|drink|infant|milk|newborn
 e	🥛	glass of milk	drink
-b	☕	hot beverage	cafe|caffeine|chai|coffee|drink|morning|steaming|tea
+e	☕	hot beverage	cafe|caffeine|chai|coffee|drink|morning|steaming|tea
 e	🫖	teapot	brew|drink|food|pot|tea
 e	🍵	teacup without handle	beverage|cup|drink|oolong|tea
 e	🍶	sake	bar|beverage|bottle|cup|drink|restaurant
@@ -1251,14 +1251,14 @@ e	🏰	castle	building|european
 e	💒	wedding	chapel|hitched|nuptials|romance
 e	🗼	Tokyo tower	
 e	🗽	Statue of Liberty	new|ny|nyc|york
-b	⛪	church	bless|chapel|christian|cross|religion
+e	⛪	church	bless|chapel|christian|cross|religion
 e	🕌	mosque	islam|masjid|muslim|religion
 e	🛕	hindu temple	
 e	🕍	synagogue	jew|jewish|judaism|religion|temple
 b	⛩️	shinto shrine	religion
 e	🕋	kaaba	hajj|islam|muslim|religion|umrah
-b	⛲	fountain	
-b	⛺	tent	camping
+e	⛲	fountain	
+e	⛺	tent	camping
 e	🌁	foggy	fog
 e	🌃	night with stars	star
 e	🏙️	cityscape	city
@@ -1317,16 +1317,16 @@ e	🚏	bus stop	busstop
 e	🛣️	motorway	highway|road
 e	🛤️	railway track	train
 e	🛢️	oil drum	
-b	⛽	fuel pump	diesel|fuelpump|gas|gasoline|station
+e	⛽	fuel pump	diesel|fuelpump|gas|gasoline|station
 e	🛞	wheel	car|circle|tire|turn|vehicle
 e	🚨	police car light	alarm|alert|beacon|emergency|revolving|siren
 e	🚥	horizontal traffic light	intersection|signal|stop|stoplight
 e	🚦	vertical traffic light	drove|intersection|signal|stop|stoplight
 e	🛑	stop sign	octagonal
 e	🚧	construction	barrier
-b	⚓	anchor	ship|tool
+e	⚓	anchor	ship|tool
 e	🛟	ring buoy	float|life|lifesaver|preserver|rescue|safety|save|saver|swim
-b	⛵	sailboat	boat|resort|sailing|sea|yacht
+e	⛵	sailboat	boat|resort|sailing|sea|yacht
 e	🛶	canoe	boat
 e	🚤	speedboat	billionaire|boat|lake|luxury|millionaire|summer|travel
 e	🛳️	passenger ship	
@@ -1348,10 +1348,10 @@ e	🚀	rocket	launch|rockets|space|travel
 e	🛸	flying saucer	aliens|extra|terrestrial|ufo
 e	🛎️	bellhop bell	hotel
 e	🧳	luggage	bag|packing|roller|suitcase|travel
-b	⌛	hourglass done	sand|time|timer
-b	⏳	hourglass not done	flowing|hours|sand|timer|waiting|yolo
-b	⌚	watch	clock|time
-b	⏰	alarm clock	hours|hrs|late|time|waiting
+e	⌛	hourglass done	sand|time|timer
+e	⏳	hourglass not done	flowing|hours|sand|timer|waiting|yolo
+e	⌚	watch	clock|time
+e	⏰	alarm clock	hours|hrs|late|time|waiting
 b	⏱️	stopwatch	clock|time
 b	⏲️	timer clock	
 e	🕰️	mantelpiece clock	time
@@ -1396,12 +1396,12 @@ b	☀️	sun	bright|rays|space|sunny|weather
 e	🌝	full moon face	bright
 e	🌞	sun with face	beach|bright|day|heat|shine|sunny|sunshine|weather
 e	🪐	ringed planet	saturn|saturnine
-b	⭐	star	astronomy|medium|stars|white
+e	⭐	star	astronomy|medium|stars|white
 e	🌟	glowing star	glittery|glow|night|shining|sparkle|win
 e	🌠	shooting star	falling|night|space
 e	🌌	milky way	space
 b	☁️	cloud	weather
-b	⛅	sun behind cloud	cloudy|weather
+e	⛅	sun behind cloud	cloudy|weather
 b	⛈️	cloud with lightning and rain	thunder|thunderstorm
 e	🌤️	sun behind small cloud	weather
 e	🌥️	sun behind large cloud	weather
@@ -1416,12 +1416,12 @@ e	🌀	cyclone	dizzy|hurricane|twister|typhoon|weather
 e	🌈	rainbow	gay|genderqueer|glbt|glbtq|lesbian|lgbt|lgbtq|lgbtqia|nature|pride|queer|rain|trans|transgender|weather
 e	🌂	closed umbrella	clothing|rain
 b	☂️	umbrella	clothing|rain
-b	☔	umbrella with rain drops	clothing|drop|weather
+e	☔	umbrella with rain drops	clothing|drop|weather
 b	⛱️	umbrella on ground	rain|sun
-b	⚡	high voltage	danger|electric|electricity|lightning|nature|thunder|thunderbolt|zap
+e	⚡	high voltage	danger|electric|electricity|lightning|nature|thunder|thunderbolt|zap
 b	❄️	snowflake	cold|snow|weather
 b	☃️	snowman	cold|man|snow
-b	⛄	snowman without snow	cold|man
+e	⛄	snowman without snow	cold|man
 b	☄️	comet	space
 e	🔥	fire	af|burn|flame|hot|lit|litaf|tool
 e	💧	droplet	cold|comic|drop|nature|sad|sweat|tear|water|weather
@@ -1431,7 +1431,7 @@ e	🎄	Christmas tree	celebration
 e	🎆	fireworks	boom|celebration|entertainment|yolo
 e	🎇	sparkler	boom|celebration|fireworks|sparkle
 e	🧨	firecracker	dynamite|explosive|fire|fireworks|light|pop|popping|spark
-b	✨	sparkles	*|magic|sparkle|star
+e	✨	sparkles	*|magic|sparkle|star
 e	🎈	balloon	birthday|celebrate|celebration
 e	🎉	party popper	awesome|birthday|celebrate|celebration|excited|hooray|tada|woohoo
 e	🎊	confetti ball	celebrate|celebration|party|woohoo
@@ -1453,8 +1453,8 @@ e	🏅	sports medal	award|gold|winner
 e	🥇	1st place medal	first|gold
 e	🥈	2nd place medal	second|silver
 e	🥉	3rd place medal	bronze|third
-b	⚽	soccer ball	football|futbol|sport
-b	⚾	baseball	ball|sport
+e	⚽	soccer ball	football|futbol|sport
+e	⚾	baseball	ball|sport
 e	🥎	softball	ball|glove|sports|underarm
 e	🏀	basketball	ball|hoop|sport
 e	🏐	volleyball	ball|game
@@ -1472,7 +1472,7 @@ e	🏸	badminton	birdie|game|racquet|shuttlecock
 e	🥊	boxing glove	
 e	🥋	martial arts uniform	judo|karate|taekwondo
 e	🥅	goal net	
-b	⛳	flag in hole	golf|sport
+e	⛳	flag in hole	golf|sport
 b	⛸️	ice skate	skating
 e	🎣	fishing pole	entertainment|fish|sport
 e	🤿	diving mask	scuba|snorkeling
@@ -1776,7 +1776,7 @@ e	🪪	identification card	credentials|document|id|license|security
 e	🏧	ATM sign	automated|bank|cash|money|teller
 e	🚮	litter in bin sign	litterbin
 e	🚰	potable water	drinking
-b	♿	wheelchair symbol	access|handicap
+e	♿	wheelchair symbol	access|handicap
 e	🚹	men’s room	bathroom|lavatory|man|restroom|toilet|wc
 e	🚺	women’s room	bathroom|lavatory|restroom|toilet|wc|woman
 e	🚻	restroom	bathroom|lavatory|toilet|wc
@@ -1788,7 +1788,7 @@ e	🛄	baggage claim	arrived|bags|case|checked|journey|packing|plane|ready|trave
 e	🛅	left luggage	baggage|case|locker
 b	⚠️	warning	caution
 e	🚸	children crossing	child|pedestrian|traffic
-b	⛔	no entry	do|fail|forbidden|not|pass|prohibited|traffic
+e	⛔	no entry	do|fail|forbidden|not|pass|prohibited|traffic
 e	🚫	prohibited	entry|forbidden|no|not|smoke
 e	🚳	no bicycles	bicycle|bike|forbidden|not|prohibited
 e	🚭	no smoking	forbidden|not|prohibited|smoke
@@ -1833,33 +1833,33 @@ b	☮️	peace symbol	healing|peaceful
 e	🕎	menorah	candelabrum|candlestick|hanukkah|jewish|judaism|religion
 e	🔯	dotted six-pointed star	fortune|jewish|judaism
 e	🪯	khanda	deg|fateh|khalsa|religion|sikh|sikhism|tegh
-b	♈	Aries	horoscope|ram|zodiac
-b	♉	Taurus	bull|horoscope|ox|zodiac
-b	♊	Gemini	horoscope|twins|zodiac
-b	♋	Cancer	crab|horoscope|zodiac
-b	♌	Leo	horoscope|lion|zodiac
-b	♍	Virgo	horoscope|zodiac
-b	♎	Libra	balance|horoscope|justice|scales|zodiac
-b	♏	Scorpio	horoscope|scorpion|scorpius|zodiac
-b	♐	Sagittarius	archer|horoscope|zodiac
-b	♑	Capricorn	goat|horoscope|zodiac
-b	♒	Aquarius	bearer|horoscope|water|zodiac
-b	♓	Pisces	fish|horoscope|zodiac
-b	⛎	Ophiuchus	bearer|serpent|snake|zodiac
+e	♈	Aries	horoscope|ram|zodiac
+e	♉	Taurus	bull|horoscope|ox|zodiac
+e	♊	Gemini	horoscope|twins|zodiac
+e	♋	Cancer	crab|horoscope|zodiac
+e	♌	Leo	horoscope|lion|zodiac
+e	♍	Virgo	horoscope|zodiac
+e	♎	Libra	balance|horoscope|justice|scales|zodiac
+e	♏	Scorpio	horoscope|scorpion|scorpius|zodiac
+e	♐	Sagittarius	archer|horoscope|zodiac
+e	♑	Capricorn	goat|horoscope|zodiac
+e	♒	Aquarius	bearer|horoscope|water|zodiac
+e	♓	Pisces	fish|horoscope|zodiac
+e	⛎	Ophiuchus	bearer|serpent|snake|zodiac
 e	🔀	shuffle tracks button	arrow|crossed
 e	🔁	repeat button	arrow|clockwise
 e	🔂	repeat single button	arrow|clockwise|once
 b	▶️	play button	arrow|right|triangle
-b	⏩	fast-forward button	arrow|double|fast|forward
+e	⏩	fast-forward button	arrow|double|fast|forward
 b	⏭️	next track button	arrow|scene|triangle
 b	⏯️	play or pause button	arrow|right|triangle
 b	◀️	reverse button	arrow|left|triangle
-b	⏪	fast reverse button	arrow|double|rewind
+e	⏪	fast reverse button	arrow|double|rewind
 b	⏮️	last track button	arrow|previous|scene|triangle
 e	🔼	upwards button	arrow|red|up
-b	⏫	fast up button	arrow|double
+e	⏫	fast up button	arrow|double
 e	🔽	downwards button	arrow|down|red
-b	⏬	fast down button	arrow|double
+e	⏬	fast down button	arrow|double
 b	⏸️	pause button	bar|double|vertical
 b	⏹️	stop button	square
 b	⏺️	record button	circle
@@ -1875,17 +1875,17 @@ b	♀️	female sign	woman
 b	♂️	male sign	man
 b	⚧️	transgender symbol	
 b	✖️	multiply	×|cancel|multiplication|sign|x
-b	➕	plus	+
-b	➖	minus	-|−|heavy|math|sign
-b	➗	divide	÷|division|heavy|math|sign
+e	➕	plus	+
+e	➖	minus	-|−|heavy|math|sign
+e	➗	divide	÷|division|heavy|math|sign
 e	🟰	heavy equals sign	answer|equal|equality|math
 b	♾️	infinity	forever|unbounded|universal
 b	‼️	double exclamation mark	!|!!|bangbang|punctuation
 b	⁉️	exclamation question mark	!|!?|?|interrobang|punctuation
-b	❓	red question mark	?|punctuation
-b	❔	white question mark	?|outlined|punctuation
-b	❕	white exclamation mark	!|bang|outlined|punctuation
-b	❗	red exclamation mark	!|bang|punctuation
+e	❓	red question mark	?|punctuation
+e	❔	white question mark	?|outlined|punctuation
+e	❕	white exclamation mark	!|bang|outlined|punctuation
+e	❗	red exclamation mark	!|bang|punctuation
 e	〰️	wavy dash	punctuation
 e	💱	currency exchange	bank|money
 e	💲	heavy dollar sign	billion|cash|charge|currency|million|money|pay
@@ -1895,14 +1895,14 @@ b	⚜️	fleur-de-lis	knights
 e	🔱	trident emblem	anchor|poseidon|ship|tool
 e	📛	name badge	
 e	🔰	Japanese symbol for beginner	chevron|green|leaf|tool|yellow
-b	⭕	hollow red circle	heavy|large|o
-b	✅	check mark button	✓|checked|checkmark|complete|completed|done|fixed|tick
+e	⭕	hollow red circle	heavy|large|o
+e	✅	check mark button	✓|checked|checkmark|complete|completed|done|fixed|tick
 b	☑️	check box with check	✓|ballot|checked|done|off|tick
 b	✔️	check mark	✓|checked|checkmark|done|heavy|tick
-b	❌	cross mark	×|cancel|multiplication|multiply|x
-b	❎	cross mark button	×|multiplication|multiply|square|x
-b	➰	curly loop	curl
-b	➿	double curly loop	curl
+e	❌	cross mark	×|cancel|multiplication|multiply|x
+e	❎	cross mark button	×|multiplication|multiply|square|x
+e	➰	curly loop	curl
+e	➿	double curly loop	curl
 e	〽️	part alternation mark	
 b	✳️	eight-spoked asterisk	*
 b	✴️	eight-pointed star	*
@@ -1969,8 +1969,8 @@ e	🟢	green circle
 e	🔵	blue circle	geometric
 e	🟣	purple circle	
 e	🟤	brown circle	
-b	⚫	black circle	geometric
-b	⚪	white circle	geometric
+e	⚫	black circle	geometric
+e	⚪	white circle	geometric
 e	🟥	red square	card|penalty
 e	🟧	orange square	
 e	🟨	yellow square	card|penalty
@@ -1978,12 +1978,12 @@ e	🟩	green square
 e	🟦	blue square	
 e	🟪	purple square	
 e	🟫	brown square	
-b	⬛	black large square	geometric
-b	⬜	white large square	geometric
+e	⬛	black large square	geometric
+e	⬜	white large square	geometric
 b	◼️	black medium square	geometric
 b	◻️	white medium square	geometric
-b	◾	black medium-small square	geometric
-b	◽	white medium-small square	geometric
+e	◾	black medium-small square	geometric
+e	◽	white medium-small square	geometric
 b	▪️	black small square	geometric
 b	▫️	white small square	geometric
 e	🔶	large orange diamond	geometric

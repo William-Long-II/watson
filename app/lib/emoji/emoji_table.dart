@@ -9,8 +9,9 @@ class EmojiEntry {
     required this.isSymbol,
     required this.order,
   }) : lowerName = name.toLowerCase() {
+    nameWords = EmojiTable.wordsOf(lowerName);
     words = {
-      ...EmojiTable.wordsOf(lowerName),
+      ...nameWords,
       for (final k in keywords) ...EmojiTable.wordsOf(k),
     }.toList();
   }
@@ -32,6 +33,9 @@ class EmojiEntry {
 
   /// Every word of [name] and [keywords], small letters, each once.
   late final List<String> words;
+
+  /// The words of [name] alone, small letters.
+  late final List<String> nameWords;
 
   /// Its place in the table: symbols, then emoji, each in Unicode's
   /// order, which puts the usual ones first.
@@ -115,6 +119,14 @@ class EmojiTable {
   /// belongs to, at the same place.
   final List<String> _words;
   final List<int> _owners;
+
+  /// Each entry by its character, as it is written in the table.
+  late final Map<String, EmojiEntry> _byChar = {
+    for (final entry in entries) entry.char: entry,
+  };
+
+  /// The entry for [char], if the table has it.
+  EmojiEntry? byChar(String? char) => char == null ? null : _byChar[char];
 
   /// How many entries the last [withWordStarting] gave: what a search
   /// costs, for tests.

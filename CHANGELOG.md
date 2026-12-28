@@ -12,9 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Emoji and symbols (#190)** - `:` and a name, such as `:smile` or
   `:thumbs up`, lists matching emoji, and a word such as `arrow`,
   `plus`, `euro` or `degree` lists symbols, at most eight and under
-  apps, files and notes whose names start with it. Enter pastes the one chosen into the app
-  you were in, and what you paste often comes first. The 1,898 emoji
-  and 535 symbols are bundled (about 100 KB) and read once. Skin tones,
+  apps, files and notes whose names start with it; one found only by a
+  keyword comes under the web search. Enter pastes the one chosen into
+  the app you were in, and what you paste often comes first. The 1,898
+  emoji and 475 symbols are bundled (about 100 KB) and read once. Skin tones,
   emoji newer than Emoji 15.1 and names in other languages are not
   listed yet.
 - **Scenes that start by themselves (#178)** - A scene can be given a
