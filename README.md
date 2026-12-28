@@ -9,6 +9,17 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 - Web searches by keyword, such as `g flutter`, and quicklinks: a
   keyword that opens a page of yours, such as `mail`
 - Clipboard history, snippets and notes
+- Snippets that expand as you type them, on Windows for now: turn on
+  "Expand snippets as you type them" under Snippets in Settings, and
+  `;` and a snippet's keyword, such as `;sig`, typed in any app is
+  replaced by the snippet. The prefix can be changed there. Password
+  boxes and other secure fields are left alone, as are snippets that
+  ask for something with `{input:Name}`, and keys sent by other
+  programs. Watson keeps only the last few characters typed, enough
+  to match the longest keyword, in memory, and forgets them when you
+  click, press an arrow key or a shortcut, or move to another field;
+  nothing typed is written anywhere. The switch is set on each
+  computer and does not sync
 - Arithmetic and unit conversion as you type
 - Emoji and symbols: `:` and a name (`:smile`, `:thumbs up`,
   `:euro`) lists emoji and symbols, the one named first; `:heart:`,

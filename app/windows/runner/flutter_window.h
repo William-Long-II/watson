@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 
+#include "key_watch.h"
 #include "win32_window.h"
 
 // The launcher bar: a hidden popup that a global hotkey shows and hides.
@@ -61,6 +62,8 @@ class FlutterWindow : public Win32Window {
   flutter::DartProject project_;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  // Watches typing for snippets' keywords while Dart asks it to.
+  std::unique_ptr<KeyWatch> key_watch_;
   // True while HideBar runs, so its own deactivation is not reported as blur.
   bool hiding_ = false;
   // The window that had focus when the bar opened.

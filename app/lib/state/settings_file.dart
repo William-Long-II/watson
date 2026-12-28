@@ -24,8 +24,9 @@ abstract final class SettingsFile {
   /// Scripts are not taken: a script is a program that runs as its
   /// keyword is typed, and a file from someone else should not be able
   /// to add one. [scriptsIn] says which were left out. Nor is whether
-  /// questions may be sent to an AI, or whether scenes may start by
-  /// themselves: those are turned on here, by hand.
+  /// questions may be sent to an AI, whether scenes may start by
+  /// themselves, or whether snippets expand as they are typed: those
+  /// are turned on here, by hand.
   static Settings read(
     String text, {
     required Settings current,
@@ -56,6 +57,7 @@ abstract final class SettingsFile {
       scripts: current.scripts,
       askAi: current.askAi,
       sceneStartsOn: current.sceneStartsOn,
+      typedSnippets: current.typedSnippets,
       fileFolders: folders == null || folders.isEmpty
           ? current.fileFolders
           : folders,

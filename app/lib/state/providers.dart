@@ -32,6 +32,7 @@ import '../scenes/scene_starter.dart';
 import '../scenes/scenes_source.dart';
 import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
+import '../snippets/snippet_typer.dart';
 import '../snippets/snippets_source.dart';
 import '../switcher/windows_source.dart';
 import '../search/usage.dart';
@@ -314,6 +315,32 @@ final sceneStarterProvider = Provider<SceneStarter>((ref) {
     starter.dispose();
   });
   return starter;
+});
+
+/// The keyboard watch that lets snippets expand as they are typed in
+/// any app; null on a system Watson cannot watch it on.
+final keyWatchProvider = Provider<KeyWatch?>((ref) => null);
+
+/// Puts snippets in place of their keywords as they are typed in any
+/// app, while that is on; see [SnippetTyper]. Begun by
+/// `BarController.start`; null where [keyWatchProvider] is.
+final snippetTyperProvider = Provider<SnippetTyper?>((ref) {
+  final watch = ref.watch(keyWatchProvider);
+  if (watch == null) return null;
+  final typer = SnippetTyper(
+    watch: watch,
+    now: ref.watch(nowProvider),
+    clipboard: () => ref.read(clipboardProvider).read(),
+  );
+  void take(Settings settings) => typer.update(
+    on: settings.typedSnippets,
+    prefix: settings.snippetPrefix,
+    snippets: settings.snippets,
+  );
+  take(ref.read(settingsProvider));
+  ref.listen(settingsProvider, (_, settings) => take(settings));
+  ref.onDispose(typer.dispose);
+  return typer;
 });
 
 /// How long after asking a scene's windows to close they are looked at

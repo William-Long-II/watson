@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Snippets that expand as you type (#172)** - On Windows, turn on
+  "Expand snippets as you type them" under Snippets in Settings, and
+  typing `;` and a snippet's keyword in any app, such as `;sig`,
+  replaces it with the snippet, its date, time and clipboard filled
+  in. It is off until you turn it on, on each computer. The prefix
+  can be changed. Password boxes and other secure fields are left
+  alone, and only the last few characters typed are kept, in memory,
+  to match a keyword. macOS and Linux follow.
+
 ### Fixed
 
 - **Symbols chosen only by you (#307)** - With the web search turned

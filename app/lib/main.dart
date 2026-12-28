@@ -185,6 +185,7 @@ List<Override> _windows() => [
   barWindowProvider.overrideWithValue(
     ChannelBarWindow(hotkeyCodes: windowsHotkeyCodes),
   ),
+  keyWatchProvider.overrideWithValue(ChannelKeyWatch()),
   openerProvider.overrideWithValue(WindowsOpener()),
   systemControlProvider.overrideWithValue(WindowsSystemControl()),
   iconSourceProvider.overrideWithValue(WindowsIconSource()),

@@ -365,6 +365,7 @@ class BarController extends Notifier<BarState> {
     _syncTimer = Timer.periodic(_syncEvery, (_) => unawaited(syncSettings()));
     // After the sync, so a time changed on another computer counts.
     unawaited(ref.read(sceneStarterProvider).begin());
+    ref.read(snippetTyperProvider);
     if (!ref.read(settingsProvider).welcomed) {
       unawaited(_welcome());
     } else if (show) {

@@ -69,6 +69,9 @@ class SettingsSync {
     // A scene that starts by itself opens this computer's apps: each
     // computer lets scenes do so by itself, though their times sync.
     'sceneStartsOn',
+    // Watching the keyboard for keywords is allowed on each computer
+    // by itself; the prefix and the snippets sync.
+    'typedSnippets',
   };
 
   /// Keys of the file that are not settings.
