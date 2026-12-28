@@ -6,14 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
+import 'package:watson/scenes/scene_start.dart';
+import 'package:watson/scenes/scene_starter.dart';
 import 'package:watson/scenes/scenes_source.dart';
 import 'package:watson/search/keywords.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/snippets/snippet.dart';
+import 'package:watson/state/action_runner.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/state/providers.dart';
 import 'package:watson/ui/app.dart';
+import 'package:watson/ui/settings/controls.dart';
 import 'package:watson/ui/settings/scenes_page.dart';
 
 import '../support/fakes.dart';
@@ -884,6 +888,248 @@ void main() {
         );
       }
       expect(fakes.settings.read().scenes, isEmpty);
+    });
+
+    Future<void> tapLabel(WidgetTester tester, String label) async {
+      await tester.ensureVisible(find.bySemanticsLabel(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(label));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> flip(WidgetTester tester) async {
+      final toggle = find.byWidgetPredicate(
+        (widget) =>
+            widget is SettingsSwitch &&
+            widget.label == 'Let scenes start by themselves on this computer',
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a time and its days go with the scene, renamed or not', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await tester.enterText(fields.at(1), 'Coding');
+      await tester.enterText(fields.at(2), 'Paint');
+      await tester.enterText(fields.at(3), '9:30');
+      await tester.pump();
+      await tapLabel(tester, 'Friday');
+      await press(tester, 'Add');
+
+      final start = fakes.settings.read().sceneStarts.single;
+      expect(start.toJson(), {
+        'scene': 'Coding',
+        'at': '09:30',
+        'days': [1, 2, 3, 4],
+      });
+      expect(
+        find.text('Starts at 09:30, Mon, Tue, Wed, Thu (not on this computer)'),
+        findsOneWidget,
+      );
+
+      await tapLabel(tester, 'Change Coding');
+      expect(tester.widget<TextField>(fields.at(3)).controller!.text, '09:30');
+      await tester.enterText(fields.at(1), 'Programming');
+      await press(tester, 'Save');
+      expect(fakes.settings.read().sceneStarts.single.scene, 'Programming');
+
+      await tapLabel(tester, 'Change Programming');
+      await tester.enterText(fields.at(3), '');
+      await press(tester, 'Save');
+      expect(fakes.settings.read().sceneStarts, isEmpty);
+    });
+
+    testWidgets('a scene removed takes its time with it', (tester) async {
+      await pumpPage(
+        tester,
+        settings: const Settings(
+          scenes: [_music],
+          sceneStarts: [SceneStart(scene: 'Music', hour: 18, minute: 0)],
+        ),
+      );
+      await tapLabel(tester, 'Remove Music');
+      expect(fakes.settings.read().sceneStarts, isEmpty);
+    });
+
+    testWidgets('a time that is no time, or has no day, is not accepted', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await tester.enterText(fields.at(1), 'Coding');
+      await tester.enterText(fields.at(2), 'Paint');
+      await tester.enterText(fields.at(3), '9 am');
+      await press(tester, 'Add');
+      expect(
+        find.text('Write the time it starts as hh:mm, such as 09:00.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(fields.at(3), '09:00');
+      await tester.pump();
+      for (final day in [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+      ]) {
+        await tapLabel(tester, day);
+      }
+      await press(tester, 'Add');
+      expect(find.text('Choose a day for it to start on.'), findsOneWidget);
+      expect(fakes.settings.read().scenes, isEmpty);
+    });
+
+    testWidgets('scenes start by themselves only once turned on here', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      await flip(tester);
+      expect(fakes.settings.read().sceneStartsOn, isTrue);
+      expect(fakes.desktop.asks, 1);
+      expect(find.text('Notifications are off'), findsNothing);
+      await flip(tester);
+      expect(fakes.settings.read().sceneStartsOn, isFalse);
+    });
+
+    testWidgets('a Mac that will not show notifications is said so', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      fakes.desktop
+        ..allowed = false
+        ..allowsWhenAsked = false;
+      await flip(tester);
+      expect(find.text('Notifications are off'), findsOneWidget);
+
+      await press(tester, 'Open Notifications');
+      expect(
+        fakes.opener.opened.last,
+        'x-apple.systempreferences:'
+        'com.apple.Notifications-Settings.extension',
+      );
+      container.read(settingsProvider.notifier).setSceneStartsOn(false);
+    });
+
+    testWidgets('a time missed is said under its scene', (tester) async {
+      const start = SceneStart(scene: 'Music', hour: 18, minute: 0);
+      await pumpPage(
+        tester,
+        settings: const Settings(scenes: [_music], sceneStarts: [start]),
+      );
+      container
+          .read(startRecordProvider)
+          .put(
+            'Music',
+            StartEntry(
+              setting: start.setting,
+              armed: DateTime(2026, 12, 1),
+              due: '2026-12-28 18:00',
+              missed: true,
+            ),
+          );
+      container.read(settingsProvider.notifier).setSceneStartsOn(true);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Starts at 18:00, Monday to Friday · Missed Monday 18:00: the '
+          'computer was asleep, locked or Watson was closed',
+        ),
+        findsOneWidget,
+      );
+      container.read(settingsProvider.notifier).setSceneStartsOn(false);
+    });
+  });
+
+  group('a scene that starts by itself', () {
+    const start = SceneStart(scene: 'Work', hour: 9, minute: 0);
+    const work = Scene(
+      name: 'Work',
+      steps: ['Paint', 'Gone app', 'nothing-takes:this'],
+    );
+    late Fakes fakes;
+    late ProviderContainer container;
+
+    var clock = DateTime(2026);
+
+    Future<void> run({required DateTime now, bool on = true}) async {
+      clock = now;
+      fakes = Fakes(apps: ['Paint'], now: () => clock);
+      fakes.opener.refused.add('nothing-takes:this');
+      fakes.settings.write(
+        Settings(
+          webOffer: false,
+          scenes: const [work],
+          sceneStarts: const [start],
+          sceneStartsOn: on,
+        ),
+      );
+      final record = StartRecord()
+        ..onSince = DateTime(2026, 12, 28, 8)
+        ..put(
+          'Work',
+          StartEntry(setting: start.setting, armed: DateTime(2026, 12, 28, 8)),
+        );
+      container = ProviderContainer(
+        overrides: [
+          ...fakes.overrides,
+          startRecordProvider.overrideWithValue(record),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(barControllerProvider.notifier).start();
+      await pumpEventQueue();
+    }
+
+    test('starts with Watson when it is due, and says so', () async {
+      await run(now: DateTime(2026, 12, 28, 9, 5));
+      expect(fakes.opener.opened, [r'C:\apps\Paint.lnk', 'nothing-takes:this']);
+      final shown = fakes.desktop.shown.single;
+      expect(shown.title, 'Watson started “Work”');
+      expect(
+        shown.body,
+        'Due at 09:00, started late at 09:05. 2 of 3 things didn\'t open.',
+      );
+
+      // Looked at again, it is not run twice.
+      await container.read(sceneStarterProvider).check();
+      expect(fakes.opener.opened, hasLength(2));
+    });
+
+    test('not on a computer where it is not turned on', () async {
+      await run(now: DateTime(2026, 12, 28, 9, 5), on: false);
+      expect(fakes.opener.opened, isEmpty);
+      expect(fakes.desktop.shown, isEmpty);
+    });
+
+    test('not when the scene was opened by hand a moment ago', () async {
+      await run(now: DateTime(2026, 12, 28, 8, 58));
+      await container.read(actionRunnerProvider).run(const RunScene(work));
+      expect(fakes.opener.opened, hasLength(2));
+      // Moments later, the time comes.
+      clock = DateTime(2026, 12, 28, 9);
+      await container.read(sceneStarterProvider).check();
+      expect(fakes.opener.opened, hasLength(2));
+      expect(fakes.desktop.shown, isEmpty);
+    });
+
+    test('clicking its notification opens the bar on the scene', () async {
+      await run(now: DateTime(2026, 12, 28, 9, 5));
+      fakes.window.emit(const NotificationClicked('Work'));
+      await pumpEventQueue();
+      expect(fakes.window.shows, 1);
+      final state = container.read(barControllerProvider);
+      expect(state.query, 'Work');
+      expect(state.results.first.title, 'Work');
+
+      // One for a scene no longer there opens nothing.
+      fakes.window.emit(const NotificationClicked('Gone'));
+      await pumpEventQueue();
+      expect(fakes.window.shows, 1);
     });
   });
 

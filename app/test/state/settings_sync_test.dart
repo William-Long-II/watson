@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/ask/asker.dart';
 import 'package:watson/platform/platform.dart';
+import 'package:watson/scenes/scene.dart';
+import 'package:watson/scenes/scene_start.dart';
 import 'package:watson/scripts/script_command.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/state/settings.dart';
@@ -246,6 +248,56 @@ void main() {
     expect(two.settings.fileFolders, isNull);
     expect(two.settings.notesFolder, isNull);
     expect(two.settings.welcomed, isTrue);
+  });
+
+  test('the times scenes start sync; letting them start does not', () {
+    const start = SceneStart(scene: 'Work', hour: 9, minute: 0);
+    one.settings = const Settings(
+      scenes: [
+        Scene(name: 'Work', steps: ['Mail']),
+      ],
+      sceneStarts: [start],
+      sceneStartsOn: true,
+    );
+    one.link(folder, theirs: false);
+
+    final json = inFolder();
+    expect(json.containsKey('sceneStartsOn'), isFalse);
+    expect(json['sceneStarts'], [start.toJson()]);
+
+    two.link(folder, theirs: true);
+    expect(two.settings.sceneStarts, [start]);
+    expect(two.settings.sceneStartsOn, isFalse);
+
+    // Turned on there, it stays off here.
+    two.change((s) => s.copyWith(sceneStartsOn: true));
+    two.look();
+    one.settings = one.settings.copyWith(sceneStartsOn: false);
+    one.look();
+    expect(one.settings.sceneStartsOn, isFalse);
+  });
+
+  test('a settings file brought in never lets scenes start by themselves', () {
+    final text = SettingsFile.write(const Settings(sceneStartsOn: true));
+    expect(
+      SettingsFile.read(
+        text,
+        current: const Settings(),
+        folderExists: (_) => false,
+        onMac: false,
+      ).sceneStartsOn,
+      isFalse,
+    );
+    // Nor turns it off where it is on.
+    expect(
+      SettingsFile.read(
+        SettingsFile.write(const Settings()),
+        current: const Settings(sceneStartsOn: true),
+        folderExists: (_) => false,
+        onMac: false,
+      ).sceneStartsOn,
+      isTrue,
+    );
   });
 
   test('settings a newer Watson wrote are neither taken nor written over', () {

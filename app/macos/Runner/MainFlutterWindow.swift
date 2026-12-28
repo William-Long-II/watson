@@ -4,6 +4,7 @@ import CoreAudio
 import FlutterMacOS
 import QuartzCore
 import ServiceManagement
+import UserNotifications
 
 /// The bar: one borderless window that the hotkey shows over whatever
 /// is in front, and that hides when it is left. It answers the
@@ -64,6 +65,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     // until it has, there is no hotkey to show the window with.
     controller.engine.run(withEntrypoint: nil)
     addStatusItem()
+    watchSession()
 
     super.awakeFromNib()
   }
@@ -404,12 +406,82 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         SystemSettings.useOutput(uid)
       }
       result(nil)
+    case "isLocked":
+      result(MainFlutterWindow.isLocked())
+    case "notify":
+      if let args = call.arguments as? [String: Any] {
+        MainFlutterWindow.notify(
+          title: args["title"] as? String ?? "",
+          body: args["body"] as? String ?? "",
+          tag: args["tag"] as? String ?? "")
+      }
+      result(nil)
+    case "notificationsAllowed":
+      // Not yet asked is not refused: the user is asked once a scene is
+      // given a time.
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        let refused = settings.authorizationStatus == .denied
+        DispatchQueue.main.async { result(!refused) }
+      }
+    case "allowNotifications":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) {
+        granted, _ in
+        DispatchQueue.main.async { result(granted) }
+      }
     case "quit":
       result(nil)
       NSApp.terminate(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: The session
+
+  /// Tells Dart when the Mac sleeps and wakes, the screen is locked and
+  /// unlocked, and the clock is changed, for scenes that start by
+  /// themselves; and when one of Watson's notifications is clicked.
+  private func watchSession() {
+    func tell(_ method: String) -> (Notification) -> Void {
+      return { [weak self] _ in self?.channel.invokeMethod(method, arguments: nil) }
+    }
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(
+      forName: NSWorkspace.willSleepNotification, object: nil, queue: .main,
+      using: tell("sleeping"))
+    workspace.addObserver(
+      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main,
+      using: tell("woke"))
+    let distributed = DistributedNotificationCenter.default()
+    distributed.addObserver(
+      forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main,
+      using: tell("locked"))
+    distributed.addObserver(
+      forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil,
+      queue: .main, using: tell("unlocked"))
+    NotificationCenter.default.addObserver(
+      forName: .NSSystemClockDidChange, object: nil, queue: .main,
+      using: tell("clockChanged"))
+    NotificationCenter.default.addObserver(
+      forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main,
+      using: tell("clockChanged"))
+    UNUserNotificationCenter.current().delegate = self
+  }
+
+  private static func isLocked() -> Bool {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+      return false
+    }
+    return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
+  }
+
+  private static func notify(title: String, body: String, tag: String) {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    content.userInfo = ["tag": tag]
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
   }
 
   // MARK: The clipboard
@@ -1125,5 +1197,29 @@ enum SystemSettings {
     var chosen = found
     _ = AudioObjectSetPropertyData(
       system, &place, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &chosen)
+  }
+}
+
+extension MainFlutterWindow: UNUserNotificationCenterDelegate {
+  // Shown even while Watson is the app in front, as when its bar is up.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler:
+      @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list])
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let tag = response.notification.request.content.userInfo["tag"] as? String
+    DispatchQueue.main.async { [weak self] in
+      if let tag = tag {
+        self?.channel.invokeMethod("notificationClicked", arguments: tag)
+      }
+      completionHandler()
+    }
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../scenes/scene.dart';
+import '../scenes/scene_runs.dart';
+import '../scenes/scene_starter.dart';
 import '../search/result.dart';
 import '../platform/platform.dart';
 import '../snippets/snippet.dart';
@@ -76,7 +78,7 @@ class ActionRunner {
       case PasteImage(:final path):
         await _paste(clipboard.copyImage(path));
       case RunScene(:final scene):
-        await _start(scene);
+        await startScene(scene);
     }
   }
 
@@ -97,14 +99,25 @@ class ActionRunner {
   /// is done when every window is taken or let be. Watching them all
   /// keeps a step with a place from moving a window an earlier step
   /// opened, and tells [SceneRuns] which windows the scene may close.
-  Future<void> _start(Scene scene) async {
+  /// Answers how many of its lines opened something.
+  Future<SceneRun> startScene(Scene scene) async {
+    final runs = _ref.read(sceneRunsProvider)
+      ..begin(scene, at: _ref.read(nowProvider)());
+    try {
+      return await _start(scene, runs);
+    } finally {
+      runs.ended(scene);
+    }
+  }
+
+  Future<SceneRun> _start(Scene scene, SceneRuns runs) async {
     final opener = _ref.read(openerProvider);
     final gap = _ref.read(sceneGapProvider);
     final switcher = _ref.read(windowSwitcherProvider);
     final placer = _ref.read(scenePlacerProvider)(switcher);
-    final runs = _ref.read(sceneRunsProvider)..begin(scene);
     final watching = <Future<void>>[];
     var first = true;
+    var opened = 0;
     for (final line in scene.steps) {
       final step = SceneStep.parse(line);
       final app = switch (step) {
@@ -140,11 +153,11 @@ class ActionRunner {
         ];
       } on Exception {
         // Watching is extra: what the step opens is opened all the same.
-        opener.open(target);
+        if (opener.open(target)) opened++;
         runs.unseen(scene);
         continue;
       }
-      opener.open(target);
+      if (opener.open(target)) opened++;
       if (programs.isEmpty && app == null) {
         runs.leftAlone(scene, '$what (Watson could not tell its window)');
         continue;
@@ -171,6 +184,7 @@ class ActionRunner {
       }());
     }
     await Future.wait(watching);
+    return (opened: opened, of: scene.steps.length);
   }
 
   /// What the user calls what [step] opens: a link's site, a file's

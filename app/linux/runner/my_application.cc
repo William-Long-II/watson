@@ -967,6 +967,118 @@ void change_window(Window target, const char* change) {
   }
 }
 
+// ---- The session
+
+// Asked of logind on the system bus: when the computer sleeps and
+// wakes, and whether this session's screen is locked, which the screen
+// locker tells logind. Without logind, the screen is taken as unlocked
+// and nothing is told.
+GDBusConnection* system_bus = nullptr;
+gchar* session_path = nullptr;
+bool session_locked = false;
+
+void on_prepare_for_sleep(GDBusConnection*, const gchar*, const gchar*,
+                          const gchar*, const gchar*, GVariant* parameters,
+                          gpointer) {
+  gboolean going = FALSE;
+  g_variant_get(parameters, "(b)", &going);
+  send(going ? "sleeping" : "woke", nullptr);
+}
+
+void take_locked(bool locked) {
+  if (locked == session_locked) return;
+  session_locked = locked;
+  send(locked ? "locked" : "unlocked", nullptr);
+}
+
+void on_session_changed(GDBusConnection*, const gchar*, const gchar*,
+                        const gchar*, const gchar*, GVariant* parameters,
+                        gpointer) {
+  const gchar* interface = nullptr;
+  g_autoptr(GVariant) changed = nullptr;
+  g_autoptr(GVariant) gone = nullptr;
+  g_variant_get(parameters, "(&s@a{sv}@as)", &interface, &changed, &gone);
+  gboolean locked = FALSE;
+  if (g_variant_lookup(changed, "LockedHint", "b", &locked)) {
+    take_locked(locked);
+  }
+}
+
+// The object path of the session Watson runs in, or null.
+gchar* find_session() {
+  const char* manager = "org.freedesktop.login1.Manager";
+  // "auto" is the caller's own session; older logind knows it by pid.
+  g_autoptr(GVariant) found = g_dbus_connection_call_sync(
+      system_bus, "org.freedesktop.login1", "/org/freedesktop/login1",
+      manager, "GetSession", g_variant_new("(s)", "auto"),
+      G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr);
+  if (found == nullptr) {
+    found = g_dbus_connection_call_sync(
+        system_bus, "org.freedesktop.login1", "/org/freedesktop/login1",
+        manager, "GetSessionByPID",
+        g_variant_new("(u)", static_cast<guint32>(getpid())),
+        G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr);
+  }
+  if (found == nullptr) return nullptr;
+  gchar* path = nullptr;
+  g_variant_get(found, "(o)", &path);
+  return path;
+}
+
+void watch_session() {
+  g_autoptr(GError) error = nullptr;
+  system_bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, &error);
+  if (system_bus == nullptr) {
+    note("no system bus: %s", error->message);
+    return;
+  }
+  g_dbus_connection_signal_subscribe(
+      system_bus, "org.freedesktop.login1", "org.freedesktop.login1.Manager",
+      "PrepareForSleep", "/org/freedesktop/login1", nullptr,
+      G_DBUS_SIGNAL_FLAGS_NONE, on_prepare_for_sleep, nullptr, nullptr);
+  session_path = find_session();
+  if (session_path == nullptr) {
+    note("no logind session");
+    return;
+  }
+  g_dbus_connection_signal_subscribe(
+      system_bus, "org.freedesktop.login1",
+      "org.freedesktop.DBus.Properties", "PropertiesChanged", session_path,
+      "org.freedesktop.login1.Session", G_DBUS_SIGNAL_FLAGS_NONE,
+      on_session_changed, nullptr, nullptr);
+  g_autoptr(GVariant) hint = g_dbus_connection_call_sync(
+      system_bus, "org.freedesktop.login1", session_path,
+      "org.freedesktop.DBus.Properties", "Get",
+      g_variant_new("(ss)", "org.freedesktop.login1.Session", "LockedHint"),
+      G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr);
+  if (hint != nullptr) {
+    g_autoptr(GVariant) value = nullptr;
+    g_variant_get(hint, "(v)", &value);
+    if (g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN)) {
+      session_locked = g_variant_get_boolean(value);
+    }
+  }
+}
+
+void on_notification_clicked(GSimpleAction*, GVariant* parameter, gpointer) {
+  if (parameter == nullptr) return;
+  g_autoptr(FlValue) tag =
+      fl_value_new_string(g_variant_get_string(parameter, nullptr));
+  send("notificationClicked", tag);
+}
+
+// Shows a notification through the desktop's own; clicking it runs
+// the app action that tells Dart of [tag].
+void notify(const gchar* title, const gchar* body, const gchar* tag) {
+  GApplication* application = g_application_get_default();
+  if (application == nullptr) return;
+  g_autoptr(GNotification) notification = g_notification_new(title);
+  g_notification_set_body(notification, body);
+  g_notification_set_default_action_and_target(
+      notification, "app.notification-clicked", "s", tag);
+  g_application_send_notification(application, "scene-started", notification);
+}
+
 // ---- The channel
 
 bool flag(FlValue* map, const char* key) {
@@ -1075,6 +1187,17 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
     }
   } else if (strcmp(method, "copyFiles") == 0) {
     if (is_list) copy_files(args);
+  } else if (strcmp(method, "isLocked") == 0) {
+    answer = fl_value_new_bool(session_locked);
+  } else if (strcmp(method, "notify") == 0) {
+    auto text = [&](const char* key) -> const gchar* {
+      FlValue* value = is_map ? fl_value_lookup_string(args, key) : nullptr;
+      return value != nullptr &&
+                     fl_value_get_type(value) == FL_VALUE_TYPE_STRING
+                 ? fl_value_get_string(value)
+                 : "";
+    };
+    notify(text("title"), text("body"), text("tag"));
   } else {
     known = false;
   }
@@ -1142,6 +1265,13 @@ static void my_application_activate(GApplication* application) {
   // and the bar would open and close for as long as it is held.
   XkbSetDetectableAutoRepeat(xdisplay(), True, nullptr);
   gdk_window_add_filter(gdk_get_default_root_window(), on_x_event, nullptr);
+
+  g_autoptr(GSimpleAction) clicked =
+      g_simple_action_new("notification-clicked", G_VARIANT_TYPE_STRING);
+  g_signal_connect(clicked, "activate", G_CALLBACK(on_notification_clicked),
+                   nullptr);
+  g_action_map_add_action(G_ACTION_MAP(application), G_ACTION(clicked));
+  watch_session();
 }
 
 // Implements GApplication::local_command_line.
@@ -1173,6 +1303,8 @@ static void my_application_startup(GApplication* application) {
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
   ungrab();
+  g_clear_pointer(&session_path, g_free);
+  g_clear_object(&system_bus);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 

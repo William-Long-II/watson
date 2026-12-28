@@ -96,6 +96,35 @@ class FakeBarWindow implements BarWindow {
   Future<void> restart({required bool show}) async => restarts.add(show);
 }
 
+/// A session whose screen is locked while [locked], and which keeps
+/// the notifications shown.
+class FakeDesktop implements Desktop {
+  bool locked = false;
+
+  /// Whether a Mac would show notifications, and whether the user lets
+  /// it when asked.
+  bool allowed = true;
+  bool allowsWhenAsked = true;
+  int asks = 0;
+  final shown = <({String title, String body, String tag})>[];
+
+  @override
+  Future<bool> isLocked() async => locked;
+
+  @override
+  Future<void> notify(String title, String body, {required String tag}) async =>
+      shown.add((title: title, body: body, tag: tag));
+
+  @override
+  Future<bool> notificationsAllowed() async => allowed;
+
+  @override
+  Future<bool> allowNotifications() async {
+    asks++;
+    return allowed = allowed || allowsWhenAsked;
+  }
+}
+
 class FakeSignInLaunch implements SignInLaunch {
   bool enabled = false;
 
@@ -176,10 +205,13 @@ class FakeSystemControl implements SystemControl {
 class FakeOpener implements Opener {
   final opened = <String>[];
 
+  /// What the OS will not open, as for a link no app takes.
+  final refused = <String>{};
+
   @override
   bool open(String path) {
     opened.add(path);
-    return true;
+    return !refused.contains(path);
   }
 
   final revealed = <String>[];
@@ -720,6 +752,7 @@ class Fakes {
   final scripts = FakeScriptRunner();
   final updates = FakeUpdates();
   final keys = FakeKeyStore();
+  final desktop = FakeDesktop();
   final asker = FakeAsker();
 
   /// The files and folders a scene is told are there. One whose name
@@ -816,6 +849,8 @@ class Fakes {
     updateInstallerProvider.overrideWithValue(updates),
     scriptPauseProvider.overrideWithValue(Duration.zero),
     keyStoreProvider.overrideWithValue(keys),
+    desktopProvider.overrideWithValue(desktop),
+    sceneStartSettleProvider.overrideWithValue(Duration.zero),
     askerProvider.overrideWithValue(asker),
     pathKindProvider.overrideWithValue(
       (path) => !existing.contains(path)

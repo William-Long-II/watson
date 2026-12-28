@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../scenes/scene.dart';
+import '../../scenes/scene_start.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../theme.dart';
@@ -20,6 +22,22 @@ const _accessibility =
     'Watson can\'t move windows until it\'s allowed under Accessibility in '
     'System Settings, Privacy & Security, so for now they open where macOS '
     'puts them.';
+
+const _notificationsOff =
+    'macOS isn\'t letting Watson show notifications, so scenes that start '
+    'by themselves won\'t say so.';
+
+const _notificationSettings =
+    'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
+
+/// What [start] does, for the scene's row: when it starts, whether it
+/// may on this computer, and the last time it missed.
+String _startWords(SceneStart start, {required bool on, String? missed}) => [
+  'Starts at ${start.at}, ${start.dayWords}'
+      '${on ? '' : ' (not on this computer)'}',
+  if (missed != null)
+    'Missed $missed: the computer was asleep, locked or Watson was closed',
+].join(' · ');
 
 const _wayland =
     'Apps running natively on Wayland can\'t be moved, so their windows '
@@ -50,6 +68,8 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
   final _keyword = TextEditingController();
   final _name = TextEditingController();
   final _steps = TextEditingController();
+  final _time = TextEditingController();
+  var _days = SceneStart.weekdays;
   String? _problem;
 
   /// The scene the form is changing; null when it is adding one.
@@ -62,6 +82,7 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
   void initState() {
     super.initState();
     _steps.addListener(_look);
+    _time.addListener(() => setState(() {}));
   }
 
   void _look() {
@@ -105,17 +126,38 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
     _keyword.dispose();
     _name.dispose();
     _steps.dispose();
+    _time.dispose();
     super.dispose();
   }
 
   void _fill(Scene? scene) {
+    final start = scene == null ? null : _startOf(scene);
     setState(() {
       _editing = scene;
       _problem = null;
+      _days = start?.days ?? SceneStart.weekdays;
     });
     _keyword.text = scene?.keyword ?? '';
     _name.text = scene?.name ?? '';
     _steps.text = scene?.steps.join('\n') ?? '';
+    _time.text = start?.at ?? '';
+  }
+
+  SceneStart? _startOf(Scene scene) {
+    for (final start in ref.read(settingsProvider).sceneStarts) {
+      if (start.belongsTo(scene.name)) return start;
+    }
+    return null;
+  }
+
+  /// Asks a Mac to let Watson say when a scene starts by itself, and
+  /// looks again at whether it may.
+  void _askToNotify() {
+    unawaited(
+      ref.read(desktopProvider).allowNotifications().then<void>((_) {
+        if (mounted) ref.invalidate(notificationsAllowedProvider);
+      }, onError: (Object _) {}),
+    );
   }
 
   void _save() {
@@ -145,13 +187,49 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
       exists: (path) => ref.read(pathKindProvider)(path) != PathKind.missing,
     );
     if (problem != null) return setState(() => _problem = problem);
-    ref.read(settingsProvider.notifier).setScenes([
-      // A changed scene keeps its place in the list.
-      for (final other in scenes) other == editing ? scene : other,
-      if (editing == null || !scenes.contains(editing)) scene,
-    ]);
+    final typed = _time.text.trim();
+    final time = SceneStart.parseTime(typed);
+    if (typed.isNotEmpty && time == null) {
+      return setState(
+        () => _problem = 'Write the time it starts as hh:mm, such as 09:00.',
+      );
+    }
+    if (time != null && _days.isEmpty) {
+      return setState(() => _problem = 'Choose a day for it to start on.');
+    }
+    final start = time == null
+        ? null
+        : SceneStart(
+            scene: scene.name,
+            hour: time.hour,
+            minute: time.minute,
+            days: _days,
+          );
+    ref
+        .read(settingsProvider.notifier)
+        .setScenes(
+          [
+            // A changed scene keeps its place in the list.
+            for (final other in scenes) other == editing ? scene : other,
+            if (editing == null || !scenes.contains(editing)) scene,
+          ],
+          // Under an old name, a start goes as that scene is no longer
+          // there.
+          starts: [
+            for (final other in settings.sceneStarts)
+              if (!other.belongsTo(scene.name)) other,
+            ?start,
+          ],
+        );
+    if (start != null) _askToNotify();
     _fill(null);
   }
+
+  void _toggleDay(int day) => setState(
+    () => _days = _days.contains(day)
+        ? ({..._days}..remove(day))
+        : {..._days, day},
+  );
 
   void _remove(Scene scene) {
     final scenes = ref.read(settingsProvider).scenes;
@@ -175,12 +253,48 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final scenes = ref.watch(settingsProvider.select((s) => s.scenes));
+    final starts = ref.watch(settingsProvider.select((s) => s.sceneStarts));
+    final startsOn = ref.watch(settingsProvider.select((s) => s.sceneStartsOn));
+    final record = ref.read(startRecordProvider);
+    final notifying = ref.watch(notificationsAllowedProvider).value ?? true;
     final editing = _editing;
     final anyKeyword = scenes.any((s) => s.keyword.isNotEmpty);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SettingsGroup(
+          title: 'Starting by themselves',
+          children: [
+            SettingsRow(
+              title: 'Let scenes start by themselves on this computer',
+              detail:
+                  'A scene given a time below opens then on the days '
+                  'chosen, and a notification says so.',
+              remark:
+                  'Off on each computer until it\'s turned on there, even '
+                  'for times that come from sync.',
+              control: SettingsSwitch(
+                label: 'Let scenes start by themselves on this computer',
+                value: startsOn,
+                onChanged: (on) {
+                  ref.read(settingsProvider.notifier).setSceneStartsOn(on);
+                  if (on) _askToNotify();
+                },
+              ),
+            ),
+            if (startsOn && !notifying)
+              SettingsRow(
+                title: 'Notifications are off',
+                detail: _notificationsOff,
+                control: SettingsButton(
+                  label: 'Open Notifications',
+                  onPressed: () =>
+                      ref.read(openerProvider).open(_notificationSettings),
+                ),
+              ),
+          ],
+        ),
         SettingsGroup(
           title: 'Scenes',
           children: [
@@ -196,6 +310,16 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                 key: ValueKey('scene-${scene.name}'),
                 title: scene.name,
                 detail: scene.steps.join(', '),
+                remark: switch (starts
+                    .where((start) => start.belongsTo(scene.name))
+                    .firstOrNull) {
+                  final start? => _startWords(
+                    start,
+                    on: startsOn,
+                    missed: record.entry(scene.name)?.missedWords,
+                  ),
+                  null => null,
+                },
                 // Names line up once any scene has a keyword.
                 leading: scene.keyword.isNotEmpty
                     ? KeyCap(scene.keyword)
@@ -275,6 +399,13 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                     ),
                   ],
                 ],
+                const SizedBox(height: 10),
+                _StartFields(
+                  time: _time,
+                  days: _days,
+                  onDay: _toggleDay,
+                  onSubmitted: _save,
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -285,7 +416,7 @@ class _ScenesPageState extends ConsumerState<ScenesPage> {
                                 'of a file or folder, or a web address. End a '
                                 'line with @ left, right, full or centre, and '
                                 'screen 2 if you like, to say where its window '
-                                'goes. The keyword is optional.',
+                                'goes. The keyword and the time are optional.',
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.4,
@@ -373,6 +504,104 @@ class _OpensLine extends StatelessWidget {
             Text(kind, style: TextStyle(fontSize: 11.5, color: palette.dim)),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The time a scene starts by itself, and the days it does.
+class _StartFields extends StatelessWidget {
+  const _StartFields({
+    required this.time,
+    required this.days,
+    required this.onDay,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController time;
+  final Set<int> days;
+  final ValueChanged<int> onDay;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final timed = time.text.trim().isNotEmpty;
+    return Wrap(
+      spacing: 4,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Start by itself at',
+          style: TextStyle(fontSize: 12, color: palette.text),
+        ),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 72,
+          child: Semantics(
+            label: 'Time it starts by itself',
+            child: SettingsInput(
+              controller: time,
+              hint: 'hh:mm',
+              mono: true,
+              onSubmitted: onSubmitted,
+            ),
+          ),
+        ),
+        if (timed) ...[
+          const SizedBox(width: 6),
+          for (var day = 1; day <= 7; day++)
+            _DayToggle(
+              day: day,
+              on: days.contains(day),
+              onPressed: () => onDay(day),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One day a scene may start on, by its first letter.
+class _DayToggle extends StatelessWidget {
+  const _DayToggle({
+    required this.day,
+    required this.on,
+    required this.onPressed,
+  });
+
+  final int day;
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final name = SceneStart.dayName(day);
+    return Pressable(
+      label: name,
+      toggled: on,
+      onPressed: onPressed,
+      builder: (context, hovered, focused) => Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? palette.accent : palette.ink(hovered ? 0x24 : 0x14),
+          shape: BoxShape.circle,
+          border: focusRing(palette, focused),
+        ),
+        child: ExcludeSemantics(
+          child: Text(
+            name.substring(0, 2),
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: on ? Colors.white : palette.dim,
+            ),
+          ),
+        ),
       ),
     );
   }
