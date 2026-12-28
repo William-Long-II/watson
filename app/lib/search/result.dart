@@ -382,7 +382,19 @@ final class RunScript extends ResultAction {
 }
 
 /// Something Watson does itself.
-enum BarCommand { settings, quit, update, reindex }
+/// Sends [words] to the AI chosen in Settings; the answer comes into
+/// the bar. [again] after a question that got no answer.
+final class AskAi extends ResultAction {
+  const AskAi(this.words, {this.again = false});
+  final String words;
+  final bool again;
+
+  @override
+  String get label => again ? 'Ask again' : 'Ask';
+}
+
+/// [askSettings] opens Settings at Ask an AI.
+enum BarCommand { settings, askSettings, quit, update, reindex }
 
 final class RunCommand extends ResultAction {
   const RunCommand(this.command);
@@ -391,6 +403,7 @@ final class RunCommand extends ResultAction {
   @override
   String get label => switch (command) {
     BarCommand.settings => 'Open',
+    BarCommand.askSettings => 'Open Settings',
     BarCommand.quit => 'Quit',
     BarCommand.update => 'Install',
     BarCommand.reindex => 'Look again',
@@ -411,6 +424,7 @@ enum ResultKind {
   snippet('Snippets'),
   scene('Scenes'),
   script('Scripts'),
+  ask('Ask an AI'),
   command('Watson');
 
   const ResultKind(this.sectionTitle);

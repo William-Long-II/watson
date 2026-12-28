@@ -11,6 +11,7 @@ import 'package:watson/calc/currency_rates.dart';
 import 'package:watson/calc/dates.dart';
 import 'package:watson/calc/zones.dart';
 import 'package:watson/apps/apps_source.dart';
+import 'package:watson/ask/asker.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/files/folder_watch.dart';
@@ -718,6 +719,8 @@ class Fakes {
   final switcher = FakeWindowSwitcher();
   final scripts = FakeScriptRunner();
   final updates = FakeUpdates();
+  final keys = FakeKeyStore();
+  final asker = FakeAsker();
 
   /// The files and folders a scene is told are there. One whose name
   /// has a dot in it is a file.
@@ -811,6 +814,8 @@ class Fakes {
     updateFeedProvider.overrideWithValue(updates),
     updateInstallerProvider.overrideWithValue(updates),
     scriptPauseProvider.overrideWithValue(Duration.zero),
+    keyStoreProvider.overrideWithValue(keys),
+    askerProvider.overrideWithValue(asker),
     pathKindProvider.overrideWithValue(
       (path) => !existing.contains(path)
           ? PathKind.missing
@@ -828,5 +833,58 @@ Future<void> untilIcon(ProviderContainer container, String path) async {
   for (var tries = 0; tries < 100; tries++) {
     if (container.read(iconsProvider).containsKey(path)) return;
     await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+/// Keeps secrets in memory; [failure], when set, is thrown on keeping
+/// or forgetting.
+class FakeKeyStore implements KeyStore {
+  final kept = <String, String>{};
+  KeyStoreFailure? failure;
+
+  /// When set, each read waits until it completes.
+  Completer<void>? hold;
+
+  @override
+  Future<String?> read(String name) async {
+    await hold?.future;
+    return kept[name];
+  }
+
+  @override
+  Future<void> write(String name, String secret) async {
+    if (failure case final failure?) throw failure;
+    kept[name] = secret;
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    if (failure case final failure?) throw failure;
+    kept.remove(name);
+  }
+}
+
+/// Answers only as a test says, through [answering].
+class FakeAsker implements Asker {
+  final asked =
+      <({AiService service, String key, String model, String words})>[];
+
+  /// The answer to the last question, for the test to add to and close.
+  // ignore: close_sinks
+  StreamController<AskPart>? answering;
+
+  /// How many questions were let go of before they ended.
+  int cancelled = 0;
+
+  @override
+  Stream<AskPart> ask(
+    AiService service, {
+    required String key,
+    required String model,
+    required String words,
+  }) {
+    asked.add((service: service, key: key, model: model, words: words));
+    answering = StreamController<AskPart>(onCancel: () => cancelled++);
+    return answering!.stream;
   }
 }

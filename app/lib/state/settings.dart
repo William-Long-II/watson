@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../ask/asker.dart';
 import '../clipboard/unrecorded_apps.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
@@ -50,6 +51,9 @@ class Settings {
     this.bookmarks = true,
     this.browserHistory = true,
     this.notesFolder,
+    this.askAi = false,
+    this.askService = AiService.anthropic,
+    this.askModel,
     this.keywords = const Keywords(),
     this.welcomed = true,
   });
@@ -120,6 +124,17 @@ class Settings {
   /// its other files.
   final String? notesFolder;
 
+  /// Whether questions may be sent to [askService]. Off until the user
+  /// turns it on; nothing is sent without their key either.
+  final bool askAi;
+  final AiService askService;
+
+  /// The model asked; null is the service's own small one.
+  final String? askModel;
+
+  /// [askModel], or the service's own when there is none.
+  String get askModelOrStandard => askModel ?? askService.standardModel;
+
   /// What is typed to open each of Watson's own lists.
   final Keywords keywords;
 
@@ -153,6 +168,9 @@ class Settings {
     bool? bookmarks,
     bool? browserHistory,
     Object? notesFolder = _keep,
+    bool? askAi,
+    AiService? askService,
+    Object? askModel = _keep,
     Keywords? keywords,
     bool? welcomed,
   }) {
@@ -184,6 +202,11 @@ class Settings {
       notesFolder: identical(notesFolder, _keep)
           ? this.notesFolder
           : notesFolder as String?,
+      askAi: askAi ?? this.askAi,
+      askService: askService ?? this.askService,
+      askModel: identical(askModel, _keep)
+          ? this.askModel
+          : askModel as String?,
       keywords: keywords ?? this.keywords,
       welcomed: welcomed ?? this.welcomed,
     );
@@ -222,6 +245,9 @@ class Settings {
     'bookmarks': bookmarks,
     'browserHistory': browserHistory,
     'notesFolder': ?notesFolder,
+    'askAi': askAi,
+    'askService': askService.name,
+    'askModel': ?askModel,
     'keywords': keywords.toJson(),
     'welcomed': welcomed,
   };
@@ -253,6 +279,7 @@ class Settings {
     final bookmarks = json['bookmarks'];
     final browserHistory = json['browserHistory'];
     final notesFolder = json['notesFolder'];
+    final askModel = json['askModel'];
     final read = Settings(
       theme: ThemeChoice.values.asNameMap()[json['theme']] ?? defaults.theme,
       hotkey: Hotkey.fromJson(json['hotkey']) ?? defaults.hotkey,
@@ -307,6 +334,13 @@ class Settings {
           : defaults.browserHistory,
       notesFolder: notesFolder is String && notesFolder.isNotEmpty
           ? notesFolder
+          : null,
+      askAi: json['askAi'] == true,
+      askService:
+          AiService.values.asNameMap()[json['askService']] ??
+          defaults.askService,
+      askModel: askModel is String && askModel.trim().isNotEmpty
+          ? askModel.trim()
           : null,
       // A file from before the welcome belongs to someone who has no
       // need of it.
@@ -445,6 +479,25 @@ class SettingsController extends Notifier<Settings> {
 
   void setBrowserHistory(bool find) =>
       _save(state.copyWith(browserHistory: find));
+
+  void setAskAi(bool ask) => _save(state.copyWith(askAi: ask));
+
+  /// Each service has its own models, so the model goes back to the
+  /// new one's own.
+  void setAskService(AiService service) =>
+      _save(state.copyWith(askService: service, askModel: null));
+
+  /// Blank, or the service's own, is no choice of the user's.
+  void setAskModel(String model) {
+    final trimmed = model.trim();
+    _save(
+      state.copyWith(
+        askModel: trimmed.isEmpty || trimmed == state.askService.standardModel
+            ? null
+            : trimmed,
+      ),
+    );
+  }
 
   void setKeywords(Keywords keywords) =>
       _save(state.copyWith(keywords: keywords));

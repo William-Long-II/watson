@@ -347,10 +347,14 @@ class SettingsInput extends StatelessWidget {
     this.lines = 1,
     this.onSubmitted,
     this.onChanged,
+    this.obscure = false,
   });
 
   final TextEditingController controller;
   final String hint;
+
+  /// Whether what is typed is shown as dots, as for a key.
+  final bool obscure;
 
   /// For things typed exactly: keywords and addresses.
   final bool mono;
@@ -380,6 +384,9 @@ class SettingsInput extends StatelessWidget {
         maxLines: lines,
         onSubmitted: (_) => onSubmitted?.call(),
         onChanged: onChanged,
+        obscureText: obscure,
+        enableSuggestions: !obscure,
+        autocorrect: !obscure,
         cursorColor: palette.accent,
         cursorWidth: 1.5,
         style: style(palette.text),

@@ -1,0 +1,173 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:watson/ask/asker.dart';
+import 'package:watson/platform/platform.dart';
+import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
+import 'package:watson/state/settings.dart';
+import 'package:watson/ui/app.dart';
+import 'package:watson/ui/settings/controls.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  late ProviderContainer container;
+  late Fakes fakes;
+
+  const key = 'sk-ant-secret-0123456789-abcd';
+
+  /// The bar, shown, with Settings opened at Ask an AI, as a refused
+  /// key's row opens it.
+  Future<void> pumpAsk(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(720, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    fakes = Fakes(apps: ['Calc']);
+    container = ProviderContainer(overrides: fakes.overrides);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const WatsonApp()),
+    );
+    await container.read(barControllerProvider.notifier).start();
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await tester.pumpAndSettle();
+    container.read(barControllerProvider.notifier).openSettings(at: 'ask');
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String hint) => find.byWidgetPredicate(
+    (widget) => widget is SettingsInput && widget.hint == hint,
+  );
+
+  Future<void> tapButton(WidgetTester tester, String label) async {
+    final button = find
+        .byWidgetPredicate(
+          (widget) => widget is SettingsButton && widget.label == label,
+        )
+        .first;
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('opens at Ask an AI, which is off', (tester) async {
+    await pumpAsk(tester);
+
+    final toggle = tester.widget<SettingsSwitch>(
+      find.byWidgetPredicate(
+        (widget) => widget is SettingsSwitch && widget.label == 'Ask an AI',
+      ),
+    );
+    expect(toggle.value, isFalse);
+    expect(find.text('Claude, from Anthropic'), findsOneWidget);
+  });
+
+  testWidgets('turned on with no key, it asks for one', (tester) async {
+    await pumpAsk(tester);
+
+    container.read(settingsProvider.notifier).setAskAi(true);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add a key below to start.'), findsOneWidget);
+  });
+
+  testWidgets('a key is kept in the key store, never in the settings, and '
+      'only its end is shown', (tester) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(
+      find.descendant(
+        of: field('Paste your Anthropic key'),
+        matching: find.byType(TextField),
+      ),
+      '  $key ',
+    );
+    final typed = tester.widget<TextField>(
+      find.descendant(
+        of: field('Paste your Anthropic key'),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(typed.obscureText, isTrue);
+    await tapButton(tester, 'Save');
+
+    expect(fakes.keys.kept, {'ai-anthropic': key});
+    expect(find.text('Key saved'), findsOneWidget);
+    expect(find.textContaining('Ends in abcd.'), findsOneWidget);
+    expect(find.textContaining(key), findsNothing);
+    expect(
+      jsonEncode(container.read(settingsProvider).toJson()),
+      isNot(contains(key)),
+    );
+  });
+
+  testWidgets('a key with a space or other odd letter in it is refused', (
+    tester,
+  ) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(
+      find.descendant(
+        of: field('Paste your Anthropic key'),
+        matching: find.byType(TextField),
+      ),
+      'sk-ant one\u200btwo',
+    );
+    await tapButton(tester, 'Save');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(find.textContaining('with no spaces'), findsOneWidget);
+  });
+
+  testWidgets('a key removed is gone from the key store', (tester) async {
+    await pumpAsk(tester);
+    fakes.keys.kept['ai-anthropic'] = key;
+    container.invalidate(savedKeyProvider(AiService.anthropic));
+    await tester.pumpAndSettle();
+
+    await tapButton(tester, 'Remove key');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(field('Paste your Anthropic key'), findsOneWidget);
+  });
+
+  testWidgets('a key that could not be kept says why', (tester) async {
+    await pumpAsk(tester);
+    fakes.keys.failure = const KeyStoreFailure(
+      'This computer has no keyring to keep it safely in.',
+    );
+
+    await tester.enterText(
+      find.descendant(
+        of: field('Paste your Anthropic key'),
+        matching: find.byType(TextField),
+      ),
+      key,
+    );
+    await tapButton(tester, 'Save');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(
+      find.text('This computer has no keyring to keep it safely in.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('each service has its own key and model', (tester) async {
+    await pumpAsk(tester);
+    fakes.keys.kept['ai-anthropic'] = key;
+    container.invalidate(savedKeyProvider(AiService.anthropic));
+    await tester.pumpAndSettle();
+
+    await tapButton(tester, 'Use');
+    // The first "Use" is OpenAI's, the second in the list.
+    expect(container.read(settingsProvider).askService, AiService.openai);
+    expect(find.text('OPENAI KEY'), findsOneWidget);
+    expect(field('Paste your OpenAI key'), findsOneWidget);
+    expect(field('gpt-6-luna'), findsOneWidget);
+    expect(fakes.keys.kept, {'ai-anthropic': key});
+  });
+}

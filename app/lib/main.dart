@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import 'ask/asker.dart';
 import 'browsers/browser_profiles.dart';
 import 'calc/currency_rates.dart';
 import 'calc/tzif.dart';
@@ -159,6 +160,7 @@ void main(List<String> arguments) {
             ? const MacKeyStore()
             : const LinuxKeyStore(),
       ),
+      askerProvider.overrideWithValue(HttpAsker(version: watsonVersion)),
       dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
     ],

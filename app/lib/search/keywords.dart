@@ -7,7 +7,8 @@ enum Keyword {
   windows('w', 'Open windows', 'Windows and browser tabs to switch to'),
   files('f', 'Files', 'Files and folders alone'),
   history('h', 'Browser history', 'Pages visited in your browsers'),
-  notes('n', 'Notes', 'A new note, and the ones written');
+  notes('n', 'Notes', 'A new note, and the ones written'),
+  ask('ai', 'Ask an AI', 'A question for the AI you chose, once it is on');
 
   const Keyword(this.standard, this.label, this.lists);
 
@@ -72,33 +73,44 @@ class Keywords {
   /// Anything not understood, or that would give two lists one
   /// keyword, keeps Watson's own.
   ///
-  /// Browser history came later than the rest, so what the user had
-  /// before wins: a list they moved to its keyword, or one in [taken]
-  /// (their web searches, snippets and the like). History then starts
-  /// on the first of [historyKeywords] that is free.
+  /// Browser history and Ask an AI came later than the rest, so what
+  /// the user had before wins: a list they moved to its keyword, or one
+  /// in [taken] (their web searches, snippets and the like). Each of
+  /// these then starts on the first of its [later] keywords that is
+  /// free.
   factory Keywords.fromJson(Object? json, {Set<String> taken = const {}}) {
     final saved = json is Map ? json : const {};
     // Out of the way while the older lists take what they chose.
-    var keywords = const Keywords({Keyword.history: ' '});
+    var keywords = Keywords({
+      for (final (index, keyword) in later.keys.indexed)
+        keyword: ' ' * (index + 1),
+    });
     for (final keyword in Keyword.values) {
       final value = saved[keyword.name];
       if (value is! String) continue;
       final changed = keywords.change(keyword, value);
       if (keywords.problem(keyword, value) == null) keywords = changed;
     }
-    if (keywords[Keyword.history] != ' ') return keywords;
-    final inUse = {...keywords.all, ...taken};
-    return keywords.change(
-      Keyword.history,
-      historyKeywords.firstWhere(
-        (value) => !inUse.contains(value),
-        orElse: () => historyKeywords.last,
-      ),
-    );
+    for (final MapEntry(key: keyword, value: choices) in later.entries) {
+      if (!keywords[keyword].startsWith(' ')) continue;
+      final inUse = {...keywords.all, ...taken};
+      keywords = keywords.change(
+        keyword,
+        choices.firstWhere(
+          (value) => !inUse.contains(value),
+          orElse: () => choices.last,
+        ),
+      );
+    }
+    return keywords;
   }
 
-  /// The keywords browser history starts on, the first that is free.
-  static const historyKeywords = ['h', 'hi', 'hist', 'history'];
+  /// The lists that came later, with the keywords each starts on, the
+  /// first that is free.
+  static const later = {
+    Keyword.history: ['h', 'hi', 'hist', 'history'],
+    Keyword.ask: ['ai', 'ask', 'askai'],
+  };
 
   @override
   bool operator ==(Object other) =>

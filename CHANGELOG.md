@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ask an AI (#192)** - Type `ai`, a space and a question, then
+  Enter: the answer comes into the bar as it is written, to paste,
+  copy or keep in a note. It is off until you turn it on under Ask an
+  AI in Settings and add your own key for Anthropic, OpenAI or Google.
+  Nothing is sent as you type, and only the question goes, with a
+  short instruction to answer briefly. The key is kept in the
+  computer's own safe store (Credential Manager, the Keychain, or
+  GNOME Keyring or KWallet), never in Watson's files, and is not
+  carried to other computers; the switch is set on each computer.
 - **Scenes place their windows (#176)** - A line of a scene can end
   with `@ left`, `@ right`, `@ full` or `@ centre`, and `screen 2` or
   another number to choose a screen, counted left to right. When the

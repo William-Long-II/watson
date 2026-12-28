@@ -23,7 +23,8 @@ abstract final class SettingsFile {
   ///
   /// Scripts are not taken: a script is a program that runs as its
   /// keyword is typed, and a file from someone else should not be able
-  /// to add one. [scriptsIn] says which were left out.
+  /// to add one. [scriptsIn] says which were left out. Nor is whether
+  /// questions may be sent to an AI: that is turned on here, by hand.
   static Settings read(
     String text, {
     required Settings current,
@@ -52,6 +53,7 @@ abstract final class SettingsFile {
     return read.copyWith(
       hotkey: read.hotkey.cmd && !onMac ? current.hotkey : null,
       scripts: current.scripts,
+      askAi: current.askAi,
       fileFolders: folders == null || folders.isEmpty
           ? current.fileFolders
           : folders,
