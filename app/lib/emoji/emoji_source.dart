@@ -122,6 +122,7 @@ class EmojiSource implements SearchSource {
       // In a band, the emoji, then the symbols that are no emoji.
       (e) => e.isEmoji ? e.emojiRank : _emojiCount + e.symbolRank,
       emojiLimit,
+      emojiFirst: true,
     );
     if (table.byChar(usual[typed]) case final best? when best.isEmoji) {
       found.removeWhere((f) => f.$1 == best);
@@ -189,8 +190,9 @@ class EmojiSource implements SearchSource {
     int Function(EmojiEntry) band,
     List<int> scores,
     int Function(EmojiEntry) below,
-    int limit,
-  ) {
+    int limit, {
+    bool emojiFirst = false,
+  }) {
     final words = EmojiTable.wordsOf(typed);
     if (words.isEmpty) return [];
     // The longest word has the fewest entries to look through.
@@ -208,7 +210,14 @@ class EmojiSource implements SearchSource {
     }
     final found = <(EmojiEntry, int, List<int>)>[];
     for (final (at, entries) in inBand.indexed) {
-      for (final entry in entries) {
+      // The table has symbols first. After a colon the emoji go first,
+      // so that [limit] leaves out symbols before emoji.
+      final ordered = emojiFirst
+          ? entries
+                .where((e) => e.isEmoji)
+                .followedBy(entries.where((e) => !e.isEmoji))
+          : entries;
+      for (final entry in ordered) {
         if (found.length == limit) return found;
         final shown = _wordAt(entry.lowerName, typed);
         found.add((

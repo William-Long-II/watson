@@ -90,6 +90,28 @@ void main() {
     expect(fakes.clipboard.copied.last, '❤️');
   });
 
+  test('with the web search not offered, a word without a colon never '
+      'puts a symbol first', () async {
+    await start(apps: ['Degree Planner']);
+    container.read(settingsProvider.notifier).setWebOffer(false);
+
+    for (final word in ['clock', 'for', 'weather', 'euro', 'plus']) {
+      controller().setQuery(word);
+      expect(state().selectedResult?.kind, isNot(ResultKind.emoji));
+      await controller().openSelected();
+    }
+    expect(fakes.clipboard.copied, isEmpty);
+    expect(fakes.window.pastes, 0);
+    // Under something else, symbols are still listed.
+    controller().setQuery('degree');
+    final [app, symbol, ...] = state().results;
+    expect(app.title, 'Degree Planner');
+    expect(symbol.emoji, '°');
+    // After a colon, one still comes first.
+    controller().setQuery(':euro');
+    expect(state().selectedResult!.emoji, '€');
+  });
+
   test('what is pasted often comes first', () async {
     await start();
     controller().setQuery(':thumbs');

@@ -242,6 +242,19 @@ void main() {
       expect(chars(source.search(':euro')).take(2), ['€', '💶']);
       expect(pasted(source.search(':degree').first), '°');
       expect(chars(source.search(':arrow')), contains('→'));
+    });
+
+    test('after a colon, the emoji of a band come before its symbols, so '
+        'the limit leaves out symbols first', () {
+      final source = EmojiSource(shipped);
+
+      expect(chars(source.search(':arrow')), contains('➡️'));
+      final isEmoji = [
+        for (final c in chars(source.search(':l'))) shipped.byChar(c)!.isEmoji,
+      ];
+      expect(isEmoji.where((e) => e).length, greaterThan(10));
+      // No emoji after the first symbol that is no emoji.
+      expect(isEmoji.skipWhile((e) => e), everyElement(isFalse));
       expect(chars(source.search(':heart')).first, '❤️');
     });
 

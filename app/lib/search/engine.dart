@@ -60,6 +60,13 @@ class SearchEngine {
       );
     });
 
+    // A plain word never puts a symbol first, even with nothing else
+    // to list (the web offer turned off): only `:` does.
+    if (!normalized.startsWith(':') &&
+        ranked.firstOrNull?.result.kind == ResultKind.emoji) {
+      ranked.removeWhere((r) => r.result.kind == ResultKind.emoji);
+    }
+
     final sections = <ResultSection>[];
     var rest = ranked.take(limit).toList();
     if (normalized.isEmpty) {
