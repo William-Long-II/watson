@@ -38,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Arc, Zen, LibreWolf, Waterfox, Floorp or your default browser if
   Watson does not read its tabs. Another browser whose tabs Watson
   does not read still has its windows closed. The bar says what was
-  closed, what is still open and what was left alone. Watson remembers what a scene opened
-  until it quits. A Mac closes the windows but does not quit the apps.
+  closed, what is still open and what was left alone. Watson
+  remembers what a scene opened until it quits. A Mac closes the windows but does not quit the apps.
 - **Same settings on each computer (#193)** - Under About in Settings,
   pick a folder that OneDrive, iCloud Drive or Dropbox keeps in step,
   on each computer, and Watson keeps its settings the same on all of

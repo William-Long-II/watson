@@ -407,7 +407,15 @@ void main() {
       await start();
       final settings = container.read(settingsProvider.notifier)
         ..setAskModel('claude-opus-5-6');
-      for (final pasted in [key, ' sk-proj-abc123 ', 'AIzaSyD-0123456789']) {
+      for (final pasted in [
+        key,
+        ' sk-proj-abc123 ',
+        'AIzaSyD-0123456789',
+        'AQ.Ab8RN6Lq0123456789abcdefghijkl',
+        'claude-opus-5-6sk-ant-api03-0123456789abcdef',
+        '"sk-proj-0123456789abcdef"',
+        'Bearer sk-0123456789abcdefghijklmn',
+      ]) {
         settings.setAskModel(pasted);
         expect(
           container.read(settingsProvider).askModel,
@@ -444,12 +452,32 @@ void main() {
       expect(read.askModel, isNot(key));
     });
 
+    test('a newer Google key, beginning AQ., is taken for a key', () {
+      expect(
+        AiService.looksLikeKey('AQ.Ab8RN6Lq0123456789abcdefghijkl'),
+        isTrue,
+      );
+    });
+
+    test('a key pasted after a model name, a quote or Bearer is taken for '
+        'a key', () {
+      for (final pasted in [
+        'claude-opus-5-6sk-ant-api03-0123456789abcdef',
+        'gemini-3.5-flash-liteAIzaSyD-0123456789',
+        '"sk-proj-0123456789abcdef"',
+        'Bearer sk-0123456789abcdefghijklmn',
+      ]) {
+        expect(AiService.looksLikeKey(pasted), isTrue, reason: pasted);
+      }
+    });
+
     test('a model is not taken for a key', () {
       for (final model in [
         'claude-opus-5-6',
         'gpt-6-luna',
         'gemini-3.5-flash-lite',
         'skynet-7',
+        'ft:gpt-6-luna:my-org:task-sorter:abc123',
       ]) {
         expect(AiService.looksLikeKey(model), isFalse, reason: model);
       }
