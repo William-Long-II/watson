@@ -29,7 +29,8 @@ class ScenePlacer {
   /// From [frontAfter] until [frontUntil] with no new window, the
   /// program's most recent window, if it was open before the step, is
   /// taken instead if it came ahead of the window in front then or
-  /// changed its title since the step began: a link opened as a tab
+  /// changed its title since the step began, and at the last look
+  /// before [frontUntil] in any case: a link opened as a tab
   /// in a browser that was already open, or an app with one window
   /// brought forward. Not before, as a new window may still come; not
   /// after, as by then the user may have gone back to it themselves.
@@ -116,7 +117,9 @@ class ScenePlacer {
         // Only a window open before the step: a new one is for the steps
         // waiting, in the order they began. The program's first window
         // counts if it is now ahead of the one in front before the step,
-        // or has a new title.
+        // or has a new title; or, at the last look, even if neither: an
+        // app already in front cannot come forward, and another line's
+        // app may have gone in front of it since.
         final mine = now
             .where(
               (window) => !window.isApp && belongsTo(window, programs, name),
@@ -127,7 +130,8 @@ class ScenePlacer {
             !_claimed.contains(mine.id)) {
           final wasAt = now.indexWhere((window) => window.id == was?.id);
           final forward = mine.id != was?.id && now.indexOf(mine) < wasAt;
-          if (forward || titles[mine.id] != mine.title) found = mine;
+          final last = late + every >= frontUntil;
+          if (forward || titles[mine.id] != mine.title || last) found = mine;
         }
       }
       if (found == null) continue;
