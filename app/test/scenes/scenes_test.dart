@@ -665,12 +665,17 @@ void main() {
     late Fakes fakes;
     late ProviderContainer container;
 
-    Future<void> pumpPage(WidgetTester tester, {Settings? settings}) async {
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      Settings? settings,
+      List<Screen> screens = const [],
+    }) async {
       tester.view.physicalSize = const Size(720, 468);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       fakes = Fakes(apps: ['Calc', 'Paint'])
-        ..existing.addAll([r'C:\work', r'C:\work\plan.txt']);
+        ..existing.addAll([r'C:\work', r'C:\work\plan.txt'])
+        ..desktop.connected = [...screens];
       if (settings != null) fakes.settings.write(settings);
       container = ProviderContainer(overrides: fakes.overrides);
       addTearDown(container.dispose);
@@ -880,6 +885,9 @@ void main() {
       await tester.enterText(fields.at(2), 'Paint');
 
       for (final keyword in ['sig', 'sc', 'f']) {
+        // Pressing Add scrolled the form, and the field with it.
+        await tester.ensureVisible(fields.at(0));
+        await tester.pumpAndSettle();
         await tester.enterText(fields.at(0), keyword);
         await press(tester, 'Add');
         expect(
@@ -1043,6 +1051,104 @@ void main() {
       );
       container.read(settingsProvider.notifier).setSceneStartsOn(false);
     });
+
+    const dell = Screen(id: 'DEL:41A2:12345', name: 'DELL U2723QE');
+    const laptop = Screen(id: 'BOE:0A1B', name: 'Built-in', builtIn: true);
+
+    testWidgets('a screen connected now can be chosen to start a scene', (
+      tester,
+    ) async {
+      await pumpPage(tester, screens: const [laptop, dell]);
+      // The laptop's own screen is always there, so never offered.
+      expect(find.bySemanticsLabel('Built-in'), findsNothing);
+      await tester.enterText(fields.at(1), 'Desk');
+      await tester.enterText(fields.at(2), 'Paint');
+      await tapLabel(tester, 'DELL U2723QE');
+      await press(tester, 'Add');
+
+      expect(fakes.settings.read().screenStarts.single.toJson(), {
+        'scene': 'Desk',
+        'screen': {'id': 'DEL:41A2:12345', 'name': 'DELL U2723QE'},
+      });
+      expect(fakes.settings.read().sceneStarts, isEmpty);
+      expect(fakes.desktop.asks, 1);
+      expect(
+        find.text('Starts when DELL U2723QE connects (not on this computer)'),
+        findsOneWidget,
+      );
+
+      // Chosen again, it is let go.
+      await tapLabel(tester, 'Change Desk');
+      await tapLabel(tester, 'DELL U2723QE');
+      await press(tester, 'Save');
+      expect(fakes.settings.read().screenStarts, isEmpty);
+    });
+
+    testWidgets('a time and a screen are both said under the scene', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        settings: const Settings(
+          scenes: [_music],
+          sceneStarts: [SceneStart(scene: 'Music', hour: 18, minute: 0)],
+          screenStarts: [
+            ScreenStart(
+              scene: 'Music',
+              screen: 'DEL:41A2:12345',
+              name: 'DELL U2723QE',
+            ),
+          ],
+          sceneStartsOn: true,
+        ),
+      );
+      expect(
+        find.text(
+          'Starts at 18:00, Monday to Friday and when DELL U2723QE connects',
+        ),
+        findsOneWidget,
+      );
+      container.read(settingsProvider.notifier).setSceneStartsOn(false);
+    });
+
+    testWidgets('a screen chosen before is kept though not connected now', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        settings: const Settings(
+          scenes: [_music],
+          screenStarts: [
+            ScreenStart(
+              scene: 'Music',
+              screen: 'DEL:41A2:12345',
+              name: 'DELL U2723QE',
+            ),
+          ],
+        ),
+      );
+      await tapLabel(tester, 'Change Music');
+      expect(find.text('DELL U2723QE (not connected)'), findsOneWidget);
+      await tester.enterText(fields.at(1), 'Records');
+      await press(tester, 'Save');
+      final start = fakes.settings.read().screenStarts.single;
+      expect(start.scene, 'Records');
+      expect(start.screen, 'DEL:41A2:12345');
+
+      // Let go, nothing is offered until a screen is connected.
+      await tapLabel(tester, 'Change Records');
+      await tapLabel(tester, 'DELL U2723QE (not connected)');
+      expect(
+        find.text(
+          'Connect a screen to choose it; the laptop\'s own isn\'t offered.',
+        ),
+        findsOneWidget,
+      );
+      fakes.desktop.connected = const [dell];
+      fakes.window.emit(const ScreensChanged());
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('DELL U2723QE'), findsOneWidget);
+    });
   });
 
   group('a scene that starts by itself', () {
@@ -1116,6 +1222,48 @@ void main() {
       expect(fakes.opener.opened, hasLength(2));
       expect(fakes.desktop.shown, isEmpty);
     });
+
+    test(
+      'starts with Watson when its screen came while it was closed',
+      () async {
+        clock = DateTime(2026, 12, 28, 12);
+        fakes = Fakes(apps: ['Paint'], now: () => clock)
+          ..desktop.connected = const [
+            Screen(id: 'DEL:41A2:12345', name: 'DELL U2723QE'),
+          ];
+        fakes.settings.write(
+          const Settings(
+            webOffer: false,
+            scenes: [
+              Scene(name: 'Desk', steps: ['Paint']),
+            ],
+            screenStarts: [
+              ScreenStart(
+                scene: 'Desk',
+                screen: 'DEL:41A2:12345',
+                name: 'DELL U2723QE',
+              ),
+            ],
+            sceneStartsOn: true,
+          ),
+        );
+        final record = StartRecord()
+          ..onSince = DateTime(2026, 12, 28, 8)
+          ..screens = {};
+        container = ProviderContainer(
+          overrides: [
+            ...fakes.overrides,
+            startRecordProvider.overrideWithValue(record),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(barControllerProvider.notifier).start();
+        await pumpEventQueue();
+        expect(fakes.opener.opened, [r'C:\apps\Paint.lnk']);
+        expect(fakes.desktop.shown.single.body, 'DELL U2723QE was connected.');
+        expect(record.screens, {'DEL:41A2:12345'});
+      },
+    );
 
     test('clicking its notification opens the bar on the scene', () async {
       await run(now: DateTime(2026, 12, 28, 9, 5));

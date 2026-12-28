@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <setupapi.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <shlobj.h>
@@ -92,6 +93,102 @@ std::wstring Wide(const std::string& utf8) {
   std::wstring wide(size, L'\0');
   MultiByteToWideChar(CP_UTF8, 0, utf8.data(), length, wide.data(), size);
   return wide;
+}
+
+// The raw EDID of the monitor at [device_path], as Windows keeps it in
+// the monitor's registry key; empty when it cannot be read.
+std::vector<uint8_t> MonitorEdid(const wchar_t* device_path) {
+  std::vector<uint8_t> edid;
+  HDEVINFO set = SetupDiCreateDeviceInfoList(nullptr, nullptr);
+  if (set == INVALID_HANDLE_VALUE) return edid;
+  SP_DEVICE_INTERFACE_DATA face = {sizeof(face)};
+  SP_DEVINFO_DATA device = {sizeof(device)};
+  if (SetupDiOpenDeviceInterfaceW(set, device_path, 0, &face) &&
+      (SetupDiGetDeviceInterfaceDetailW(set, &face, nullptr, 0, nullptr,
+                                        &device) ||
+       GetLastError() == ERROR_INSUFFICIENT_BUFFER)) {
+    HKEY key = SetupDiOpenDevRegKey(set, &device, DICS_FLAG_GLOBAL, 0,
+                                    DIREG_DEV, KEY_READ);
+    if (key != INVALID_HANDLE_VALUE) {
+      DWORD size = 0;
+      if (RegQueryValueExW(key, L"EDID", nullptr, nullptr, nullptr, &size) ==
+              ERROR_SUCCESS &&
+          size >= 128) {
+        edid.resize(size);
+        if (RegQueryValueExW(key, L"EDID", nullptr, nullptr, edid.data(),
+                             &size) == ERROR_SUCCESS) {
+          edid.resize(size);
+        } else {
+          edid.clear();
+        }
+      }
+      RegCloseKey(key);
+    }
+  }
+  SetupDiDestroyDeviceInfoList(set);
+  return edid;
+}
+
+// The screens in use, each with its name, whether it is the laptop's
+// own, and its EDID; or, where that cannot be read, the maker and
+// product codes Windows passes on. Dart puts the id together.
+flutter::EncodableList Screens() {
+  flutter::EncodableList found;
+  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+  LONG status = ERROR_SUCCESS;
+  do {
+    UINT32 path_count = 0;
+    UINT32 mode_count = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count,
+                                    &mode_count) != ERROR_SUCCESS) {
+      return found;
+    }
+    paths.resize(path_count);
+    modes.resize(mode_count);
+    status = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count,
+                                paths.data(), &mode_count, modes.data(),
+                                nullptr);
+    paths.resize(path_count);
+  } while (status == ERROR_INSUFFICIENT_BUFFER);
+  if (status != ERROR_SUCCESS) return found;
+  std::vector<std::wstring> seen;
+  for (const auto& path : paths) {
+    DISPLAYCONFIG_TARGET_DEVICE_NAME target = {};
+    target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+    target.header.size = sizeof(target);
+    target.header.adapterId = path.targetInfo.adapterId;
+    target.header.id = path.targetInfo.id;
+    if (DisplayConfigGetDeviceInfo(&target.header) != ERROR_SUCCESS) continue;
+    // A monitor showing the same as another is still one monitor.
+    const std::wstring device = target.monitorDevicePath;
+    if (std::find(seen.begin(), seen.end(), device) != seen.end()) continue;
+    seen.push_back(device);
+    const auto technology = target.outputTechnology;
+    const bool built_in =
+        technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL ||
+        technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED ||
+        technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED;
+    flutter::EncodableMap screen;
+    screen[flutter::EncodableValue("name")] = flutter::EncodableValue(
+        Utf8(target.monitorFriendlyDeviceName,
+             static_cast<int>(wcslen(target.monitorFriendlyDeviceName))));
+    screen[flutter::EncodableValue("builtIn")] =
+        flutter::EncodableValue(built_in);
+    std::vector<uint8_t> edid = MonitorEdid(target.monitorDevicePath);
+    if (!edid.empty()) {
+      screen[flutter::EncodableValue("edid")] = flutter::EncodableValue(edid);
+    } else if (target.flags.edidIdsValid) {
+      // Windows gives the maker's code with its two bytes swapped.
+      const UINT16 maker = target.edidManufactureId;
+      screen[flutter::EncodableValue("vendor")] = flutter::EncodableValue(
+          static_cast<int>(((maker & 0xFF) << 8) | (maker >> 8)));
+      screen[flutter::EncodableValue("product")] =
+          flutter::EncodableValue(static_cast<int>(target.edidProductCodeId));
+    }
+    found.push_back(flutter::EncodableValue(screen));
+  }
+  return found;
 }
 
 // The app that last used the clipboard may still hold it for a moment:
@@ -1118,6 +1215,8 @@ bool FlutterWindow::OnCreate() {
                        : flutter::EncodableValue(Utf8(
                              signer.data(), static_cast<int>(signer.size())));
           });
+        } else if (call.method_name() == "screens") {
+          result->Success(flutter::EncodableValue(Screens()));
         } else if (call.method_name() == "isLocked") {
           result->Success(flutter::EncodableValue(IsSessionLocked()));
         } else if (call.method_name() == "notify") {
@@ -1153,6 +1252,10 @@ bool FlutterWindow::OnCreate() {
   // Told of the screen being locked and unlocked, for scenes that wait
   // for the user to be back before they start.
   WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
+  // Told when the displays turn off and on: a monitor may drop off as it
+  // sleeps, and coming back is not being connected.
+  display_state_ = RegisterPowerSettingNotification(
+      hwnd, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
   AddTrayIcon();
 
   // The window stays hidden until the hotkey; this makes Flutter draw its
@@ -1167,6 +1270,10 @@ void FlutterWindow::OnDestroy() {
     UnregisterHotKey(hwnd, kHotkeyId);
     RemoveClipboardFormatListener(hwnd);
     WTSUnRegisterSessionNotification(hwnd);
+    if (display_state_) {
+      UnregisterPowerSettingNotification(display_state_);
+      display_state_ = nullptr;
+    }
     RemoveTrayIcon();
   }
   // Closing Flutter waits for its drawing thread, and a graphics driver
@@ -1524,6 +1631,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Told before Flutter sees it, as Flutter may take it for itself: a
+  // screen was connected or disconnected, or its size changed.
+  if (message == WM_DISPLAYCHANGE && channel_) {
+    channel_->InvokeMethod("screensChanged", nullptr);
+  }
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -1582,6 +1694,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           channel_->InvokeMethod("sleeping", nullptr);
         } else if (wparam == PBT_APMRESUMEAUTOMATIC) {
           channel_->InvokeMethod("woke", nullptr);
+        } else if (wparam == PBT_POWERSETTINGCHANGE) {
+          // The displays turned off or back on (or dimmed, which is on).
+          const auto* setting =
+              reinterpret_cast<const POWERBROADCAST_SETTING*>(lparam);
+          if (setting && setting->PowerSetting == GUID_CONSOLE_DISPLAY_STATE &&
+              setting->DataLength >= sizeof(DWORD)) {
+            const DWORD state =
+                *reinterpret_cast<const DWORD*>(setting->Data);
+            channel_->InvokeMethod(state == 0 ? "screensAsleep"
+                                              : "screensAwake",
+                                   nullptr);
+          }
         }
       }
       return TRUE;

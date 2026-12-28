@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   if that is within 30 minutes; later, it is missed, and Settings says
   so under the scene. A time is run once however often it comes round,
   and not for a scene started in the last 15 minutes.
+- **Scenes that start as a screen connects (#178)** - A scene can also
+  be given a screen, chosen from those connected, and starts when that
+  screen is connected again: once it has stayed connected 5 seconds,
+  when Watson starts if it came while Watson was closed, or when the
+  computer wakes if it came while asleep. A screen that blinks off and
+  on as the computer sleeps does not count. One connected while the
+  screen is locked starts the scene on unlocking, within 30 minutes.
+  The same monitor is known on each computer and system by its maker,
+  product and serial number; the laptop's own screen is not offered.
 
 ## [2.8.0] - 2026-12-27
 

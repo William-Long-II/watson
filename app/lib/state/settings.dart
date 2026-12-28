@@ -45,6 +45,7 @@ class Settings {
     this.snippets = const [],
     this.scenes = const [],
     this.sceneStarts = const [],
+    this.screenStarts = const [],
     this.sceneStartsOn = false,
     this.scripts = const [],
     this.files = true,
@@ -103,8 +104,14 @@ class Settings {
   /// Sets of things opened together, in the order Settings lists them.
   final List<Scene> scenes;
 
-  /// When scenes start by themselves; at most one for each scene.
+  /// When scenes start by themselves at a time; at most one for each
+  /// scene.
   final List<SceneStart> sceneStarts;
+
+  /// When scenes start by themselves as a screen connects; at most one
+  /// for each scene. Kept with [sceneStarts] in the file, under one key,
+  /// so the two sync together.
+  final List<ScreenStart> screenStarts;
 
   /// Whether scenes may start by themselves on this computer. Off until
   /// the user turns it on here, whatever another computer says.
@@ -171,6 +178,7 @@ class Settings {
     List<Snippet>? snippets,
     List<Scene>? scenes,
     List<SceneStart>? sceneStarts,
+    List<ScreenStart>? screenStarts,
     bool? sceneStartsOn,
     List<ScriptCommand>? scripts,
     bool? files,
@@ -203,6 +211,7 @@ class Settings {
       snippets: snippets ?? this.snippets,
       scenes: scenes ?? this.scenes,
       sceneStarts: sceneStarts ?? this.sceneStarts,
+      screenStarts: screenStarts ?? this.screenStarts,
       sceneStartsOn: sceneStartsOn ?? this.sceneStartsOn,
       scripts: scripts ?? this.scripts,
       files: files ?? this.files,
@@ -251,7 +260,10 @@ class Settings {
     ],
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'scenes': [for (final scene in scenes) scene.toJson()],
-    'sceneStarts': [for (final start in sceneStarts) start.toJson()],
+    'sceneStarts': [
+      for (final start in sceneStarts) start.toJson(),
+      for (final start in screenStarts) start.toJson(),
+    ],
     'sceneStartsOn': sceneStartsOn,
     'scripts': [for (final script in scripts) script.toJson()],
     'files': files,
@@ -342,8 +354,13 @@ class Settings {
       sceneStarts: sceneStarts is List
           ? _oneEach([
               for (final entry in sceneStarts) ?SceneStart.fromJson(entry),
-            ])
+            ], (start) => start.scene)
           : defaults.sceneStarts,
+      screenStarts: sceneStarts is List
+          ? _oneEach([
+              for (final entry in sceneStarts) ?ScreenStart.fromJson(entry),
+            ], (start) => start.scene)
+          : defaults.screenStarts,
       sceneStartsOn: json['sceneStartsOn'] == true,
       scripts: scripts is List
           ? [for (final entry in scripts) ?ScriptCommand.fromJson(entry)]
@@ -390,11 +407,11 @@ class Settings {
 }
 
 /// [starts] with only the first for each scene.
-List<SceneStart> _oneEach(List<SceneStart> starts) {
+List<T> _oneEach<T>(List<T> starts, String Function(T start) scene) {
   final seen = <String>{};
   return [
     for (final start in starts)
-      if (seen.add(start.scene.toLowerCase())) start,
+      if (seen.add(scene(start).toLowerCase())) start,
   ];
 }
 
@@ -504,13 +521,21 @@ class SettingsController extends Notifier<Settings> {
   void setSnippets(List<Snippet> snippets) =>
       _save(state.copyWith(snippets: snippets));
 
-  /// With [starts] in place of the starts there were; either way, the
-  /// starts of scenes no longer there go.
-  void setScenes(List<Scene> scenes, {List<SceneStart>? starts}) => _save(
+  /// With [starts] and [screens] in place of the starts there were;
+  /// either way, the starts of scenes no longer there go.
+  void setScenes(
+    List<Scene> scenes, {
+    List<SceneStart>? starts,
+    List<ScreenStart>? screens,
+  }) => _save(
     state.copyWith(
       scenes: scenes,
       sceneStarts: [
         for (final start in starts ?? state.sceneStarts)
+          if (scenes.any((scene) => start.belongsTo(scene.name))) start,
+      ],
+      screenStarts: [
+        for (final start in screens ?? state.screenStarts)
           if (scenes.any((scene) => start.belongsTo(scene.name))) start,
       ],
     ),

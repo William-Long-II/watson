@@ -1079,6 +1079,56 @@ void notify(const gchar* title, const gchar* body, const gchar* tag) {
   g_application_send_notification(application, "scene-started", notification);
 }
 
+// ---- Screens
+
+// The monitors connected, as the kernel sees them in /sys/class/drm,
+// which gives each one's EDID whatever the desktop: the laptop's own is
+// on an eDP, LVDS or DSI connector. Dart puts each id together; one
+// with no EDID is known by its connector alone.
+FlValue* screens() {
+  FlValue* found = fl_value_new_list();
+  g_autoptr(GDir) dir = g_dir_open("/sys/class/drm", 0, nullptr);
+  if (dir == nullptr) return found;
+  const gchar* entry = nullptr;
+  while ((entry = g_dir_read_name(dir)) != nullptr) {
+    // Connectors are named like card0-DP-1; card0 itself is the card.
+    const gchar* dash = strchr(entry, '-');
+    if (!g_str_has_prefix(entry, "card") || dash == nullptr) continue;
+    g_autofree gchar* status_path =
+        g_build_filename("/sys/class/drm", entry, "status", nullptr);
+    g_autofree gchar* status = nullptr;
+    if (!g_file_get_contents(status_path, &status, nullptr, nullptr) ||
+        !g_str_has_prefix(status, "connected")) {
+      continue;
+    }
+    const gchar* connector = dash + 1;
+    const bool built_in = g_str_has_prefix(connector, "eDP") ||
+                          g_str_has_prefix(connector, "LVDS") ||
+                          g_str_has_prefix(connector, "DSI");
+    g_autofree gchar* edid_path =
+        g_build_filename("/sys/class/drm", entry, "edid", nullptr);
+    g_autofree gchar* edid = nullptr;
+    gsize length = 0;
+    FlValue* screen = fl_value_new_map();
+    fl_value_set_string_take(screen, "builtIn", fl_value_new_bool(built_in));
+    if (g_file_get_contents(edid_path, &edid, &length, nullptr) &&
+        length >= 128) {
+      fl_value_set_string_take(
+          screen, "edid",
+          fl_value_new_uint8_list(reinterpret_cast<const uint8_t*>(edid),
+                                  length));
+    } else {
+      fl_value_set_string_take(screen, "make", fl_value_new_string(connector));
+    }
+    fl_value_append_take(found, screen);
+  }
+  return found;
+}
+
+void on_monitors_changed(GdkScreen*, gpointer) {
+  send("screensChanged", nullptr);
+}
+
 // ---- The channel
 
 bool flag(FlValue* map, const char* key) {
@@ -1187,6 +1237,8 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
     }
   } else if (strcmp(method, "copyFiles") == 0) {
     if (is_list) copy_files(args);
+  } else if (strcmp(method, "screens") == 0) {
+    answer = screens();
   } else if (strcmp(method, "isLocked") == 0) {
     answer = fl_value_new_bool(session_locked);
   } else if (strcmp(method, "notify") == 0) {
@@ -1272,6 +1324,9 @@ static void my_application_activate(GApplication* application) {
                    nullptr);
   g_action_map_add_action(G_ACTION_MAP(application), G_ACTION(clicked));
   watch_session();
+  // A screen connected or disconnected, as the desktop arranges it.
+  g_signal_connect(gdk_screen_get_default(), "monitors-changed",
+                   G_CALLBACK(on_monitors_changed), nullptr);
 }
 
 // Implements GApplication::local_command_line.

@@ -2,6 +2,7 @@ import Carbon.HIToolbox
 import Cocoa
 import CoreAudio
 import FlutterMacOS
+import IOKit
 import QuartzCore
 import ServiceManagement
 import UserNotifications
@@ -408,6 +409,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       result(nil)
     case "isLocked":
       result(MainFlutterWindow.isLocked())
+    case "screens":
+      result(MainFlutterWindow.screens())
     case "notify":
       if let args = call.arguments as? [String: Any] {
         MainFlutterWindow.notify(
@@ -452,6 +455,14 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     workspace.addObserver(
       forName: NSWorkspace.didWakeNotification, object: nil, queue: .main,
       using: tell("woke"))
+    // A monitor may drop off as the displays sleep, and coming back is
+    // not being connected.
+    workspace.addObserver(
+      forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main,
+      using: tell("screensAsleep"))
+    workspace.addObserver(
+      forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main,
+      using: tell("screensAwake"))
     let distributed = DistributedNotificationCenter.default()
     distributed.addObserver(
       forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main,
@@ -460,12 +471,76 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil,
       queue: .main, using: tell("unlocked"))
     NotificationCenter.default.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+      queue: .main, using: tell("screensChanged"))
+    NotificationCenter.default.addObserver(
       forName: .NSSystemClockDidChange, object: nil, queue: .main,
       using: tell("clockChanged"))
     NotificationCenter.default.addObserver(
       forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main,
       using: tell("clockChanged"))
     UNUserNotificationCenter.current().delegate = self
+  }
+
+  /// The screens in use, each with the maker, product and serial
+  /// numbers its EDID gives, and the serial in words where the Mac
+  /// keeps it, from which Dart puts its id together.
+  private static func screens() -> [[String: Any]] {
+    let number = NSDeviceDescriptionKey("NSScreenNumber")
+    let texts = serialTexts()
+    return NSScreen.screens.compactMap { screen in
+      guard let id = screen.deviceDescription[number] as? NSNumber else { return nil }
+      let display = CGDirectDisplayID(id.uint32Value)
+      let vendor = Int(CGDisplayVendorNumber(display))
+      let product = Int(CGDisplayModelNumber(display))
+      let serial = Int(CGDisplaySerialNumber(display))
+      var found: [String: Any] = [
+        "name": screen.localizedName,
+        "vendor": vendor,
+        "product": product,
+        "serial": serial,
+        "builtIn": CGDisplayIsBuiltin(display) != 0,
+      ]
+      if let text = texts["\(vendor):\(product):\(serial)"] {
+        found["serialText"] = text
+      }
+      return found
+    }
+  }
+
+  /// The serials in words that a Mac with Apple silicon keeps for each
+  /// display, by its maker, product and serial numbers. One whose
+  /// numbers two displays share is left out, as which is which cannot
+  /// be told; an Intel Mac keeps none, and the numbers alone are used.
+  private static func serialTexts() -> [String: String] {
+    var found: [String: String] = [:]
+    var shared = Set<String>()
+    var iterator: io_iterator_t = 0
+    guard
+      IOServiceGetMatchingServices(
+        kIOMainPortDefault, IOServiceMatching("IOMobileFramebuffer"), &iterator)
+        == KERN_SUCCESS
+    else { return found }
+    defer { IOObjectRelease(iterator) }
+    var service = IOIteratorNext(iterator)
+    while service != 0 {
+      if let attributes = IORegistryEntryCreateCFProperty(
+        service, "DisplayAttributes" as CFString, kCFAllocatorDefault, 0)?
+        .takeRetainedValue() as? [String: Any],
+        let product = attributes["ProductAttributes"] as? [String: Any],
+        let vendor = product["LegacyManufacturerID"] as? Int,
+        let model = product["ProductID"] as? Int,
+        let text = product["AlphanumericSerialNumber"] as? String,
+        !text.isEmpty
+      {
+        let key = "\(vendor):\(model):\(product["SerialNumber"] as? Int ?? 0)"
+        if found[key] != nil { shared.insert(key) } else { found[key] = text }
+      }
+      IOObjectRelease(service)
+      service = IOIteratorNext(iterator)
+    }
+    for key in shared { found.removeValue(forKey: key) }
+    return found
   }
 
   private static func isLocked() -> Bool {
