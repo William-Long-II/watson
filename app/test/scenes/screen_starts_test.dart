@@ -273,6 +273,69 @@ void main() {
       });
     });
 
+    test('one connected just after the unlock waits for the settle', () {
+      fakeAsync((async) {
+        final watson = _Watson(async)..begin();
+        watson.emit(const ScreenLocked());
+        async.elapse(const Duration(minutes: 1));
+        watson.emit(const ScreenUnlocked());
+        watson.connect(const [_dell]);
+        async.elapse(const Duration(seconds: 6));
+        expect(watson.ran, isEmpty);
+        async.elapse(_settle);
+        expect(watson.ran, hasLength(1));
+        watson.starter.dispose();
+      });
+    });
+
+    test('a second scene waits when the lock comes during the first', () {
+      fakeAsync((async) {
+        const scenes = [
+          Scene(name: 'Desk', steps: ['Mail']),
+          Scene(name: 'Big', steps: ['Chat']),
+        ];
+        final desktop = FakeDesktop();
+        final ran = <String>[];
+        final at = DateTime(2026, 12, 28, 8);
+        final starter =
+            SceneStarter(
+              record: StartRecord(),
+              desktop: desktop,
+              now: () => at.add(async.elapsed),
+              start: (scene) async {
+                ran.add(scene.name);
+                // Placing windows can take a while.
+                await Future<void>.delayed(const Duration(seconds: 15));
+                return (opened: 1, of: 1);
+              },
+              busy: (_) => false,
+              settle: _settle,
+              steady: _steady,
+            )..update(
+              scenes: scenes,
+              starts: const [],
+              screens: const [
+                _start,
+                ScreenStart(scene: 'Big', screen: 'GSM:5B7F:6789', name: 'LG'),
+              ],
+              on: true,
+            );
+        starter.begin();
+        async.elapse(_settle);
+        desktop.connected = [_dell, _lg];
+        starter.onEvent(const ScreensChanged());
+        async.elapse(_steady + const Duration(seconds: 5));
+        starter.onEvent(const ScreenLocked());
+        async.elapse(const Duration(minutes: 1));
+        expect(ran, ['Desk']);
+
+        starter.onEvent(const ScreenUnlocked());
+        async.elapse(const Duration(minutes: 1));
+        expect(ran, ['Desk', 'Big']);
+        starter.dispose();
+      });
+    });
+
     test('but not for more than half an hour', () {
       fakeAsync((async) {
         final watson = _Watson(async)..begin();

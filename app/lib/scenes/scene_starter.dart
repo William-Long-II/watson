@@ -73,8 +73,11 @@ class StartRecord {
   void save() {
     final file = _file;
     if (file == null) return;
+    // Written beside the file and renamed, so a power cut part-way
+    // leaves the old one whole.
+    final temp = File('${file.path}.new');
     try {
-      file.writeAsStringSync(
+      temp.writeAsStringSync(
         const JsonEncoder.withIndent('  ').convert({
           'onSince': ?onSince?.millisecondsSinceEpoch,
           'screens': ?(screens?.toList()?..sort()),
@@ -83,7 +86,9 @@ class StartRecord {
               key: value.toJson(),
           },
         }),
+        flush: true,
       );
+      temp.renameSync(file.path);
     } on FileSystemException {
       // Kept in memory while Watson runs.
     }
@@ -188,6 +193,11 @@ class SceneStarter {
   static const grace = Duration(minutes: 30);
   static const longestWait = Duration(minutes: 15);
 
+  /// How far ahead of the clock a handled time still counts: one
+  /// handled while the clock was briefly far ahead must not hold the
+  /// starts back until then.
+  static const handledAhead = Duration(days: 2);
+
   var _scenes = const <Scene>[];
   var _starts = const <SceneStart>[];
   var _screenStarts = const <ScreenStart>[];
@@ -207,6 +217,10 @@ class SceneStarter {
 
   /// Whether the displays are off, the computer awake.
   var _dark = false;
+
+  /// From a wake or unlock until the settle is over and the lock asked
+  /// again: nothing starts meanwhile, whatever else looks.
+  var _unsettled = false;
   var _checking = false;
   var _again = false;
 
@@ -306,10 +320,15 @@ class SceneStarter {
     // Kept until looked at, should an unlock put off the look a wake
     // asked for.
     if (lookAtScreens) _screensUnseen = true;
-    _settling = Timer(settle, () async {
+    _unsettled = true;
+    late final Timer timer;
+    timer = _settling = Timer(settle, () async {
       // The lock is told of as it happens, but asked again after a
       // sleep in case the telling came while Watson was not listening.
       if (lookAtLock) _locked = await _isLocked();
+      // A later wake or unlock has its own settle.
+      if (!identical(_settling, timer)) return;
+      _unsettled = false;
       _schedule();
       await check();
       if (_screensUnseen) {
@@ -358,7 +377,7 @@ class SceneStarter {
   /// to see them; a screen that came more than [grace] ago, or has gone
   /// again, starts nothing.
   Future<void> _startForScreens() async {
-    if (_came.isEmpty || !_on || !_begun || _locked || _asleep) return;
+    if (_came.isEmpty || !_mayStart) return;
     final now = _now();
     final came = Map.of(_came);
     _came.clear();
@@ -371,7 +390,20 @@ class SceneStarter {
       if (scene == null || _busy(scene)) continue;
       due.add((start, scene, at));
     }
-    for (final (start, scene, at) in due) {
+    for (final (i, (start, scene, at)) in due.indexed) {
+      // A scene before this one may have taken a while to start, and
+      // the switch, the lock or the screen changed meanwhile.
+      if (!_mayStart) {
+        // Kept for the unlock, unless the switch went off.
+        if (_on) {
+          for (final (start, _, at) in due.skip(i)) {
+            _came.putIfAbsent(start.screen, () => at);
+          }
+        }
+        return;
+      }
+      if (!_present.contains(start.screen)) continue;
+      if (_now().difference(at) > grace || _busy(scene)) continue;
       final SceneRun run;
       try {
         run = await _start(scene);
@@ -467,36 +499,54 @@ class SceneStarter {
     }
   }
 
-  Future<void> _checkOnce() async {
-    if (!_on || !_begun || _locked || _asleep) return;
+  bool get _mayStart => _on && _begun && !_locked && !_asleep && !_unsettled;
+
+  /// The time of [start] due now and not handled yet, or null.
+  ({DateTime due, String id})? _dueNow(SceneStart start, StartEntry entry) {
     final now = _now();
+    final last = start.lastDue(now, local: _local);
+    if (last == null) return null;
+    if (last.due.isBefore(entry.armed)) return null;
     final since = record.onSince;
+    if (since != null && last.due.isBefore(since)) return null;
+    final id = start.dueId(last.date);
+    // Ids sort as times do. One at or after this time has been handled,
+    // as when the clock was put back, unless it is far ahead.
+    final handled = entry.due;
+    if (handled != null &&
+        handled.compareTo(id) >= 0 &&
+        handled.compareTo(start.dueId(now.add(handledAhead))) <= 0) {
+      return null;
+    }
+    return (due: last.due, id: id);
+  }
+
+  Future<void> _checkOnce() async {
+    if (!_mayStart) return;
     final due = <(SceneStart, Scene, DateTime)>[];
     for (final (start, scene) in _live) {
       final entry = record.entry(scene.name);
       if (entry == null) continue;
-      final last = start.lastDue(now, local: _local);
-      if (last == null) continue;
-      if (last.due.isBefore(entry.armed)) continue;
-      if (since != null && last.due.isBefore(since)) continue;
-      final id = start.dueId(last.date);
-      if (entry.due == id) continue;
-      final missed = now.difference(last.due) > grace;
-      // Written before the scene starts, so nothing runs it twice.
-      record.put(
-        scene.name,
-        StartEntry(
-          setting: entry.setting,
-          armed: entry.armed,
-          due: id,
-          missed: missed,
-        ),
-      );
-      record.save();
-      if (missed || _busy(scene)) continue;
-      due.add((start, scene, last.due));
+      final time = _dueNow(start, entry);
+      if (time == null) continue;
+      if (_now().difference(time.due) > grace) {
+        _handled(scene, entry, time.id, missed: true);
+      } else {
+        due.add((start, scene, time.due));
+      }
     }
     for (final (start, scene, at) in due) {
+      // A scene before this one may have taken a while to start, and
+      // the switch, the lock or the start changed meanwhile.
+      if (!_mayStart) return;
+      final entry = record.entry(scene.name);
+      if (entry == null || entry.setting != start.setting) continue;
+      final time = _dueNow(start, entry);
+      if (time == null || time.due != at) continue;
+      final missed = _now().difference(at) > grace;
+      // Written before the scene starts, so nothing runs it twice.
+      _handled(scene, entry, time.id, missed: missed);
+      if (missed || _busy(scene)) continue;
       final SceneRun run;
       try {
         run = await _start(scene);
@@ -513,6 +563,24 @@ class SceneStarter {
         run,
       );
     }
+  }
+
+  void _handled(
+    Scene scene,
+    StartEntry entry,
+    String id, {
+    required bool missed,
+  }) {
+    record.put(
+      scene.name,
+      StartEntry(
+        setting: entry.setting,
+        armed: entry.armed,
+        due: id,
+        missed: missed,
+      ),
+    );
+    record.save();
   }
 
   /// Says that [scene] started, [why], and what of it did not open.

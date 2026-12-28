@@ -25,6 +25,8 @@ class _Watson {
     DateTime? from,
     this.on = true,
     List<SceneStart> starts = const [_start],
+    this.scenes = const [_scene],
+    this.takes = Duration.zero,
     LocalTime? local,
   }) : _from = from ?? _monday8 {
     _began = async.elapsed;
@@ -36,13 +38,20 @@ class _Watson {
         // What was recorded by the time the scene starts.
         recordedFirst.add(record.entry(scene.name)?.due);
         ran.add(now());
+        names.add(scene.name);
+        // Placing windows can take a while.
+        if (takes > Duration.zero) await Future<void>.delayed(takes);
         return result;
       },
       busy: (scene) => busy,
       settle: _settle,
       local: local,
-    )..update(scenes: const [_scene], starts: starts, on: on);
+    )..update(scenes: scenes, starts: starts, on: on);
   }
+
+  final List<Scene> scenes;
+  final Duration takes;
+  final names = <String>[];
 
   final FakeAsync async;
   final StartRecord record;
@@ -78,8 +87,15 @@ class _Watson {
   }
 
   /// Runs the clock on until [time] on the day of [_from].
-  void until(int hour, [int minute = 0]) {
-    final at = DateTime(_from.year, _from.month, _from.day, hour, minute);
+  void until(int hour, [int minute = 0, int second = 0]) {
+    final at = DateTime(
+      _from.year,
+      _from.month,
+      _from.day,
+      hour,
+      minute,
+      second,
+    );
     async.elapse(at.difference(now()));
   }
 
@@ -418,6 +434,220 @@ void main() {
     });
   });
 
+  group('just after waking or unlocking', () {
+    test('a changed clock starts nothing before the lock is asked', () {
+      fakeAsync((async) {
+        final watson = _Watson(async, record: StartRecord())..begin();
+        watson.until(8, 50);
+        watson.emit(const ComputerSleeping());
+        watson.skipped += const Duration(minutes: 20);
+        // Locked as it slept, with nobody told.
+        watson.desktop.locked = true;
+        watson.emit(const ComputerWoke());
+        watson.emit(const ClockChanged());
+        async.elapse(const Duration(minutes: 1));
+        expect(watson.ran, isEmpty);
+        watson.starter.dispose();
+      });
+    });
+
+    test('nor does a timer that comes due then', () {
+      fakeAsync((async) {
+        final watson = _Watson(async, record: StartRecord())..begin();
+        watson.until(8, 59, 55);
+        watson.emit(const ComputerSleeping());
+        watson.skipped += const Duration(minutes: 5);
+        watson.desktop.locked = true;
+        watson.emit(const ComputerWoke());
+        async.elapse(const Duration(minutes: 1));
+        expect(watson.ran, isEmpty);
+        watson.starter.dispose();
+      });
+    });
+
+    test('after an unlock, the timer waits for the settle too', () {
+      fakeAsync((async) {
+        final watson = _Watson(async, record: StartRecord())..begin();
+        watson.until(8, 50);
+        watson.emit(const ScreenLocked());
+        watson.until(9, 14, 55);
+        watson.emit(const ScreenUnlocked());
+        async.elapse(const Duration(seconds: 6));
+        expect(watson.ran, isEmpty);
+        async.elapse(_settle);
+        expect(watson.ran.single, DateTime(2026, 12, 28, 9, 15, 5));
+        watson.starter.dispose();
+      });
+    });
+  });
+
+  group('two scenes due together', () {
+    const scenes = [
+      Scene(name: 'Mail', steps: ['Mail']),
+      Scene(name: 'Chat', steps: ['Chat']),
+    ];
+    const starts = [
+      SceneStart(scene: 'Mail', hour: 9, minute: 0),
+      SceneStart(scene: 'Chat', hour: 9, minute: 0),
+    ];
+
+    _Watson two(FakeAsync async, StartRecord record, {DateTime? from}) =>
+        _Watson(
+          async,
+          record: record,
+          from: from,
+          scenes: scenes,
+          starts: starts,
+          takes: const Duration(seconds: 15),
+        )..begin();
+
+    test('the second does not start once the switch is off', () {
+      fakeAsync((async) {
+        final watson = two(async, StartRecord());
+        watson.until(9);
+        async.elapse(const Duration(seconds: 5));
+        watson.starter.update(scenes: scenes, starts: starts, on: false);
+        async.elapse(const Duration(minutes: 1));
+        expect(watson.names, ['Mail']);
+        watson.starter.dispose();
+      });
+    });
+
+    test('nor once the screen is locked, and starts after the unlock', () {
+      fakeAsync((async) {
+        final watson = two(async, StartRecord());
+        watson.until(9);
+        async.elapse(const Duration(seconds: 5));
+        watson.emit(const ScreenLocked());
+        async.elapse(const Duration(minutes: 1));
+        expect(watson.names, ['Mail']);
+
+        watson.emit(const ScreenUnlocked());
+        async.elapse(const Duration(minutes: 1));
+        expect(watson.names, ['Mail', 'Chat']);
+        watson.starter.dispose();
+      });
+    });
+
+    test('the second is recorded only as it starts', () {
+      fakeAsync((async) {
+        final record = StartRecord();
+        final watson = two(async, record);
+        watson.until(9);
+        expect(watson.names, ['Mail']);
+        expect(record.entry('Chat')!.due, isNull);
+        // Watson quits while the first is starting.
+        watson.starter.dispose();
+
+        final again = two(async, record, from: DateTime(2026, 12, 28, 9, 1));
+        async.elapse(_settle);
+        expect(again.names, ['Chat']);
+        again.starter.dispose();
+      });
+    });
+  });
+
+  group('a clock put back', () {
+    // Every day, so the day before has a time too.
+    const daily = [
+      SceneStart(
+        scene: 'Work',
+        hour: 9,
+        minute: 0,
+        days: {1, 2, 3, 4, 5, 6, 7},
+      ),
+    ];
+
+    /// Started on the Thursday before, so the days before Monday's time
+    /// are armed too; left at Monday 09:20, after five runs.
+    _Watson ranMonday(FakeAsync async, StartRecord record) {
+      final watson = _Watson(
+        async,
+        record: record,
+        from: DateTime(2026, 12, 24, 8),
+        starts: daily,
+      )..begin();
+      async.elapse(const Duration(days: 4, hours: 1, minutes: 20));
+      expect(watson.ran.last, DateTime(2026, 12, 28, 9));
+      expect(watson.ran, hasLength(5));
+      return watson;
+    }
+
+    for (final (back, words) in [
+      (const Duration(hours: 2), 'two hours'),
+      (const Duration(days: 1), 'a day'),
+    ]) {
+      test('$words and right again runs nothing twice, nor shows missed', () {
+        fakeAsync((async) {
+          final record = StartRecord();
+          final watson = ranMonday(async, record);
+
+          watson.skipped -= back;
+          watson.emit(const ClockChanged());
+          async.elapse(const Duration(minutes: 1));
+          watson.skipped += back;
+          watson.emit(const ClockChanged());
+          async.elapse(const Duration(minutes: 1));
+          expect(watson.ran, hasLength(5));
+          expect(record.entry('Work')!.missedWords, isNull);
+          expect(record.entry('Work')!.due, '2026-12-28 09:00');
+          watson.starter.dispose();
+        });
+      });
+    }
+
+    test('nor after Watson starts again', () {
+      fakeAsync((async) {
+        final record = StartRecord();
+        ranMonday(async, record).starter.dispose();
+        // Started again with the clock a day behind.
+        final again = _Watson(
+          async,
+          record: record,
+          from: DateTime(2026, 12, 27, 9, 20),
+          starts: daily,
+        )..begin();
+        async.elapse(const Duration(hours: 1));
+        expect(again.ran, isEmpty);
+        expect(record.entry('Work')!.missedWords, isNull);
+        again.starter.dispose();
+      });
+    });
+
+    test('from far ahead does not hold the starts back till then', () {
+      fakeAsync((async) {
+        final watson = _Watson(async, record: StartRecord(), starts: daily)
+          ..begin();
+        // The clock is a week ahead for a while, then put right.
+        watson.skipped += const Duration(days: 7);
+        watson.emit(const ClockChanged());
+        async.elapse(const Duration(minutes: 65));
+        expect(watson.ran.single, DateTime(2027, 1, 4, 9));
+        watson.skipped -= const Duration(days: 7);
+        watson.emit(const ClockChanged());
+        async.elapse(const Duration(days: 1));
+        expect(watson.ran.last, DateTime(2026, 12, 29, 9));
+        watson.starter.dispose();
+      });
+    });
+  });
+
+  test('nothing starts while the computer sleeps', () {
+    fakeAsync((async) {
+      final watson = _Watson(async, record: StartRecord())..begin();
+      watson.until(8, 59);
+      // Timers can still fire while the computer sleeps.
+      watson.emit(const ComputerSleeping());
+      watson.until(9, 1);
+      expect(watson.ran, isEmpty);
+
+      watson.emit(const ComputerWoke());
+      async.elapse(_settle);
+      expect(watson.ran.single, DateTime(2026, 12, 28, 9, 1, 10));
+      watson.starter.dispose();
+    });
+  });
+
   test('lines that did not open are counted in the notification', () {
     fakeAsync((async) {
       final watson = _Watson(async, record: StartRecord())..begin();
@@ -459,6 +689,11 @@ void main() {
     expect(read.onSince, _monday8);
     expect(read.entry('Work')!.due, '2026-12-28 09:00');
     expect(read.entry('work')!.setting, _start.setting);
+
+    // Written beside and renamed, so nothing is left beside it.
+    expect(folder.listSync().map((e) => e.uri.pathSegments.last), [
+      'scene-starts.json',
+    ]);
 
     // A file that cannot be read is begun afresh.
     file.writeAsStringSync('{not json');
