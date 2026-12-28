@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/emoji/emoji_table.dart';
+import 'package:watson/platform/platform.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
 import 'package:watson/state/providers.dart';
@@ -137,6 +138,52 @@ void main() {
     controller().setQuery('arrow');
     controller().move(-1, wrap: true);
     expect(state().selected, state().results.length - 1);
+  });
+
+  test('with the web search not offered, a symbol that moves up into '
+      'the place of a row that went is not chosen', () async {
+    await start();
+    container.read(settingsProvider.notifier).setWebOffer(false);
+    fakes.switcher.open = [
+      const OpenWindow(id: 1, title: 'Euro prices', program: 'X', path: ''),
+    ];
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    await pumpEventQueue();
+    controller().setQuery('euro');
+    expect(state().selectedResult!.title, 'Euro prices');
+
+    // The window closed before Watson looked again.
+    fakes.switcher.open = [];
+    fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+    controller().setQuery('euro');
+    await pumpEventQueue();
+
+    expect(state().results.first.emoji, '€');
+    expect(state().selectedResult, isNull);
+    await controller().openSelected();
+    expect(fakes.clipboard.copied, isEmpty);
+  });
+
+  test('with the web search not offered, files found later go into the '
+      'list and leave a chosen symbol chosen', () async {
+    for (final choose in [false, true]) {
+      await start();
+      container.read(settingsProvider.notifier).setWebOffer(false);
+      fakes.window.emit(const BarShown(nativeMs: 0, tookFocus: true));
+      await pumpEventQueue();
+      controller().setQuery('euro');
+      if (choose) controller().move(1);
+      expect(state().selectedResult?.emoji, choose ? '€' : null);
+
+      fakes.files.files = [r'C:\d\euro.txt'];
+      await controller().scanFiles();
+      await pumpEventQueue();
+
+      // The file is listed above the symbols even with none chosen.
+      expect(state().results.first.title, 'euro.txt', reason: '$choose');
+      final chosen = state().selectedResult!;
+      expect(chosen.emoji ?? chosen.title, choose ? '€' : 'euro.txt');
+    }
   });
 
   test('what is pasted often comes first', () async {

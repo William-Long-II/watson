@@ -15,7 +15,9 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   with the closing colon chat apps use, is `:heart`. A word typed
   without `:`, such as `arrow`, `euro` or `clock`, lists symbols too,
   but always under everything else and the web search, so Enter does
-  what it did before. Enter pastes the one chosen into
+  what it did before. With the web search turned off, such a word
+  that finds only symbols starts with none chosen: press Down to pick
+  one. Enter pastes the one chosen into
   the app you were in. Names are in English; skin tones and the
   newest emoji are not listed yet
 - Scenes that open the apps, folders and pages for a piece of work,
