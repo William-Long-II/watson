@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-27
+
 ### Added
 
 - **Ask an AI (#192)** - Type `ai`, a space and a question, then
