@@ -112,6 +112,33 @@ void main() {
     expect(state().selectedResult!.emoji, '€');
   });
 
+  test('with the web search not offered and only symbols found, Enter '
+      'pastes nothing until one is chosen', () async {
+    await start();
+    container.read(settingsProvider.notifier).setWebOffer(false);
+
+    controller().setQuery('euro');
+    final rows = state().results;
+    expect(rows, isNotEmpty);
+    expect(rows.every((r) => r.kind == ResultKind.emoji), isTrue);
+    expect(state().selectedResult, isNull);
+    await controller().openSelected();
+    expect(fakes.clipboard.copied, isEmpty);
+    expect(fakes.window.pastes, 0);
+
+    // Down chooses the first; then Enter pastes it.
+    controller().move(1);
+    expect(state().selectedResult!.emoji, '€');
+    await controller().openSelected();
+    expect(fakes.clipboard.copied, ['€']);
+    expect(fakes.window.pastes, 1);
+
+    // Up from none goes round to the last.
+    controller().setQuery('arrow');
+    controller().move(-1, wrap: true);
+    expect(state().selected, state().results.length - 1);
+  });
+
   test('what is pasted often comes first', () async {
     await start();
     controller().setQuery(':thumbs');

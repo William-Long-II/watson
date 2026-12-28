@@ -175,9 +175,11 @@ class _BarState extends ConsumerState<Bar> with SingleTickerProviderStateMixin {
     final title = state.selectedResult?.title;
     announce(
       context,
-      title == null
+      title != null
+          ? '$title, ${state.selected + 1} of ${state.results.length}'
+          : state.results.isEmpty
           ? 'No results'
-          : '$title, ${state.selected + 1} of ${state.results.length}',
+          : '${state.results.length} results, none chosen',
     );
   }
 
