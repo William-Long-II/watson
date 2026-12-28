@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watson/emoji/emoji_table.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/search/result.dart';
 import 'package:watson/state/bar_controller.dart';
@@ -187,8 +188,10 @@ void main() {
     List<String> shown() => [for (final r in state().results) r.title];
 
     setUp(() async {
+      // No symbols, so the files found later come last.
       fakes = Fakes(apps: ['Notepad', 'Notes'])
-        ..files.files = ['$docs\\notes.txt', '$docs\\Notebooks\\'];
+        ..files.files = ['$docs\\notes.txt', '$docs\\Notebooks\\']
+        ..emoji = EmojiTable.empty;
       container = ProviderContainer(
         overrides: [
           ...fakes.overrides,

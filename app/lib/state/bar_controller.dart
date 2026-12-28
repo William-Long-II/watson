@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calc/expression.dart';
 import '../clipboard/unrecorded_apps.dart';
+import '../emoji/emoji_source.dart';
 import '../files/file_catalog.dart';
 import '../files/folder_watch.dart';
 import '../notes/note_store.dart';
@@ -104,7 +105,9 @@ class BarState {
   /// the arrow keys move through.
   final List<SearchResult> results;
 
-  /// Index into [results] of the highlighted row.
+  /// Index into [results] of the highlighted row, or -1 when none is:
+  /// a word typed without `:` whose first row is a symbol, so Enter
+  /// pastes nothing until a row is chosen.
   final int selected;
 
   /// True until the first scan of the sources finishes.
@@ -143,7 +146,7 @@ class BarState {
   static const _keep = Object();
 
   SearchResult? get selectedResult =>
-      selected < results.length ? results[selected] : null;
+      selected >= 0 && selected < results.length ? results[selected] : null;
 
   BarState copyWith({
     String? query,
@@ -621,8 +624,8 @@ class BarController extends Notifier<BarState> {
   /// Puts what was just found into the list on screen, unless the user
   /// has already moved down it.
   void _showChange() {
-    if (state.visible && state.page == BarPage.search && state.selected == 0) {
-      _search(state.query);
+    if (state.visible && state.page == BarPage.search && state.selected <= 0) {
+      _search(state.query, keep: state.selected);
     }
   }
 
@@ -673,8 +676,8 @@ class BarController extends Notifier<BarState> {
     if (listed) runs.forgetGone(source.known, mark: mark);
     // Typed before the answer came: show it, unless the user has
     // already moved down the list.
-    if (state.query.trim().isNotEmpty && state.selected == 0) {
-      _search(state.query);
+    if (state.query.trim().isNotEmpty && state.selected <= 0) {
+      _search(state.query, keep: state.selected);
     }
     _loadUnseen(source.iconPaths);
   }
@@ -684,8 +687,8 @@ class BarController extends Notifier<BarState> {
   Future<void> _lookAtOutputs() async {
     await ref.read(soundOutputsProvider).look();
     if (!ref.mounted) return;
-    if (state.query.trim().isNotEmpty && state.selected == 0) {
-      _search(state.query);
+    if (state.query.trim().isNotEmpty && state.selected <= 0) {
+      _search(state.query, keep: state.selected);
     }
   }
 
@@ -772,9 +775,12 @@ class BarController extends Notifier<BarState> {
   void move(int delta, {bool wrap = false}) {
     final count = state.results.length;
     if (count == 0) return;
+    // With none highlighted, down goes to the first row, up to the
+    // last (with [wrap]) or the first.
+    final from = state.selected < 0 && delta < 0 ? 0 : state.selected;
     final next = wrap
-        ? (state.selected + delta) % count
-        : (state.selected + delta).clamp(0, count - 1);
+        ? (from + delta) % count
+        : (from + delta).clamp(0, count - 1);
     state = state.copyWith(selected: next);
   }
 
@@ -1282,7 +1288,7 @@ class BarController extends Notifier<BarState> {
   void _searchAgain(String query) {
     if (state.query != query) return;
     final kept = state.selectedResult?.id.startsWith(keptRowPrefix) ?? false;
-    _search(query, keep: kept ? 0 : state.selected);
+    _search(query, keep: kept ? null : state.selected);
   }
 
   /// Loads the icons of rows a script has just given.
@@ -1400,9 +1406,19 @@ class BarController extends Notifier<BarState> {
     unawaited(asked);
   }
 
+  /// Whether [sections] start with a symbol a plain word found: only
+  /// `:` and a name may put one where Enter pastes it.
+  static bool _symbolFirst(String query, List<ResultSection> sections) {
+    final words = query.trimLeft();
+    return words.isNotEmpty &&
+        !words.startsWith(EmojiSource.mark) &&
+        sections.firstOrNull?.results.firstOrNull?.kind == ResultKind.emoji;
+  }
+
   /// Shows what [query] finds, with the highlight on the row at [keep]
-  /// if there is one, else on the first.
-  void _search(String query, {int keep = 0}) {
+  /// if there is one, else on the first, unless that is a symbol found
+  /// by a word typed without `:`: then on none.
+  void _search(String query, {int? keep}) {
     if (state.filling case final filling?) {
       state = state.copyWith(
         query: query,
@@ -1421,7 +1437,11 @@ class BarController extends Notifier<BarState> {
     state = state.copyWith(
       query: query,
       sections: sections,
-      selected: keep < count ? keep : 0,
+      selected: keep != null && keep >= 0 && keep < count
+          ? keep
+          : _symbolFirst(query, sections)
+          ? -1
+          : 0,
     );
     unawaited(_runScript());
     unawaited(_findFiles());

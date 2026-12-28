@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
@@ -15,6 +16,8 @@ import '../calc/zones.dart';
 import '../clipboard/clipboard_history.dart';
 import '../commands/commands_source.dart';
 import '../commands/sound_outputs.dart';
+import '../emoji/emoji_source.dart';
+import '../emoji/emoji_table.dart';
 import '../files/files_source.dart';
 import '../files/folder_watch.dart';
 import '../files/recent_files.dart';
@@ -199,6 +202,18 @@ class LastAnswer {
 final zoneDataProvider = Provider<ZoneData>(
   (ref) => throw UnimplementedError('zoneDataProvider has no override'),
 );
+
+/// The emoji and symbols, read from the app's assets once and kept for
+/// as long as Watson runs; empty until read, or if they cannot be.
+final emojiTableProvider = FutureProvider<EmojiTable>((ref) async {
+  try {
+    return EmojiTable.parse(await rootBundle.loadString(emojiTableAsset));
+  } on Object {
+    return EmojiTable.empty;
+  }
+});
+
+const emojiTableAsset = 'assets/emoji/table.txt';
 
 final currencyRatesProvider = Provider<CurrencyRates>(
   (ref) => throw UnimplementedError('currencyRatesProvider has no override'),
@@ -483,6 +498,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
         ref.watch(settingsProvider.select((s) => s.snippets)),
         keyword: keywords[Keyword.snippets],
       ),
+      EmojiSource(ref.watch(emojiTableProvider).value ?? EmojiTable.empty),
       ScenesSource(
         ref.watch(settingsProvider.select((s) => s.scenes)),
         keyword: keywords[Keyword.scenes],

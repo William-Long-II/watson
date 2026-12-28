@@ -370,14 +370,24 @@ void main() {
 
       controller().setQuery('note');
 
-      // "New Note", one of Watson's own commands, matches as well.
+      // "New Note", one of Watson's own commands, matches as well, and
+      // the musical symbols last.
       expect(
         [for (final section in state().sections) section.title],
-        ['Apps', 'Watson', 'Files'],
+        ['Apps', 'Watson', 'Files', 'Emoji and symbols'],
       );
       expect(
         [for (final result in state().results) result.title],
-        ['Notepad', 'New Note', 'Notebooks', 'notes.txt'],
+        [
+          'Notepad',
+          'New Note',
+          'Notebooks',
+          'notes.txt',
+          // Musical symbols, known by "note".
+          'eighth note',
+          'flat',
+          'sharp',
+        ],
       );
     });
 

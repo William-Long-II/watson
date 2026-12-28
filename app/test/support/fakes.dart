@@ -13,6 +13,7 @@ import 'package:watson/calc/zones.dart';
 import 'package:watson/apps/apps_source.dart';
 import 'package:watson/ask/asker.dart';
 import 'package:watson/clipboard/clipboard_history.dart';
+import 'package:watson/emoji/emoji_table.dart';
 import 'package:watson/files/files_source.dart';
 import 'package:watson/files/folder_watch.dart';
 import 'package:watson/notes/note_store.dart';
@@ -754,6 +755,9 @@ class Fakes {
   DateOrder dateOrder = DateOrder.dayMonthYear;
 
   final zones = FakeZoneData();
+
+  /// The emoji and symbols the bar finds: those Watson ships.
+  EmojiTable emoji = shippedEmoji;
   final clipboard = FakeClipboard();
   final icons = FakeIconSource();
   final signIn = FakeSignInLaunch();
@@ -823,6 +827,7 @@ class Fakes {
     screenCountProvider.overrideWithValue(() => screens),
     dateOrderProvider.overrideWithValue(dateOrder),
     zoneDataProvider.overrideWithValue(zones),
+    emojiTableProvider.overrideWith((ref) async => emoji),
     clipboardProvider.overrideWithValue(clipboard),
     iconSourceProvider.overrideWithValue(icons),
     iconStoreProvider.overrideWithValue(iconStore),
@@ -942,3 +947,6 @@ class FakeAsker implements Asker {
     return answering!.stream;
   }
 }
+
+/// The emoji table Watson ships, read once for every test.
+final shippedEmoji = EmojiTable.parse(File(emojiTableAsset).readAsStringSync());
