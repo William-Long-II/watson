@@ -15,28 +15,32 @@
 // their keywords are typed in any app (lib/snippets/snippet_typer.dart).
 //
 // Each key pressed in another app is passed on to Dart over the
-// `watson/keys` channel as it comes and is not kept here. Keys are not
-// passed on while a password box or other secure field has the
-// keyboard, nor while Watson's own window has it, nor when another
-// program sent them.
+// `watson/keys` channel as it comes and is not kept here. Keys are
+// passed on only while the field with the keyboard is known to be a
+// text box that is not a password box: not while a password box or
+// other secure field has it, nor a field Windows cannot say anything
+// sure about, nor Watson's own window, nor when another program sent
+// the keys.
 class KeyWatch {
  public:
   explicit KeyWatch(flutter::BinaryMessenger* messenger);
   ~KeyWatch();
 
  private:
+  using Result = flutter::MethodResult<flutter::EncodableValue>;
+
   bool Start();
   void Stop();
   // Takes back `erase` characters and types `text`, unless a key came
-  // after the one numbered `after` or a secure field has the keyboard.
-  bool Replace(int64_t after, int erase, const std::wstring& text);
-  // Runs on the window's thread: passes a key on to Dart.
+  // after the one numbered `after` or the field with the keyboard is
+  // not known to be a plain text box. Answers `result` later: the
+  // field is looked at again first, which asks its app.
+  void Replace(int64_t after, int erase, const std::wstring& text,
+               std::unique_ptr<Result> result);
+  // Runs on the window's thread: passes a key on to Dart, or answers a
+  // replacement.
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam,
                                      LPARAM lparam);
-
-  // The thread that looks at each field as it gets the keyboard, which
-  // asks other apps and so may be slow.
-  void RunFocus();
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   // A message-only window on Flutter's thread, where keys are posted.
@@ -44,9 +48,7 @@ class KeyWatch {
   // The keyboard and mouse hooks' thread. It does nothing slow, as
   // Windows drops a hook that keeps the keyboard waiting.
   std::thread hooks_;
-  std::thread focus_;
   std::atomic<DWORD> hooks_id_{0};
-  std::atomic<DWORD> focus_id_{0};
 };
 
 #endif  // RUNNER_KEY_WATCH_H_

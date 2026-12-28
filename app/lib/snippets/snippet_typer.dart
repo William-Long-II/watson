@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../platform/platform.dart';
 import 'snippet.dart';
 import 'typed_snippets.dart';
@@ -21,6 +23,11 @@ class SnippetTyper {
   TypedSnippets _matcher = TypedSnippets(prefix: '', snippets: const []);
   StreamSubscription<TypedKey>? _keys;
   bool _watching = false;
+  bool _disposed = false;
+
+  /// Whether the keyboard could not be watched when that was last asked
+  /// for, so Settings can say so.
+  final failed = ValueNotifier<bool>(false);
 
   /// Takes the user's settings; called with each change to them.
   void update({
@@ -38,7 +45,13 @@ class SnippetTyper {
       unawaited(_keys?.cancel());
       _keys = null;
     }
-    unawaited(_watch.watch(watching));
+    unawaited(_turn(watching));
+  }
+
+  Future<void> _turn(bool on) async {
+    final started = await _watch.watch(on);
+    // Only the latest ask counts.
+    if (!_disposed && on == _watching) failed.value = on && !started;
   }
 
   void _onKey(TypedKey key) {
@@ -83,5 +96,7 @@ class SnippetTyper {
     _keys = null;
     if (_watching) unawaited(_watch.watch(false));
     _watching = false;
+    _disposed = true;
+    failed.dispose();
   }
 }

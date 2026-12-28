@@ -171,8 +171,18 @@ class FakeClipboard implements TextClipboard {
   /// What [read] finds.
   String? text;
 
+  /// When set, each read fails.
+  bool readFails = false;
+
+  /// When set, each read waits until it completes.
+  Completer<void>? readHold;
+
   @override
-  Future<String?> read() async => text;
+  Future<String?> read() async {
+    await readHold?.future;
+    if (readFails) throw Exception('clipboard-unreadable');
+    return text;
+  }
 
   final copiedImages = <String>[];
   final copiedFiles = <List<String>>[];
@@ -906,8 +916,9 @@ class FakeKeyWatch implements KeyWatch {
   /// What it was asked to replace.
   final replaced = <({int after, int erase, String text})>[];
 
-  /// What each replacement answers.
+  /// What each replacement answers, and what turning it on does.
   bool replaces = true;
+  bool starts = true;
   int _number = 0;
 
   /// Types each character of [text] as one key.
@@ -933,8 +944,8 @@ class FakeKeyWatch implements KeyWatch {
   @override
   Future<bool> watch(bool on) async {
     asked.add(on);
-    watching = on;
-    return true;
+    watching = on && starts;
+    return !on || starts;
   }
 
   @override

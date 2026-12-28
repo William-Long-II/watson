@@ -93,6 +93,9 @@ class TypedSnippets {
           after: character,
         );
         reset();
+        // It is typed again after the snippet, so may start the next
+        // keyword.
+        _typed.add(character);
         return match;
       }
     }

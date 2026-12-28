@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:watson/platform/platform.dart';
 import 'package:watson/snippets/snippet.dart';
 import 'package:watson/snippets/typed_snippets.dart';
 import 'package:watson/state/bar_controller.dart';
+import 'package:watson/state/providers.dart';
 import 'package:watson/state/settings.dart';
 import 'package:watson/state/settings_file.dart';
 import 'package:watson/state/settings_sync.dart';
@@ -64,6 +67,20 @@ void main() {
       expect(longer.snippet, sig2);
       expect(longer.erase, 5);
       expect(longer.after, '');
+    });
+
+    test('the character that decides can start the next keyword', () {
+      final typed = TypedSnippets(prefix: ';', snippets: [sig, sig2]);
+      expect(type(typed, ';sig;sig '), hasLength(2));
+    });
+
+    test('of two keywords typed at once, the longer is matched', () {
+      const x = Snippet(name: 'X', keyword: 'x', text: 'ex');
+      const ax = Snippet(name: 'AX', keyword: 'a;x', text: 'a and ex');
+      final typed = TypedSnippets(prefix: ';', snippets: [x, ax]);
+      final match = type(typed, ';a;x').single;
+      expect(match.snippet, ax);
+      expect(match.erase, 4);
     });
 
     test('Backspace takes back the last character typed', () {
@@ -259,6 +276,64 @@ void main() {
       expect(fakes.keyWatch!.replaced.single.text, '2026-03-07 copied');
     });
 
+    test(
+      'a clipboard that cannot be read is left out, as in the bar',
+      () async {
+        final fakes = await start(
+          snippets: const [
+            Snippet(name: 'Dated', keyword: 'd', text: '{date} {clipboard}'),
+          ],
+        );
+        fakes.clipboard.readFails = true;
+        fakes.keyWatch!.type(';d');
+        await pumpEventQueue();
+        expect(fakes.keyWatch!.replaced.single.text, '2026-03-07 ');
+      },
+    );
+
+    test('a keyword is not replaced once the switch is turned off while the '
+        'clipboard is read', () async {
+      final fakes = await start(
+        snippets: const [
+          Snippet(name: 'Pasted', keyword: 'p', text: '{clipboard}'),
+        ],
+      );
+      final hold = fakes.clipboard.readHold = Completer<void>();
+      fakes.keyWatch!.type(';p');
+      await pumpEventQueue();
+      container.read(settingsProvider.notifier).setTypedSnippets(false);
+      hold.complete();
+      await pumpEventQueue();
+      expect(fakes.keyWatch!.replaced, isEmpty);
+    });
+
+    test('the keyboard is no longer watched once Watson closes', () async {
+      final fakes = await start();
+      expect(fakes.keyWatch!.watching, isTrue);
+      container.dispose();
+      expect(fakes.keyWatch!.asked.last, isFalse);
+      expect(fakes.keyWatch!.watching, isFalse);
+    });
+
+    test(
+      'a watch that cannot start is told of, until it is turned off',
+      () async {
+        final fakes = Fakes()..keyWatch = (FakeKeyWatch()..starts = false);
+        fakes.settings.write(
+          const Settings(webOffer: false, snippets: [sig], typedSnippets: true),
+        );
+        container = ProviderContainer(overrides: fakes.overrides);
+        addTearDown(container.dispose);
+        await container.read(barControllerProvider.notifier).start();
+        await pumpEventQueue();
+        final typer = container.read(snippetTyperProvider)!;
+        expect(typer.failed.value, isTrue);
+        container.read(settingsProvider.notifier).setTypedSnippets(false);
+        await pumpEventQueue();
+        expect(typer.failed.value, isFalse);
+      },
+    );
+
     test('a reset from the runner stops a keyword typed across it', () async {
       final fakes = await start(snippets: const [sig]);
       fakes.keyWatch!.type(';si');
@@ -363,10 +438,38 @@ void main() {
         ])
         ..setTypedSnippets(true);
       await tester.pumpAndSettle();
+      final remark = find.text(
+        'Asks for something first, so it expands from the bar alone.',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('snippet-Reply')),
+          matching: remark,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('snippet-Signature')),
+          matching: remark,
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('when the keyboard cannot be watched, the switch says so', (
+      tester,
+    ) async {
+      final fakes = await pumpSnippets(tester);
+      fakes.keyWatch!.starts = false;
+      container.read(settingsProvider.notifier)
+        ..setSnippets([sig])
+        ..setTypedSnippets(true);
+      await tester.pumpAndSettle();
       expect(
         find.text(
-          'Asks for something first, so it expands from the bar '
-          'alone.',
+          'Watson could not watch the keyboard. Turn this off and on again '
+          'to try once more.',
         ),
         findsOneWidget,
       );

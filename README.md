@@ -12,10 +12,16 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
 - Snippets that expand as you type them, on Windows for now: turn on
   "Expand snippets as you type them" under Snippets in Settings, and
   `;` and a snippet's keyword, such as `;sig`, typed in any app is
-  replaced by the snippet. The prefix can be changed there. Password
-  boxes and other secure fields are left alone, as are snippets that
-  ask for something with `{input:Name}`, and keys sent by other
-  programs. Watson keeps only the last few characters typed, enough
+  replaced by the snippet. The prefix can be changed there. It works
+  only in boxes that tell Windows they are text boxes and not
+  password boxes: password boxes and other secure fields are left
+  alone, and so is anything Windows can't say for sure, such as a
+  page still opening, or a search box that moves a highlight through
+  its suggestions as you type. Snippets that ask for something with
+  `{input:Name}` are left alone too, as are keys sent by other
+  programs. A line break in a snippet is typed as Enter, so in a chat
+  app where Enter sends, a two-line snippet sends its first line by
+  itself. Watson keeps only the last few characters typed, enough
   to match the longest keyword, in memory, and forgets them when you
   click, press an arrow key or a shortcut, or move to another field;
   nothing typed is written anywhere. The switch is set on each

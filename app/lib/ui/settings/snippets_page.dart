@@ -17,6 +17,9 @@ class SnippetsPage extends ConsumerStatefulWidget {
 }
 
 class _SnippetsPageState extends ConsumerState<SnippetsPage> {
+  /// Where the keyboard is not watched, it never failed to be.
+  static final _neverFailed = ValueNotifier<bool>(false);
+
   final _keyword = TextEditingController();
   final _name = TextEditingController();
   final _text = TextEditingController();
@@ -115,6 +118,7 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     final typing =
         canType && ref.watch(settingsProvider.select((s) => s.typedSnippets));
     final prefix = ref.watch(settingsProvider.select((s) => s.snippetPrefix));
+    final typer = canType ? ref.watch(snippetTyperProvider) : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,20 +127,27 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
           SettingsGroup(
             title: 'Expand as you type',
             children: [
-              SettingsRow(
-                title: 'Expand snippets as you type them',
-                detail:
-                    'In any app, typing $prefix and a keyword puts the '
-                    'snippet in its place. Password boxes are left alone.',
-                remark: typing && !snippets.any(typesItself)
-                    ? 'Give a snippet a keyword below to start.'
-                    : null,
-                control: SettingsSwitch(
-                  label: 'Expand snippets as you type them',
-                  value: typing,
-                  onChanged: ref
-                      .read(settingsProvider.notifier)
-                      .setTypedSnippets,
+              ValueListenableBuilder<bool>(
+                valueListenable: typer?.failed ?? _neverFailed,
+                builder: (context, failedToWatch, _) => SettingsRow(
+                  title: 'Expand snippets as you type them',
+                  detail:
+                      'In any app, typing $prefix and a keyword puts the '
+                      'snippet in its place. Password boxes are left alone.',
+                  remark: typing && !snippets.any(typesItself)
+                      ? 'Give a snippet a keyword below to start.'
+                      : null,
+                  note: typing && failedToWatch
+                      ? 'Watson could not watch the keyboard. Turn this off '
+                            'and on again to try once more.'
+                      : null,
+                  control: SettingsSwitch(
+                    label: 'Expand snippets as you type them',
+                    value: typing,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setTypedSnippets,
+                  ),
                 ),
               ),
               SettingsRow(
