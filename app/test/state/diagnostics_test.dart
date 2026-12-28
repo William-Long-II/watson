@@ -238,6 +238,8 @@ void main() {
       'browserTabs',
       'bookmarks',
       'browserHistory',
+      'askAi',
+      'askService',
       'keywords',
       'welcomed',
       'fileFolders',

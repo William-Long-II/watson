@@ -63,6 +63,9 @@ class SettingsSync {
     'clipboardHistory',
     'clipboardImages',
     'clipboardFiles',
+    // Asking an AI sends what is typed away: it is turned on for each
+    // computer by itself, as its key is kept on each by itself.
+    'askAi',
   };
 
   /// Keys of the file that are not settings.

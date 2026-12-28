@@ -22,6 +22,15 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   before, and a browser window with more than one tab, is left alone
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
+- Ask an AI, off until you turn it on in Settings and add your own
+  key for Claude (Anthropic), ChatGPT (OpenAI) or Gemini (Google):
+  `ai` and a question, then Enter. Only the question is sent, with a
+  short instruction to answer briefly, and only when you press Enter;
+  the service bills your account and its own rules on data apply. The
+  key is kept in Credential Manager, the Keychain or your keyring
+  (GNOME Keyring or KWallet), on that computer alone: never in
+  Watson's files, an export or the sync folder. A Linux with no
+  keyring cannot keep one
 
 ## Keys
 

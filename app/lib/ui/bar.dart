@@ -694,6 +694,11 @@ class ResultRow extends StatelessWidget {
                       size: Metrics.iconSize - 2,
                       color: palette.dim,
                     ),
+                    ResultKind.ask => Icon(
+                      Icons.auto_awesome_outlined,
+                      size: Metrics.iconSize - 2,
+                      color: palette.dim,
+                    ),
                     ResultKind.tab => Icon(
                       Icons.tab_rounded,
                       size: Metrics.iconSize - 2,

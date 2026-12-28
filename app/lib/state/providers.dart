@@ -4,6 +4,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../apps/apps_source.dart';
+import '../ask/ask_source.dart';
+import '../ask/asker.dart';
 import '../browsers/browser_profiles.dart';
 import '../browsers/browsers_source.dart';
 import '../calc/calculator_source.dart';
@@ -234,6 +236,55 @@ final scriptPauseProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 200),
 );
 
+/// Sends questions to the AI the user chose.
+final askerProvider = Provider<Asker>(
+  (ref) => throw UnimplementedError('askerProvider has no override'),
+);
+
+/// The key kept for each AI service; null when there is none, or it
+/// cannot be read. Read again once a key is saved or removed.
+final savedKeyProvider = FutureProvider.family<String?, AiService>((
+  ref,
+  service,
+) async {
+  try {
+    final key = await ref.watch(keyStoreProvider).read(service.keyName);
+    return key == null || key.isEmpty ? null : key;
+  } on Exception {
+    return null;
+  }
+});
+
+/// The user's key for the AI service chosen, with that service; null
+/// while asking is off, or there is none.
+final askKeyProvider = FutureProvider<AskKey?>((ref) async {
+  final on = ref.watch(settingsProvider.select((s) => s.askAi));
+  final service = ref.watch(settingsProvider.select((s) => s.askService));
+  if (!on) return null;
+  final key = await ref.watch(savedKeyProvider(service).future);
+  return key == null ? null : (service: service, key: key);
+});
+
+typedef AskKey = ({AiService service, String key});
+
+final askSourceProvider = Provider<AskSource>(
+  (ref) => AskSource(ref.watch(askerProvider)),
+);
+
+/// The Settings section to open at, once; see `BarController.openSettings`.
+final settingsOpenAtProvider = Provider((ref) => SettingsOpenAt());
+
+class SettingsOpenAt {
+  /// The name of the section, taken by the Settings page as it opens.
+  String? section;
+
+  String? take() {
+    final taken = section;
+    section = null;
+    return taken;
+  }
+}
+
 final timingsProvider = Provider<Timings>((ref) => const Timings.off());
 
 final appsSourceProvider = Provider<AppsSource>(
@@ -315,6 +366,21 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
     ..history = ref.watch(settingsProvider.select((s) => s.browserHistory));
   final scripts = ref.watch(scriptsSourceProvider)
     ..commands = ref.watch(settingsProvider.select((s) => s.scripts));
+  final askOn = ref.watch(settingsProvider.select((s) => s.askAi));
+  final askService = ref.watch(settingsProvider.select((s) => s.askService));
+  // While the key is read again, the last one read is still given: it
+  // is used only for the service it belongs to, and only while on.
+  final askKey = switch (ref.watch(askKeyProvider).value) {
+    (:final service, :final key) when askOn && service == askService => key,
+    _ => null,
+  };
+  final ask = ref.watch(askSourceProvider)
+    ..keyword = keywords[Keyword.ask]
+    ..service = askService
+    ..model = ref.watch(settingsProvider.select((s) => s.askModelOrStandard))
+    ..key = askKey;
+  // Turned off, or its key removed, while a question was on its way.
+  if (askKey == null) ask.cancel();
   return SearchEngine(
     [
       CalculatorSource(
@@ -327,6 +393,7 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
             : null,
       ),
       scripts,
+      if (askKey != null) ask,
       if (ref.watch(settingsProvider.select((s) => s.clipboardHistory)))
         ClipboardSource(
           ref.watch(clipboardHistoryProvider),

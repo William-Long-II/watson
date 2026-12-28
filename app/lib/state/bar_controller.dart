@@ -328,6 +328,15 @@ class BarController extends Notifier<BarState> {
         ref.read(clipboardHistoryProvider).clear();
       }
     });
+    // A key read, or gone, changes what typing the keyword offers.
+    ref.listen(askKeyProvider, (_, _) {
+      // Once the engine has been told of it too.
+      scheduleMicrotask(() {
+        if (ref.mounted && state.page == BarPage.search) {
+          _searchAgain(state.query);
+        }
+      });
+    });
     ref.listen(settingsProvider.select((s) => s.files), (_, _) => scanFiles());
     ref.listen(settingsProvider.select((s) => s.openWindows), (_, find) {
       if (!find) ref.read(windowsSourceProvider).forget();
@@ -825,6 +834,8 @@ class BarController extends Notifier<BarState> {
         return _search(query);
       case RunScript():
         return _enterScript(action);
+      case AskAi(:final words):
+        return _ask(words);
       case CloseScene(:final scene):
         return _closeScene(scene);
       case PinCopy(:final entry):
@@ -861,6 +872,9 @@ class BarController extends Notifier<BarState> {
       case RunCommand(command: BarCommand.settings):
         _search('');
         return openSettings();
+      case RunCommand(command: BarCommand.askSettings):
+        _search('');
+        return openSettings(at: 'ask');
       // Before the bar goes: only the app with the keyboard may hand it
       // to a window of its choosing.
       case FocusWindow(:final id):
@@ -929,7 +943,9 @@ class BarController extends Notifier<BarState> {
     _search(state.query);
   }
 
-  void openSettings() {
+  /// [at] names the section to open at; see `SettingsSection`.
+  void openSettings({String? at}) {
+    ref.read(settingsOpenAtProvider).section = at;
     _leaveNote();
     state = state.copyWith(page: BarPage.settings);
   }
@@ -1337,6 +1353,22 @@ class BarController extends Notifier<BarState> {
     // The search finds what the rows name, icons included; the rows it
     // printed a line at a time stay put as it ends.
     _searchAgain(state.query);
+  }
+
+  /// Sends [words] to the AI chosen in Settings, showing the answer as
+  /// it comes while the same words stay typed. Not waited for: the bar
+  /// stays free while the answer is written.
+  void _ask(String words) {
+    final asked = ref
+        .read(askSourceProvider)
+        .enter(
+          words,
+          onMore: () {
+            if (ref.mounted) _searchAgain(state.query);
+          },
+        );
+    _search(state.query);
+    unawaited(asked);
   }
 
   /// Shows what [query] finds, with the highlight on the row at [keep]

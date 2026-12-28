@@ -16,6 +16,7 @@ import '../../search/keywords.dart';
 import '../theme.dart';
 import '../words.dart';
 import '../../state/custom_scheme.dart';
+import 'ask_page.dart';
 import 'colours_editor.dart';
 import 'controls.dart';
 import 'files_page.dart';
@@ -69,6 +70,13 @@ enum SettingsSection {
     'Scripts of your own, each run by a keyword. Type the keyword, a '
         'space and some words; what the script prints becomes the list.',
   ),
+  ask(
+    'Ask an AI',
+    Icons.auto_awesome_outlined,
+    'Type {ask}, a space and a question, then Enter: the answer comes '
+        'into the bar, to paste, copy or keep in a note. Off until you '
+        'turn it on and add your own key.',
+  ),
   keywords(
     'Keywords',
     Icons.keyboard_alt_outlined,
@@ -108,7 +116,11 @@ class SettingsView extends ConsumerStatefulWidget {
 }
 
 class _SettingsViewState extends ConsumerState<SettingsView> {
-  var _section = SettingsSection.general;
+  late var _section =
+      SettingsSection.values.asNameMap()[ref
+          .read(settingsOpenAtProvider)
+          .take()] ??
+      SettingsSection.general;
   final _scroll = ScrollController();
 
   @override
@@ -216,6 +228,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         SettingsSection.snippets => const SnippetsPage(),
                         SettingsSection.scenes => const ScenesPage(),
                         SettingsSection.scripts => const ScriptsPage(),
+                        SettingsSection.ask => const AskPage(),
                         SettingsSection.keywords => const KeywordsPage(),
                         SettingsSection.about => const _AboutPage(),
                       },
