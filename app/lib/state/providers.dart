@@ -25,6 +25,7 @@ import '../search/engine.dart';
 import '../scenes/scene.dart';
 import '../scenes/scene_placer.dart';
 import '../scenes/scene_runs.dart';
+import '../scenes/scene_starter.dart';
 import '../scenes/scenes_source.dart';
 import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
@@ -33,6 +34,7 @@ import '../switcher/windows_source.dart';
 import '../search/usage.dart';
 import '../timings.dart';
 import '../web/web_source.dart';
+import 'action_runner.dart';
 import 'icon_store.dart';
 import 'settings.dart';
 import 'settings_sync.dart';
@@ -89,6 +91,33 @@ final signInLaunchProvider = Provider<SignInLaunch>(
 /// Where secrets such as a service's key are kept: the OS's own store.
 final keyStoreProvider = Provider<KeyStore>(
   (ref) => throw UnimplementedError('keyStoreProvider has no override'),
+);
+
+/// Whether the screen is locked, and the OS's notifications.
+final desktopProvider = Provider<Desktop>(
+  (ref) => throw UnimplementedError('desktopProvider has no override'),
+);
+
+/// Whether the OS lets Watson show notifications; asked again each
+/// time the Scenes page opens, as the user may have allowed it since.
+final notificationsAllowedProvider = FutureProvider.autoDispose<bool>((
+  ref,
+) async {
+  try {
+    return await ref.read(desktopProvider).notificationsAllowed();
+  } on Exception {
+    return true;
+  }
+});
+
+/// What this computer knows of the scenes that start by themselves.
+/// Until overridden, it lasts only while Watson runs.
+final startRecordProvider = Provider<StartRecord>((ref) => StartRecord());
+
+/// How long Watson waits, after it starts, the computer wakes or the
+/// screen is unlocked, before starting a scene that is due.
+final sceneStartSettleProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 10),
 );
 
 /// Where the app keeps its files, for "Open" in Settings.
@@ -223,6 +252,38 @@ final scenePlacerProvider = Provider<ScenePlacer Function(WindowSwitcher)>(
 
 /// The windows the scenes opened since Watson started.
 final sceneRunsProvider = Provider<SceneRuns>((ref) => SceneRuns());
+
+/// A scene started by hand or by itself less than this long ago is not
+/// started again by itself.
+const sceneStartGap = Duration(minutes: 15);
+
+/// Starts scenes at the times set for them; see [SceneStarter]. Begun
+/// by `BarController.start`.
+final sceneStarterProvider = Provider<SceneStarter>((ref) {
+  final now = ref.watch(nowProvider);
+  final starter = SceneStarter(
+    record: ref.watch(startRecordProvider),
+    desktop: ref.watch(desktopProvider),
+    now: now,
+    start: (scene) => ref.read(actionRunnerProvider).startScene(scene),
+    busy: (scene) =>
+        ref.read(sceneRunsProvider).busy(scene, now(), sceneStartGap),
+    settle: ref.watch(sceneStartSettleProvider),
+  );
+  void take(Settings settings) => starter.update(
+    scenes: settings.scenes,
+    starts: settings.sceneStarts,
+    on: settings.sceneStartsOn,
+  );
+  take(ref.read(settingsProvider));
+  ref.listen(settingsProvider, (_, settings) => take(settings));
+  final events = ref.watch(barWindowProvider).events.listen(starter.onEvent);
+  ref.onDispose(() {
+    events.cancel();
+    starter.dispose();
+  });
+  return starter;
+});
 
 /// How long after asking a scene's windows to close they are looked at
 /// again: an app with unsaved work asks first, and the rest take a

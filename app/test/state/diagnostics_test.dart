@@ -233,6 +233,9 @@ void main() {
       'clipboardFiles',
       'snippets',
       'scenes',
+      // When scenes start by themselves helps with a report about it.
+      'sceneStarts',
+      'sceneStartsOn',
       'files',
       'openWindows',
       'browserTabs',

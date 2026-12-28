@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Scenes that start by themselves (#178)** - A scene can be given a
+  time and the days it starts on. Nothing starts until "Let scenes
+  start by themselves on this computer" is turned on under Scenes in
+  Settings, on that computer: the times sync with the scenes, the
+  switch does not. Each start is told in a notification, which opens
+  the scene in the bar when clicked. A scene due while the computer is
+  asleep, its screen locked or Watson closed starts once you are back
+  if that is within 30 minutes; later, it is missed, and Settings says
+  so under the scene. A time is run once however often it comes round,
+  and not for a scene started in the last 15 minutes.
+
 ## [2.8.0] - 2026-12-27
 
 ### Added

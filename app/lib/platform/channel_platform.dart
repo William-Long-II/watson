@@ -44,6 +44,20 @@ class ChannelBarWindow implements BarWindow {
         _events.add(const BarHotkeyWhileOpen());
       case 'settings':
         _events.add(const SettingsRequested());
+      case 'sleeping':
+        _events.add(const ComputerSleeping());
+      case 'woke':
+        _events.add(const ComputerWoke());
+      case 'locked':
+        _events.add(const ScreenLocked());
+      case 'unlocked':
+        _events.add(const ScreenUnlocked());
+      case 'clockChanged':
+        _events.add(const ClockChanged());
+      case 'notificationClicked':
+        if (call.arguments case final String tag) {
+          _events.add(NotificationClicked(tag));
+        }
       // Each runner sends a map: what was copied, and the app it was
       // copied in as `app`, with the Mac's bundle identifier as `appId`.
       case 'clipboard':
@@ -130,6 +144,40 @@ class ChannelBarWindow implements BarWindow {
       // Only the Windows runner can.
     }
   }
+}
+
+/// The runner tells of the session and shows notifications: Windows as
+/// a balloon on the notification-area icon, macOS through its
+/// notification centre, Linux through the desktop's notifications.
+class ChannelDesktop implements Desktop {
+  static const _channel = MethodChannel('watson/window');
+
+  @override
+  Future<bool> isLocked() async {
+    try {
+      return await _channel.invokeMethod<bool>('isLocked') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> notify(String title, String body, {required String tag}) =>
+      _channel.invokeMethod<void>('notify', {
+        'title': title,
+        'body': body,
+        'tag': tag,
+      });
+
+  @override
+  Future<bool> notificationsAllowed() async =>
+      !Platform.isMacOS ||
+      (await _channel.invokeMethod<bool>('notificationsAllowed') ?? false);
+
+  @override
+  Future<bool> allowNotifications() async =>
+      !Platform.isMacOS ||
+      (await _channel.invokeMethod<bool>('allowNotifications') ?? false);
 }
 
 /// Whether the OS starts Watson at sign-in, which the runner reads and

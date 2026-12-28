@@ -360,6 +360,8 @@ class BarController extends Notifier<BarState> {
     // After the hotkey: a folder in the cloud can be slow to read.
     await syncSettings();
     _syncTimer = Timer.periodic(_syncEvery, (_) => unawaited(syncSettings()));
+    // After the sync, so a time changed on another computer counts.
+    unawaited(ref.read(sceneStarterProvider).begin());
     if (!ref.read(settingsProvider).welcomed) {
       unawaited(_welcome());
     } else if (show) {
@@ -1215,7 +1217,31 @@ class BarController extends Notifier<BarState> {
         if (_records(app, appId) && ref.read(settingsProvider).clipboardFiles) {
           ref.read(clipboardHistoryProvider).addFiles(paths);
         }
+      case NotificationClicked(:final tag):
+        unawaited(_showScene(tag));
+      // Scenes that start by themselves listen for these.
+      case ComputerSleeping() ||
+          ComputerWoke() ||
+          ScreenLocked() ||
+          ScreenUnlocked() ||
+          ClockChanged():
+        break;
     }
+  }
+
+  /// Opens the bar on the scene called [name], which started by itself,
+  /// so closing it is a key away. Left as it is while it is open on
+  /// something else.
+  Future<void> _showScene(String name) async {
+    final scenes = ref.read(settingsProvider).scenes;
+    if (!scenes.any((scene) => scene.name == name)) return;
+    if (state.visible) {
+      if (state.page == BarPage.search) _search(name);
+      return;
+    }
+    state = state.copyWith(page: BarPage.search, filling: null);
+    _search(name);
+    await ref.read(barWindowProvider).show();
   }
 
   /// Has the window report only the kinds of copy that are kept, so a

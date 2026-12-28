@@ -36,11 +36,29 @@ class SceneRuns {
 
   static String _key(Scene scene) => scene.name.toLowerCase();
 
-  /// A run of [scene] begins: what was left alone is said for the
+  /// When each scene's latest run began, and the scenes whose run is
+  /// still going.
+  final _begun = <String, DateTime>{};
+  final _running = <String>{};
+
+  /// A run of [scene] begins [at]: what was left alone is said for the
   /// latest run only, while the windows earlier runs opened stay.
-  void begin(Scene scene) {
+  void begin(Scene scene, {DateTime? at}) {
     _leftAlone.remove(_key(scene));
     _unseen.remove(_key(scene));
+    if (at != null) _begun[_key(scene)] = at;
+    _running.add(_key(scene));
+  }
+
+  /// The run of [scene] is over: each window is taken or let be.
+  void ended(Scene scene) => _running.remove(_key(scene));
+
+  /// Whether a run of [scene] is still going, or began less than
+  /// [within] before [now].
+  bool busy(Scene scene, DateTime now, Duration within) {
+    if (_running.contains(_key(scene))) return true;
+    final begun = _begun[_key(scene)];
+    return begun != null && now.difference(begun) < within;
   }
 
   /// [window] was opened by a run of [scene].

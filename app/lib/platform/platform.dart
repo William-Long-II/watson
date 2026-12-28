@@ -162,6 +162,56 @@ final class ClipboardFilesCopied extends BarWindowEvent {
   final String appId;
 }
 
+/// The computer is going to sleep.
+final class ComputerSleeping extends BarWindowEvent {
+  const ComputerSleeping();
+}
+
+/// The computer has woken from sleep.
+final class ComputerWoke extends BarWindowEvent {
+  const ComputerWoke();
+}
+
+/// The screen was locked, or the user switched away from their session.
+final class ScreenLocked extends BarWindowEvent {
+  const ScreenLocked();
+}
+
+/// The screen was unlocked.
+final class ScreenUnlocked extends BarWindowEvent {
+  const ScreenUnlocked();
+}
+
+/// The clock or the time zone was changed. Not told on Linux.
+final class ClockChanged extends BarWindowEvent {
+  const ClockChanged();
+}
+
+/// The user clicked a notification Watson showed with [tag].
+final class NotificationClicked extends BarWindowEvent {
+  const NotificationClicked(this.tag);
+  final String tag;
+}
+
+/// The user's session: whether its screen is locked, and the OS's
+/// notifications.
+abstract interface class Desktop {
+  /// False when it cannot be told.
+  Future<bool> isLocked();
+
+  /// Shows a notification; clicking it sends [NotificationClicked] with
+  /// [tag].
+  Future<void> notify(String title, String body, {required String tag});
+
+  /// Whether the OS lets Watson show notifications. Only a Mac asks the
+  /// user; elsewhere this is true.
+  Future<bool> notificationsAllowed();
+
+  /// Asks the user, on a Mac, to let Watson show notifications; the
+  /// OS asks only once. Whether they are allowed.
+  Future<bool> allowNotifications();
+}
+
 /// The bar's native window.
 abstract interface class BarWindow {
   Stream<BarWindowEvent> get events;

@@ -66,6 +66,9 @@ class SettingsSync {
     // Asking an AI sends what is typed away: it is turned on for each
     // computer by itself, as its key is kept on each by itself.
     'askAi',
+    // A scene that starts by itself opens this computer's apps: each
+    // computer lets scenes do so by itself, though their times sync.
+    'sceneStartsOn',
   };
 
   /// Keys of the file that are not settings.

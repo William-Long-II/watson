@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -41,6 +42,11 @@ class FlutterWindow : public Win32Window {
   void SetBorderColor(UINT rgb);
   void AddTrayIcon();
   void RemoveTrayIcon();
+  // Shows a notification; clicking it tells Dart of [tag].
+  void Notify(const std::string& title, const std::string& body,
+              const std::string& tag);
+  // Whether the screen of this session is locked.
+  bool IsSessionLocked();
   // Opens the notification-area menu at a screen position.
   void ShowTrayMenu(int x, int y);
   // Tells Dart what was just copied, if it is of a kind being watched
@@ -60,6 +66,8 @@ class FlutterWindow : public Win32Window {
   // The window that had focus when the bar opened.
   HWND previous_ = nullptr;
   HICON tray_icon_ = nullptr;
+  // What the last notification shown was about, told when it is clicked.
+  std::string notification_tag_;
   // The kinds of copy Dart wants to hear about.
   bool watch_text_ = false;
   bool watch_images_ = false;

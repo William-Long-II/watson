@@ -27,6 +27,7 @@ import 'platform/windows/credentials.dart';
 import 'platform/windows/everything.dart';
 import 'platform/windows/icu_zones.dart';
 import 'platform/windows/windows_platform.dart';
+import 'scenes/scene_starter.dart';
 import 'scripts/script_runner.dart';
 import 'search/usage.dart';
 import 'state/bar_controller.dart';
@@ -161,6 +162,10 @@ void main(List<String> arguments) {
             : const LinuxKeyStore(),
       ),
       askerProvider.overrideWithValue(HttpAsker(version: watsonVersion)),
+      desktopProvider.overrideWithValue(ChannelDesktop()),
+      startRecordProvider.overrideWithValue(
+        StartRecord(file: File(at('scene-starts.json'))),
+      ),
       dataFolderProvider.overrideWithValue(data.path),
       timingsProvider.overrideWithValue(Timings.fromEnvironment(data)),
     ],

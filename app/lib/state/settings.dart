@@ -8,6 +8,7 @@ import '../clipboard/unrecorded_apps.dart';
 import '../platform/platform.dart';
 import '../search/keywords.dart';
 import '../scenes/scene.dart';
+import '../scenes/scene_start.dart';
 import '../scripts/script_command.dart';
 import '../snippets/snippet.dart';
 import '../web/web_search.dart';
@@ -43,6 +44,8 @@ class Settings {
     this.unrecordedApps = usualUnrecordedApps,
     this.snippets = const [],
     this.scenes = const [],
+    this.sceneStarts = const [],
+    this.sceneStartsOn = false,
     this.scripts = const [],
     this.files = true,
     this.fileFolders,
@@ -99,6 +102,13 @@ class Settings {
 
   /// Sets of things opened together, in the order Settings lists them.
   final List<Scene> scenes;
+
+  /// When scenes start by themselves; at most one for each scene.
+  final List<SceneStart> sceneStarts;
+
+  /// Whether scenes may start by themselves on this computer. Off until
+  /// the user turns it on here, whatever another computer says.
+  final bool sceneStartsOn;
 
   /// Scripts of the user's own, each run by a keyword.
   final List<ScriptCommand> scripts;
@@ -160,6 +170,8 @@ class Settings {
     List<String>? unrecordedApps,
     List<Snippet>? snippets,
     List<Scene>? scenes,
+    List<SceneStart>? sceneStarts,
+    bool? sceneStartsOn,
     List<ScriptCommand>? scripts,
     bool? files,
     Object? fileFolders = _keep,
@@ -190,6 +202,8 @@ class Settings {
       unrecordedApps: unrecordedApps ?? this.unrecordedApps,
       snippets: snippets ?? this.snippets,
       scenes: scenes ?? this.scenes,
+      sceneStarts: sceneStarts ?? this.sceneStarts,
+      sceneStartsOn: sceneStartsOn ?? this.sceneStartsOn,
       scripts: scripts ?? this.scripts,
       files: files ?? this.files,
       fileFolders: identical(fileFolders, _keep)
@@ -237,6 +251,8 @@ class Settings {
     ],
     'snippets': [for (final snippet in snippets) snippet.toJson()],
     'scenes': [for (final scene in scenes) scene.toJson()],
+    'sceneStarts': [for (final start in sceneStarts) start.toJson()],
+    'sceneStartsOn': sceneStartsOn,
     'scripts': [for (final script in scripts) script.toJson()],
     'files': files,
     'fileFolders': ?fileFolders,
@@ -274,6 +290,7 @@ class Settings {
     final removed = names(json['unrecordedRemoved']);
     final snippets = json['snippets'];
     final scenes = json['scenes'];
+    final sceneStarts = json['sceneStarts'];
     final scripts = json['scripts'];
     final files = json['files'];
     final fileFolders = json['fileFolders'];
@@ -322,6 +339,12 @@ class Settings {
       scenes: scenes is List
           ? [for (final entry in scenes) ?Scene.fromJson(entry)]
           : defaults.scenes,
+      sceneStarts: sceneStarts is List
+          ? _oneEach([
+              for (final entry in sceneStarts) ?SceneStart.fromJson(entry),
+            ])
+          : defaults.sceneStarts,
+      sceneStartsOn: json['sceneStartsOn'] == true,
       scripts: scripts is List
           ? [for (final entry in scripts) ?ScriptCommand.fromJson(entry)]
           : defaults.scripts,
@@ -364,6 +387,15 @@ class Settings {
       ),
     );
   }
+}
+
+/// [starts] with only the first for each scene.
+List<SceneStart> _oneEach(List<SceneStart> starts) {
+  final seen = <String>{};
+  return [
+    for (final start in starts)
+      if (seen.add(start.scene.toLowerCase())) start,
+  ];
 }
 
 /// Settings as one small JSON file. With no [file] they last only as
@@ -472,7 +504,19 @@ class SettingsController extends Notifier<Settings> {
   void setSnippets(List<Snippet> snippets) =>
       _save(state.copyWith(snippets: snippets));
 
-  void setScenes(List<Scene> scenes) => _save(state.copyWith(scenes: scenes));
+  /// With [starts] in place of the starts there were; either way, the
+  /// starts of scenes no longer there go.
+  void setScenes(List<Scene> scenes, {List<SceneStart>? starts}) => _save(
+    state.copyWith(
+      scenes: scenes,
+      sceneStarts: [
+        for (final start in starts ?? state.sceneStarts)
+          if (scenes.any((scene) => start.belongsTo(scene.name))) start,
+      ],
+    ),
+  );
+
+  void setSceneStartsOn(bool on) => _save(state.copyWith(sceneStartsOn: on));
 
   void setScripts(List<ScriptCommand> scripts) =>
       _save(state.copyWith(scripts: scripts));

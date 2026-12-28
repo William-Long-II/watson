@@ -11,6 +11,7 @@
 #include <wincrypt.h>
 #include <windowsx.h>
 #include <wintrust.h>
+#include <wtsapi32.h>
 
 #include <algorithm>
 #include <cstring>
@@ -1117,6 +1118,20 @@ bool FlutterWindow::OnCreate() {
                        : flutter::EncodableValue(Utf8(
                              signer.data(), static_cast<int>(signer.size())));
           });
+        } else if (call.method_name() == "isLocked") {
+          result->Success(flutter::EncodableValue(IsSessionLocked()));
+        } else if (call.method_name() == "notify") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          auto text = [args](const char* key) {
+            if (!args) return std::string();
+            const auto found = args->find(flutter::EncodableValue(key));
+            if (found == args->end()) return std::string();
+            const auto* value = std::get_if<std::string>(&found->second);
+            return value ? *value : std::string();
+          };
+          Notify(text("title"), text("body"), text("tag"));
+          result->Success();
         } else if (call.method_name() == "quit") {
           result->Success();
           // Once this call is over: closing ends the engine that is
@@ -1135,6 +1150,9 @@ bool FlutterWindow::OnCreate() {
   taskbar_created_ = RegisterWindowMessage(L"TaskbarCreated");
   show_message_ = RegisterWindowMessage(kShowMessage);
   AddClipboardFormatListener(hwnd);
+  // Told of the screen being locked and unlocked, for scenes that wait
+  // for the user to be back before they start.
+  WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
   AddTrayIcon();
 
   // The window stays hidden until the hotkey; this makes Flutter draw its
@@ -1148,6 +1166,7 @@ void FlutterWindow::OnDestroy() {
   if (HWND hwnd = GetHandle()) {
     UnregisterHotKey(hwnd, kHotkeyId);
     RemoveClipboardFormatListener(hwnd);
+    WTSUnRegisterSessionNotification(hwnd);
     RemoveTrayIcon();
   }
   // Closing Flutter waits for its drawing thread, and a graphics driver
@@ -1347,6 +1366,40 @@ void FlutterWindow::RemoveTrayIcon() {
   }
 }
 
+void FlutterWindow::Notify(const std::string& title, const std::string& body,
+                           const std::string& tag) {
+  // A balloon from the notification-area icon, which Windows 10 and 11
+  // show as a notification of Watson's.
+  NOTIFYICONDATA data = {sizeof(data)};
+  data.hWnd = GetHandle();
+  data.uID = kTrayId;
+  data.uFlags = NIF_INFO;
+  data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  wcsncpy_s(data.szInfoTitle, Wide(title).c_str(), _TRUNCATE);
+  wcsncpy_s(data.szInfo, Wide(body).c_str(), _TRUNCATE);
+  if (Shell_NotifyIcon(NIM_MODIFY, &data)) {
+    notification_tag_ = tag;
+  }
+}
+
+bool FlutterWindow::IsSessionLocked() {
+  LPWSTR buffer = nullptr;
+  DWORD size = 0;
+  if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,
+                                   WTS_CURRENT_SESSION, WTSSessionInfoEx,
+                                   &buffer, &size) ||
+      buffer == nullptr) {
+    return false;
+  }
+  bool locked = false;
+  const auto* info = reinterpret_cast<const WTSINFOEXW*>(buffer);
+  if (size >= sizeof(WTSINFOEXW) && info->Level == 1) {
+    locked = info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK;
+  }
+  WTSFreeMemory(buffer);
+  return locked;
+}
+
 void FlutterWindow::ShowTrayMenu(int x, int y) {
   HWND hwnd = GetHandle();
   HMENU menu = CreatePopupMenu();
@@ -1514,6 +1567,36 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         case WM_CONTEXTMENU:
           ShowTrayMenu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam));
           break;
+        case NIN_BALLOONUSERCLICK:
+          if (channel_ && !notification_tag_.empty()) {
+            channel_->InvokeMethod(
+                "notificationClicked",
+                std::make_unique<flutter::EncodableValue>(notification_tag_));
+          }
+          break;
+      }
+      return 0;
+    case WM_POWERBROADCAST:
+      if (channel_) {
+        if (wparam == PBT_APMSUSPEND) {
+          channel_->InvokeMethod("sleeping", nullptr);
+        } else if (wparam == PBT_APMRESUMEAUTOMATIC) {
+          channel_->InvokeMethod("woke", nullptr);
+        }
+      }
+      return TRUE;
+    case WM_WTSSESSION_CHANGE:
+      if (channel_) {
+        if (wparam == WTS_SESSION_LOCK) {
+          channel_->InvokeMethod("locked", nullptr);
+        } else if (wparam == WTS_SESSION_UNLOCK) {
+          channel_->InvokeMethod("unlocked", nullptr);
+        }
+      }
+      return 0;
+    case WM_TIMECHANGE:
+      if (channel_) {
+        channel_->InvokeMethod("clockChanged", nullptr);
       }
       return 0;
     case WM_CLIPBOARDUPDATE:
