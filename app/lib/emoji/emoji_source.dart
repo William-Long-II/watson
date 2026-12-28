@@ -2,13 +2,16 @@ import '../search/result.dart';
 import '../search/source.dart';
 import 'emoji_table.dart';
 
-/// Finds emoji after `:` (`:smile`, `:thumbs up`), and symbols by a
-/// word of their name or keywords (`arrow`, `euro`, `degree`). Enter
-/// pastes the character.
+/// Finds emoji and symbols after `:` (`:smile`, `:thumbs up`,
+/// `:euro`), the best first, and symbols by a word of their name or
+/// keywords (`arrow`, `euro`, `degree`), never first. Enter pastes the
+/// character.
 class EmojiSource implements SearchSource {
   EmojiSource(this.table);
 
   final EmojiTable table;
+
+  late final _emojiCount = table.entries.where((e) => e.isEmoji).length;
 
   /// What starts an emoji name.
   static const mark = ':';
@@ -25,22 +28,26 @@ class EmojiSource implements SearchSource {
     other: 4000,
   );
 
-  /// Symbols come under apps that match as well, even by a run of
-  /// letters inside a name (about 6000), and above letters scattered
-  /// through one (about 1000), when the word typed is the name or a
-  /// whole word of it, as `euro` and `plus` are: the whole name, then
-  /// its first word (`minus` for − minus sign before - hyphen-minus),
-  /// then another. In a band, each symbol is one under the one before
-  /// it in Unicode's order, which with the most use added is under the
-  /// gap between bands.
-  static const symbolBands = (whole: 5000, first: 4000, word: 3000);
+  /// A word typed without [mark] never puts a symbol first: every
+  /// symbol comes under the web search the bar offers for any words,
+  /// so Enter does what it would without symbols. Only `:` and a name
+  /// puts one first. Under the offer, by how the word matches: the
+  /// whole name, or the name without "sign" (`euro`, `plus`); the
+  /// name's first word (`minus` for − minus sign before - hyphen-minus);
+  /// another word of it; a keyword (`weather` for ☀); the start of a
+  /// word of the name; the start of a keyword. Unicode's order takes
+  /// up to [symbolBandWidth] in each.
+  static const symbolBands = (
+    whole: 95,
+    first: 80,
+    word: 65,
+    keyword: 50,
+    start: 35,
+    other: 20,
+  );
 
-  /// A symbol found only by a keyword (`weather` for ☀) or by the
-  /// start of a word (`time` for ⏲ timer clock) comes under the web
-  /// search the bar offers for any words, so Enter still searches the
-  /// web: a whole keyword first, then the start of a word of the name,
-  /// then of a keyword. Unicode's order takes up to 20 in each.
-  static const symbolUnderBands = (keyword: 90, start: 70, other: 50);
+  /// The gap between [symbolBands].
+  static const symbolBandWidth = 15;
 
   /// The names people know from chat apps, where Unicode's own names
   /// or order would put another emoji first. The one named comes first.
@@ -78,7 +85,11 @@ class EmojiSource implements SearchSource {
   @override
   List<SearchResult> search(String query) {
     if (query.startsWith(mark)) {
-      final typed = query.substring(mark.length).trim().toLowerCase();
+      var typed = query.substring(mark.length).trim().toLowerCase();
+      // `:heart:`, as chat apps write it, is `:heart`.
+      if (typed.endsWith(mark)) {
+        typed = typed.substring(0, typed.length - mark.length).trim();
+      }
       return _emoji(typed);
     }
     final typed = query.trim().toLowerCase();
@@ -105,10 +116,11 @@ class EmojiSource implements SearchSource {
     }
     final found = _matches(
       typed,
-      (e) => e.isEmoji,
+      (e) => e.isEmoji || e.isSymbol,
       (e) => _band(e.lowerName, typed),
       [emojiBands.whole, emojiBands.start, emojiBands.words, emojiBands.other],
-      (e) => e.emojiRank,
+      // In a band, the emoji, then the symbols that are no emoji.
+      (e) => e.isEmoji ? e.emojiRank : _emojiCount + e.symbolRank,
       emojiLimit,
     );
     if (table.byChar(usual[typed]) case final best? when best.isEmoji) {
@@ -143,14 +155,11 @@ class EmojiSource implements SearchSource {
         symbolBands.whole,
         symbolBands.first,
         symbolBands.word,
-        symbolUnderBands.keyword,
-        symbolUnderBands.start,
-        symbolUnderBands.other,
+        symbolBands.keyword,
+        symbolBands.start,
+        symbolBands.other,
       ],
-      // Over the web offer, one each; under it, 20 in all.
-      (e) => e.nameWords.contains(typed)
-          ? e.symbolRank
-          : e.symbolRank * 20 ~/ table.symbolCount,
+      (e) => e.symbolRank * symbolBandWidth ~/ table.symbolCount,
       symbolLimit,
     );
     return [
@@ -164,6 +173,8 @@ class EmojiSource implements SearchSource {
           score: score,
           highlights: highlights,
           emoji: entry.plain,
+          // Use would lift it over the web offer.
+          remembered: false,
         ),
     ];
   }
@@ -220,11 +231,14 @@ class EmojiSource implements SearchSource {
     return 3;
   }
 
-  /// 0 when [entry]'s name is [typed], 1 when its first word is, 2
-  /// when another word of it is, 3 when a keyword is, 4 when a word of
-  /// the name starts so, 5 for the rest: a keyword that starts so.
+  /// 0 when [entry]'s name is [typed] or "[typed] sign", 1 when its
+  /// first word is, 2 when another word of it is, 3 when a keyword is,
+  /// 4 when a word of the name starts so, 5 for the rest: a keyword
+  /// that starts so.
   static int _symbolBand(EmojiEntry entry, String typed) {
-    if (entry.lowerName == typed) return 0;
+    if (entry.lowerName == typed || entry.lowerName == '$typed sign') {
+      return 0;
+    }
     if (entry.nameWords.firstOrNull == typed) return 1;
     if (entry.nameWords.contains(typed)) return 2;
     if (entry.words.contains(typed)) return 3;

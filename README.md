@@ -10,11 +10,12 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   keyword that opens a page of yours, such as `mail`
 - Clipboard history, snippets and notes
 - Arithmetic and unit conversion as you type
-- Emoji and symbols: `:` and a name (`:smile`, `:thumbs up`) lists
-  emoji, and a word such as `arrow`, `plus`, `euro` or `degree` lists
-  symbols, under apps, files and notes whose names start with it. A
-  symbol found only by a keyword (`weather` for ☀) comes under the web
-  search, so Enter still searches. Enter pastes the one chosen into
+- Emoji and symbols: `:` and a name (`:smile`, `:thumbs up`,
+  `:euro`) lists emoji and symbols, the one named first; `:heart:`,
+  with the closing colon chat apps use, is `:heart`. A word typed
+  without `:`, such as `arrow`, `euro` or `clock`, lists symbols too,
+  but always under everything else and the web search, so Enter does
+  what it did before. Enter pastes the one chosen into
   the app you were in. Names are in English; skin tones and the
   newest emoji are not listed yet
 - Scenes that open the apps, folders and pages for a piece of work,

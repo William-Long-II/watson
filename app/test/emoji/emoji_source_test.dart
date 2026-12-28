@@ -169,6 +169,21 @@ void main() {
       expect(chars(source.search(':+1')), ['👍']);
     });
 
+    test('a closing colon, as chat apps write names, changes nothing', () {
+      final source = EmojiSource(shipped);
+
+      for (final name in ['heart', '+1', '-1', 'fire', 'joy', 'thumbsup']) {
+        expect(
+          chars(source.search(':$name:')),
+          chars(source.search(':$name')),
+          reason: name,
+        );
+      }
+      expect(pasted(source.search(':heart:').first), '❤️');
+      expect(pasted(source.search(':+1:').first), '👍');
+      expect(pasted(source.search(':fire:').first), '🔥');
+    });
+
     test('a usual name the table lacks is searched as any other', () {
       final source = EmojiSource(
         EmojiTable.parse('e\t😼\tcat with wry smile\t\n'),
@@ -220,11 +235,14 @@ void main() {
       );
     });
 
-    test('a colon lists no symbol that is not an emoji', () {
-      final results = EmojiSource(shipped).search(':euro');
+    test('a colon lists symbols too, after emoji that match as well; '
+        'the one named comes first', () {
+      final source = EmojiSource(shipped);
 
-      expect(chars(results), contains('💶'));
-      expect(chars(results), isNot(contains('€')));
+      expect(chars(source.search(':euro')).take(2), ['€', '💶']);
+      expect(pasted(source.search(':degree').first), '°');
+      expect(chars(source.search(':arrow')), contains('→'));
+      expect(chars(source.search(':heart')).first, '❤️');
     });
 
     test('flags are found by their country', () {
@@ -284,24 +302,21 @@ void main() {
       expect(shipped.byChar('©️')!.isSymbol, isTrue);
     });
 
-    test('a symbol found only by a keyword or by the start of a word comes '
-        'under the web search offered for any words', () {
+    test('a word typed without a colon lists symbols, all under the web '
+        'search offered for any words, and use never lifts them', () {
       final source = EmojiSource(shipped);
 
-      for (final word in ['weather', 'music', 'time', 'work', 'power']) {
+      for (final word in [
+        'clock', 'for', 'weather', 'long', 'image', 'face', 'note',
+        // Even the whole name of one.
+        'euro', 'degree', 'plus', 'arrow', 'copyright',
+      ]) {
         final results = source.search(word);
         expect(results, isNotEmpty, reason: word);
         for (final r in results) {
           expect(r.score, lessThan(WebSource.offerScore), reason: word);
+          expect(r.remembered, isFalse, reason: word);
         }
-      }
-      // A whole word of the name stays over it.
-      for (final word in ['euro', 'degree', 'plus', 'arrow', 'note']) {
-        expect(
-          source.search(word).first.score,
-          greaterThan(WebSource.offerScore + SearchEngine.maxUsageBonus),
-          reason: word,
-        );
       }
     });
 
@@ -340,23 +355,15 @@ void main() {
     test('a word with no colon lists no emoji that is not a symbol', () {
       expect(chars(EmojiSource(shipped).search('grinning')), isEmpty);
     });
-
-    test('symbols come under an app matched by the start of its name', () {
-      final [best, ...] = EmojiSource(shipped).search('euro');
-
-      // An app named "Euro…" scores about 10000; letters scattered
-      // through a name about 1000.
-      expect(best.score, lessThan(6000));
-      expect(best.score, greaterThan(2000));
-    });
   });
 
   test('neither an emoji\'s place nor the most use lifts it over the band '
       'above', () {
     const e = EmojiSource.emojiBands;
     const s = EmojiSource.symbolBands;
-    const u = EmojiSource.symbolUnderBands;
-    final emoji = shipped.entries.where((x) => x.isEmoji).length;
+    const width = EmojiSource.symbolBandWidth;
+    // After a colon, symbols follow the emoji in a band.
+    final listed = shipped.entries.where((x) => x.isEmoji || x.isSymbol);
     final room = SearchEngine.maxUsageBonus;
 
     for (final gap in [
@@ -364,17 +371,16 @@ void main() {
       e.start - e.words,
       e.words - e.other,
     ]) {
-      expect(gap, greaterThan(emoji + room));
+      expect(gap, greaterThan(listed.length + room));
     }
-    for (final gap in [s.whole - s.first, s.first - s.word]) {
-      expect(gap, greaterThan(shipped.symbolCount + room));
+    // Symbols without a colon: under the web offer, and Unicode's order
+    // stays in its band. They are not remembered, so use adds nothing.
+    final bands = [s.whole, s.first, s.word, s.keyword, s.start, s.other];
+    expect(bands.first, lessThan(WebSource.offerScore));
+    for (var i = 1; i < bands.length; i++) {
+      expect(bands[i - 1] - bands[i], width);
     }
-    // Under the web offer, Unicode's order takes under 20 in a band.
-    for (final gap in [u.keyword - u.start, u.start - u.other]) {
-      expect(gap, greaterThanOrEqualTo(20));
-    }
-    expect(u.keyword, lessThan(WebSource.offerScore));
-    expect(u.other - 20, greaterThan(0));
+    expect(bands.last - width, greaterThanOrEqualTo(0));
     // The best emoji stays under a snippet's own keyword.
     expect(e.whole + 1 + room, lessThan(SnippetsSource.keywordScore));
   });

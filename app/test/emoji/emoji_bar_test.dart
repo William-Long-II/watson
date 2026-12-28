@@ -49,19 +49,19 @@ void main() {
     expect(app.title, 'Degree Planner');
     expect(symbol.emoji, '°');
 
-    controller().setQuery('euro');
+    controller().setQuery(':euro');
     await controller().openSelected();
 
     expect(fakes.clipboard.copied, ['€']);
     expect(fakes.window.pastes, 1);
   });
 
-  test('with the web search offered, Enter on a word a symbol has only as '
-      'a keyword still searches the web', () async {
+  test('with the web search offered, Enter on a word without a colon '
+      'searches the web, symbols listed under it', () async {
     await start();
     container.read(settingsProvider.notifier).setWebOffer(true);
 
-    for (final word in ['weather', 'music', 'time', 'work']) {
+    for (final word in ['clock', 'for', 'weather', 'euro', 'plus']) {
       controller().setQuery(word);
       final enter = state().selectedResult!;
       expect(enter.kind, ResultKind.web, reason: word);
@@ -73,9 +73,21 @@ void main() {
       );
     }
 
+    // Pasting one, even often, does not put it over the web search.
+    for (var i = 0; i < 5; i++) {
+      controller().setQuery('euro');
+      controller().select(
+        state().results.indexWhere((r) => r.kind == ResultKind.emoji),
+      );
+      await controller().openSelected();
+    }
+    expect(fakes.clipboard.copied, everyElement('€'));
     controller().setQuery('euro');
+    expect(state().selectedResult!.kind, ResultKind.web);
+
+    controller().setQuery(':heart:');
     await controller().openSelected();
-    expect(fakes.clipboard.copied, ['€']);
+    expect(fakes.clipboard.copied.last, '❤️');
   });
 
   test('what is pasted often comes first', () async {
