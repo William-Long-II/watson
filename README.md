@@ -16,7 +16,10 @@ A keyboard launcher for Windows, macOS and Linux. Press Alt+Space
   (`Visual Studio Code @ left screen 2`); a screen that is not there
   means the main one. A page that opens as a tab in a browser already
   open takes the browser's next new window, so put a browser line
-  with a place before the pages
+  with a place before the pages. Once a scene has run, Ctrl+K on it
+  offers Close, which closes the windows that run opened, as their
+  close buttons would, so unsaved work still asks first; what was open
+  before, and a browser window with more than one tab, is left alone
 - Script commands: a keyword that runs a script of yours and lists
   what it prints
 

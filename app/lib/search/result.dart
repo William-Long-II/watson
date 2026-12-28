@@ -199,6 +199,17 @@ final class RunScene extends OutwardAction {
   String get label => 'Start';
 }
 
+/// Closes the windows a run of a scene opened, as their close buttons
+/// would; see `SceneRuns.close`. Done with the bar open, which then
+/// says what was closed and what was left alone.
+final class CloseScene extends ResultAction {
+  const CloseScene(this.scene);
+  final Scene scene;
+
+  @override
+  String get label => 'Close ${scene.name}';
+}
+
 /// Brings an open window to the front.
 final class FocusWindow extends ResultAction {
   const FocusWindow(this.id);

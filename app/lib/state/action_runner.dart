@@ -92,21 +92,21 @@ class ActionRunner {
   }
 
   /// Opens each thing in [scene] in turn. One that cannot be found is
-  /// passed over, so the rest still open. A step that says where its
-  /// window goes has that window watched for and placed while the rest
-  /// open; this is done when every window is placed or let be. In such a
-  /// scene the other steps' windows are watched for too, so that a step
-  /// with a place does not move a window an earlier step opened.
+  /// passed over, so the rest still open. Each step's window is watched
+  /// for while the rest open, and placed if the step says where; this
+  /// is done when every window is taken or let be. Watching them all
+  /// keeps a step with a place from moving a window an earlier step
+  /// opened, and tells [SceneRuns] which windows the scene may close.
   Future<void> _start(Scene scene) async {
     final opener = _ref.read(openerProvider);
     final gap = _ref.read(sceneGapProvider);
     final switcher = _ref.read(windowSwitcherProvider);
     final placer = _ref.read(scenePlacerProvider)(switcher);
-    final steps = [for (final line in scene.steps) SceneStep.parse(line)];
-    final places = steps.any((step) => step.place != null);
-    final placing = <Future<bool>>[];
+    final runs = _ref.read(sceneRunsProvider)..begin(scene);
+    final watching = <Future<void>>[];
     var first = true;
-    for (final step in steps) {
+    for (final line in scene.steps) {
+      final step = SceneStep.parse(line);
       final app = switch (step) {
         OpenApp(:final name) => _ref.read(appsSourceProvider).find(name),
         _ => null,
@@ -127,10 +127,7 @@ class ActionRunner {
       if (place != null && screens > 0 && place.screen > screens) {
         place = ScenePlace(place.part);
       }
-      if (!places) {
-        opener.open(target);
-        continue;
-      }
+      final what = app?.name ?? _named(step);
       final List<OpenWindow> before;
       final List<String> programs;
       try {
@@ -142,20 +139,55 @@ class ActionRunner {
           if (target.toLowerCase().startsWith(r'shell:appsfolder\')) target,
         ];
       } on Exception {
-        // Placing is extra: what the step opens is opened all the same.
+        // Watching is extra: what the step opens is opened all the same.
         opener.open(target);
+        runs.unseen(scene);
         continue;
       }
       opener.open(target);
-      placing.add(
-        placer.watch(
+      if (programs.isEmpty && app == null) {
+        runs.leftAlone(scene, '$what (Watson could not tell its window)');
+        continue;
+      }
+      watching.add(() async {
+        var mine = false;
+        final took = await placer.watch(
           before: before,
           place: place,
           programs: programs,
           name: app?.name,
-        ),
-      );
+          taken: (window, {required opened}) {
+            // One open before the step is not the scene's to close.
+            if (!opened) return;
+            runs.opened(scene, window);
+            mine = true;
+          },
+        );
+        if (!took) {
+          runs.leftAlone(scene, '$what (no new window came)');
+        } else if (!mine) {
+          runs.leftAlone(scene, '$what (it was open before the scene)');
+        }
+      }());
     }
-    await Future.wait(placing);
+    await Future.wait(watching);
   }
+
+  /// What the user calls what [step] opens: a link's site, a file's
+  /// name.
+  static String _named(SceneStep step) => switch (step) {
+    OpenLink(:final address) =>
+      Uri.tryParse(address)?.host.nullIfEmpty ?? address,
+    OpenFile(:final path) =>
+      path
+              .split(RegExp(r'[\\/]'))
+              .where((part) => part.isNotEmpty)
+              .lastOrNull ??
+          path,
+    OpenApp(:final name) => name,
+  };
+}
+
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
 }

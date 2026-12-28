@@ -37,8 +37,9 @@ class ScenePlacer {
   final Duration frontAfter;
   final Duration frontUntil;
 
-  /// How long after placing a window it is placed again: many apps put
-  /// themselves back where they last were just after they show.
+  /// How long after taking a window it is looked at again, and placed
+  /// again if the step has a place: many apps put themselves back where
+  /// they last were just after they show, and a splash screen goes.
   final Duration settle;
 
   final Future<void> Function(Duration) _wait;
@@ -52,17 +53,21 @@ class ScenePlacer {
 
   /// Watches for the window of a step opened just after [before] was
   /// listed, and puts it at [place]; with no place, the window is only
-  /// taken, so that a later step of the same program does not move it.
+  /// taken, so that a later step of the same program does not move it;
+  /// one open before the step is then told but not taken, as a later
+  /// step may place it.
   /// [programs] are what the window's program may go by (see
   /// [WindowSwitcher.whatOpens]) and [name] the app's name. With
   /// neither, nothing ties a window to the step, so none is taken. True
   /// when a window was taken; false when none came in time, or the OS
-  /// would not list or move windows.
+  /// would not list or move windows. [taken] is told the window taken,
+  /// and whether it is new rather than one open before the step.
   Future<bool> watch({
     required List<OpenWindow> before,
     ScenePlace? place,
     List<String> programs = const [],
     String? name,
+    void Function(OpenWindow window, {required bool opened})? taken,
   }) async {
     if (programs.isEmpty && (name == null || name.trim().isEmpty)) {
       return false;
@@ -74,7 +79,7 @@ class ScenePlacer {
         belongsTo(window, programs, name);
     _waiting.add(wants);
     try {
-      return await _watch(before, place, programs, name, wants);
+      return await _watch(before, place, programs, name, wants, taken);
     } on Exception {
       return false;
     } finally {
@@ -88,6 +93,7 @@ class ScenePlacer {
     List<String> programs,
     String? name,
     bool Function(OpenWindow) wants,
+    void Function(OpenWindow window, {required bool opened})? taken,
   ) async {
     final was = before.firstOrNull;
     final titles = {for (final window in before) window.id: window.title};
@@ -107,10 +113,7 @@ class ScenePlacer {
           .firstOrNull;
       // The list is the most recently used first.
       final late = waited + every;
-      if (found == null &&
-          place != null &&
-          late >= frontAfter &&
-          late < frontUntil) {
+      if (found == null && late >= frontAfter && late < frontUntil) {
         // Only a window open before the step: a new one is for the steps
         // waiting, in the order they began. The program's first window
         // counts if it is now ahead of the one in front before the step,
@@ -132,9 +135,19 @@ class ScenePlacer {
         }
       }
       if (found == null) continue;
+      final opened = !titles.containsKey(found.id);
+      if (!opened && place == null) {
+        // The step brought forward a window open before it, so a window
+        // of that app the user opens from now on is not the step's. Not
+        // claimed: a later step may still place it.
+        taken?.call(found, opened: false);
+        return true;
+      }
       _claimed.add(found.id);
-      if (place == null) return true;
-      await _switcher.place(found.id, place.part, place.screen);
+      taken?.call(found, opened: opened);
+      if (place != null) {
+        await _switcher.place(found.id, place.part, place.screen);
+      }
       await _wait(settle);
       waited += settle;
       // A splash screen has gone by now, and the real window is to come.
@@ -142,7 +155,9 @@ class ScenePlacer {
       if (!(await _switcher.windows()).any((window) => window.id == id)) {
         continue;
       }
-      await _switcher.place(id, place.part, place.screen);
+      if (place != null) {
+        await _switcher.place(id, place.part, place.screen);
+      }
       return true;
     }
     return false;

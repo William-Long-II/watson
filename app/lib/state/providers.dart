@@ -22,6 +22,7 @@ import '../platform/platform.dart';
 import '../search/engine.dart';
 import '../scenes/scene.dart';
 import '../scenes/scene_placer.dart';
+import '../scenes/scene_runs.dart';
 import '../scenes/scenes_source.dart';
 import '../scripts/scripts_source.dart';
 import '../search/keywords.dart';
@@ -218,6 +219,16 @@ final scenePlacerProvider = Provider<ScenePlacer Function(WindowSwitcher)>(
   (ref) => ScenePlacer.new,
 );
 
+/// The windows the scenes opened since Watson started.
+final sceneRunsProvider = Provider<SceneRuns>((ref) => SceneRuns());
+
+/// How long after asking a scene's windows to close they are looked at
+/// again: an app with unsaved work asks first, and the rest take a
+/// moment to go.
+final sceneCloseWaitProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 2),
+);
+
 /// How long typing rests before a script is run for it.
 final scriptPauseProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 200),
@@ -331,6 +342,8 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       ScenesSource(
         ref.watch(settingsProvider.select((s) => s.scenes)),
         keyword: keywords[Keyword.scenes],
+        closable: (scene) =>
+            ref.read(sceneRunsProvider).closable(scene, windows.known),
       ),
       ref.watch(appsSourceProvider),
       if (ref.watch(settingsProvider.select((s) => s.openWindows))) windows,
