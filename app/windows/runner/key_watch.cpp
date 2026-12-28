@@ -89,8 +89,6 @@ std::vector<INPUT> g_held;
 
 // The hooks' thread alone uses these.
 bool g_dropping = false;
-bool g_caps = false;
-bool g_caps_down = false;
 bool g_after_dead = false;
 
 // The focus thread alone uses these.
@@ -206,7 +204,10 @@ void OnKeyDown(const KBDLLHOOKSTRUCT& key) {
     state[VK_CONTROL] = state[VK_LCONTROL] = 0x80;
     state[VK_MENU] = state[VK_RMENU] = 0x80;
   }
-  if (g_caps) state[VK_CAPITAL] = 0x01;
+  // Caps Lock is asked of Windows each time, not followed press by press:
+  // the hook's thread sees it as Windows has it, however long the key was
+  // held and whoever sent it.
+  if (GetKeyState(VK_CAPITAL) & 1) state[VK_CAPITAL] = 0x01;
   wchar_t text[8] = {};
   // Flag 4 leaves the keyboard's state alone, so a dead key the user
   // pressed still makes its accent in their app.
@@ -247,12 +248,6 @@ LRESULT CALLBACK OnKey(int code, WPARAM wparam, LPARAM lparam) {
                        key.dwExtraInfo == kHeldBack;
     if (users && key.dwExtraInfo != kHeldBack && HoldBack(key, down)) {
       return 1;
-    }
-    // Windows turns Caps Lock round once a press, however long it is
-    // held, and also when another program sends it.
-    if (key.vkCode == VK_CAPITAL) {
-      if (down && !g_caps_down) g_caps = !g_caps;
-      g_caps_down = down;
     }
     // Keys another program sent, Watson's own included, are not the
     // user's typing.
@@ -705,8 +700,6 @@ bool KeyWatch::Start() {
   g_secure = true;
   g_dropping = false;
   g_after_dead = false;
-  g_caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
-  g_caps_down = false;
 
   std::promise<bool> hooked;
   auto started = hooked.get_future();
