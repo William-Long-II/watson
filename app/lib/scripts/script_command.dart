@@ -5,6 +5,7 @@ import 'package:characters/characters.dart';
 import 'package:path/path.dart' as p;
 
 import '../search/result.dart';
+import '../search/shorten.dart';
 
 /// A script of the user's own, run with what is typed after its
 /// keyword; what it prints becomes the list.
@@ -399,11 +400,10 @@ List<String>? _lineItems(String text) {
 
 /// [text] read as JSON, with half an emoji in any string (a script that
 /// cut its text in the middle of one, as JavaScript's `slice` can) made
-/// `�`, since Flutter cannot draw text that is not well-formed UTF-16.
+/// `�` by [wellFormed].
 Object? _decode(String text) => jsonDecode(
   text,
-  reviver: (_, value) =>
-      value is String ? utf8.decode(utf8.encode(value)) : value,
+  reviver: (_, value) => value is String ? wellFormed(value) : value,
 );
 
 Object? _lineJson(String line, int number) {

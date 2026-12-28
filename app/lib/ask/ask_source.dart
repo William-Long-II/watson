@@ -90,7 +90,7 @@ class AskSource implements SearchSource {
 
   List<SearchResult> _answer(_Asked asked) {
     final name = service.assistant;
-    final text = asked.text.toString().trim();
+    final text = asked.answer;
     return [
       if (text.isEmpty && asked.state == _State.going)
         _row(
@@ -110,7 +110,7 @@ class AskSource implements SearchSource {
           // Not pasted half written.
           action: asked.state == _State.going
               ? const NoAction()
-              : PasteText(asked.text.toString().trim()),
+              : PasteText(text),
           more: asked.state == _State.going
               ? const []
               : [CopyText(text), EditNote(text: '${asked.words}\n\n$text')],
@@ -241,6 +241,10 @@ class _Asked {
   final String key;
 
   final text = StringBuffer();
+
+  /// What has come of the answer, with half an emoji made `�`: it is
+  /// cleaned whole, since an emoji's halves may come in different pieces.
+  String get answer => wellFormed(text.toString()).trim();
   var state = _State.going;
   var cutShort = false;
   var declined = false;

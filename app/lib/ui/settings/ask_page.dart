@@ -47,19 +47,40 @@ class _AskPageState extends ConsumerState<AskPage> {
       _saving = true;
       _keyProblem = null;
     });
-    final store = ref.read(keyStoreProvider);
+    // Taken now: the page may be closed while the store asks the user to
+    // unlock it, and what is in use must still follow what was stored.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final store = container.read(keyStoreProvider);
+    String? problem;
     try {
       if (key == null) {
         await store.delete(service.keyName);
       } else {
         await store.write(service.keyName, key);
-        _key.clear();
       }
     } on KeyStoreFailure catch (failure) {
-      _keyProblem = failure.message;
+      problem = failure.message;
     }
-    ref.invalidate(savedKeyProvider(service));
-    if (mounted) setState(() => _saving = false);
+    container.invalidate(savedKeyProvider(service));
+    if (!mounted) return;
+    // Cleared only if it still holds the key saved, for the service in
+    // use: the service may have changed meanwhile.
+    if (problem == null && key != null && _key.text.trim() == key) {
+      _key.clear();
+    }
+    setState(() {
+      _saving = false;
+      _keyProblem = problem;
+    });
+  }
+
+  /// The service changed, here or from another computer: a key typed for
+  /// the old one is no key for the new one, and its model is not either.
+  void _serviceChanged(AiService? before, AiService now) {
+    if (before == now) return;
+    _key.clear();
+    _model.text = ref.read(settingsProvider).askModel ?? '';
+    setState(() => _keyProblem = null);
   }
 
   /// What every service's key is made of: letters, digits and signs,
@@ -83,6 +104,7 @@ class _AskPageState extends ConsumerState<AskPage> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.read(settingsProvider.notifier);
+    ref.listen(settingsProvider.select((s) => s.askService), _serviceChanged);
     final on = ref.watch(settingsProvider.select((s) => s.askAi));
     final service = ref.watch(settingsProvider.select((s) => s.askService));
     final keyword = ref.watch(
@@ -123,11 +145,7 @@ class _AskPageState extends ConsumerState<AskPage> {
                   label: each == service ? 'In use' : 'Use',
                   onPressed: each == service
                       ? null
-                      : () {
-                          settings.setAskService(each);
-                          _model.clear();
-                          setState(() => _keyProblem = null);
-                        },
+                      : () => settings.setAskService(each),
                 ),
               ),
           ],

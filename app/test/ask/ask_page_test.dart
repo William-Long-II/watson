@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,5 +170,102 @@ void main() {
     expect(field('Paste your OpenAI key'), findsOneWidget);
     expect(field('gpt-6-luna'), findsOneWidget);
     expect(fakes.keys.kept, {'ai-anthropic': key});
+  });
+
+  Finder keyField(String company) => find.descendant(
+    of: field('Paste your $company key'),
+    matching: find.byType(TextField),
+  );
+
+  String textIn(Finder finder) =>
+      (finder.evaluate().single.widget as TextField).controller!.text;
+
+  testWidgets('a key typed for one service is never saved for another '
+      'chosen here', (tester) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(keyField('Anthropic'), key);
+    await tapButton(tester, 'Use');
+    expect(container.read(settingsProvider).askService, AiService.openai);
+    await tapButton(tester, 'Save');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(textIn(keyField('OpenAI')), isEmpty);
+  });
+
+  testWidgets('a key typed for one service is never saved for another '
+      'chosen on another computer, whose model is shown', (tester) async {
+    await pumpAsk(tester);
+
+    await tester.enterText(keyField('Anthropic'), key);
+    final settings = container.read(settingsProvider.notifier);
+    settings.replace(
+      container
+          .read(settingsProvider)
+          .copyWith(askService: AiService.gemini, askModel: 'gemini-9-pro'),
+    );
+    await tester.pumpAndSettle();
+    await tapButton(tester, 'Save');
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(textIn(keyField('Google')), isEmpty);
+    expect(
+      textIn(
+        find.descendant(
+          of: field('gemini-3.5-flash-lite'),
+          matching: find.byType(TextField),
+        ),
+      ),
+      'gemini-9-pro',
+    );
+  });
+
+  testWidgets('a key saved while Settings is closed is still the one in '
+      'use', (tester) async {
+    await pumpAsk(tester);
+    expect(
+      await container.read(savedKeyProvider(AiService.anthropic).future),
+      isNull,
+    );
+    final hold = fakes.keys.holdChanges = Completer<void>();
+
+    await tester.enterText(keyField('Anthropic'), key);
+    await tapButton(tester, 'Save');
+    container.read(barControllerProvider.notifier).closeSettings();
+    await tester.pumpAndSettle();
+    hold.complete();
+    await tester.pumpAndSettle();
+
+    expect(fakes.keys.kept, {'ai-anthropic': key});
+    expect(
+      await container.read(savedKeyProvider(AiService.anthropic).future),
+      key,
+    );
+  });
+
+  testWidgets('a key removed while Settings is closed is no longer in use', (
+    tester,
+  ) async {
+    await pumpAsk(tester);
+    fakes.keys.kept['ai-anthropic'] = key;
+    container.invalidate(savedKeyProvider(AiService.anthropic));
+    await tester.pumpAndSettle();
+    expect(
+      await container.read(savedKeyProvider(AiService.anthropic).future),
+      key,
+    );
+    final hold = fakes.keys.holdChanges = Completer<void>();
+
+    await tapButton(tester, 'Remove key');
+    container.read(barControllerProvider.notifier).closeSettings();
+    await tester.pumpAndSettle();
+    hold.complete();
+    await tester.pumpAndSettle();
+
+    expect(fakes.keys.kept, isEmpty);
+    expect(
+      await container.read(savedKeyProvider(AiService.anthropic).future),
+      isNull,
+    );
   });
 }

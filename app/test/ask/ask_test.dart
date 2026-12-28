@@ -144,6 +144,25 @@ void main() {
     expect(row().remembered, isFalse);
   });
 
+  test('half an emoji in an answer is shown as �, while an emoji whose '
+      'halves came apart is whole', () async {
+    await start();
+    await ask('ai faces');
+
+    fakes.asker.answering!
+      ..add(const AskText('Smile \ud83d'))
+      ..add(const AskText('\ude00 and half \ud83d'))
+      ..add(const AskText(' of one'))
+      ..add(const AskEnd());
+    await fakes.asker.answering!.close();
+    await pumpEventQueue();
+
+    const shown = 'Smile 😀 and half � of one';
+    expect(row().title, shown);
+    expect(row().preview, shown);
+    expect((row().action as PasteText).text, shown);
+  });
+
   test('an answer that reached the limit says it was cut short', () async {
     await start();
     await ask('ai tell me everything');

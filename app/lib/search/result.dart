@@ -381,7 +381,6 @@ final class RunScript extends ResultAction {
   String get label => 'Run';
 }
 
-/// Something Watson does itself.
 /// Sends [words] to the AI chosen in Settings; the answer comes into
 /// the bar. [again] after a question that got no answer.
 final class AskAi extends ResultAction {
@@ -393,7 +392,8 @@ final class AskAi extends ResultAction {
   String get label => again ? 'Ask again' : 'Ask';
 }
 
-/// [askSettings] opens Settings at Ask an AI.
+/// Something Watson does itself. [askSettings] opens Settings at Ask an
+/// AI.
 enum BarCommand { settings, askSettings, quit, update, reindex }
 
 final class RunCommand extends ResultAction {

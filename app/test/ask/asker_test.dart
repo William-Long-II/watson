@@ -349,6 +349,89 @@ void main() {
       expect(why.message, 'Anthropic answered 400. max_tokens: too large');
     });
 
+    test('a page that is not JSON still says what its status means', () async {
+      Future<void> page(HttpRequest request, int code) async {
+        request.response
+          ..statusCode = code
+          ..headers.contentType = ContentType.html
+          ..write('<html><body>$code</body></html>');
+        await request.response.close();
+      }
+
+      service.answer = (request) => page(request, 502);
+      expect(
+        (await failure(AiService.openai)).message,
+        'OpenAI is busy. Try again.',
+      );
+
+      service.answer = (request) => page(request, 429);
+      expect(
+        (await failure(AiService.openai)).message,
+        'OpenAI says too many questions, or no credit left. Try again later.',
+      );
+    });
+
+    test('an error sent as a list keeps its words', () async {
+      service.answer = (request) => status(request, 400, [
+        {
+          'error': {'code': 400, 'message': 'Bad contents', 'status': 'X'},
+        },
+      ]);
+
+      final why = await failure(AiService.gemini);
+
+      expect(why.message, 'Google answered 400. Bad contents');
+    });
+
+    test('a country the service does not serve is not a refused key', () async {
+      service.answer = (request) => status(request, 403, {
+        'error': {
+          'code': 'unsupported_country_region_territory',
+          'message': 'Country, region, or territory not supported',
+        },
+      });
+
+      final why = await failure(AiService.openai);
+
+      expect(
+        why.message,
+        'OpenAI answered 403. Country, region, or territory not supported',
+      );
+      expect(why.inSettings, isFalse);
+    });
+
+    test(
+      'a redirect is not followed, so no key goes to another host',
+      () async {
+        final elsewhere = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(() => elsewhere.close(force: true));
+        final reached = <HttpHeaders>[];
+        elsewhere.listen((request) async {
+          reached.add(request.headers);
+          await request.drain<void>();
+          await sse(request, ['[DONE]']);
+        });
+        service.answer = (request) async {
+          request.response
+            ..statusCode = HttpStatus.seeOther
+            ..headers.set(
+              HttpHeaders.locationHeader,
+              'http://127.0.0.1:${elsewhere.port}/v1/messages',
+            );
+          await request.response.close();
+        };
+
+        for (final to in AiService.values) {
+          final why = await failure(to);
+          expect(why.message, '${to.company} answered 303.');
+        }
+        expect(reached, isEmpty);
+      },
+    );
+
     test('an error part way through the answer is said', () async {
       service.answer = (request) => sse(request, [
         '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hal"}}',
@@ -467,5 +550,35 @@ void main() {
     await listening.cancel();
 
     await gone.future.timeout(const Duration(seconds: 5));
+  });
+
+  test('a question let go of at once is never sent', () async {
+    service.answer = (request) => sse(request, ['[DONE]']);
+    final using = asker();
+
+    for (var i = 0; i < 30; i++) {
+      final listening = using
+          .ask(
+            AiService.anthropic,
+            key: key,
+            model: 'claude-haiku-5-5',
+            words: 'let go $i',
+          )
+          .listen((_) {});
+      await listening.cancel();
+    }
+    // One asked to the end, so any let go of before it have had their
+    // time to arrive.
+    await ask(AiService.anthropic, words: 'kept', using: using);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(
+      [for (final each in service.asked) (each.body['messages']! as List)],
+      [
+        [
+          {'role': 'user', 'content': 'kept'},
+        ],
+      ],
+    );
   });
 }

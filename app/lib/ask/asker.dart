@@ -165,6 +165,14 @@ class HttpAsker implements Asker {
         final request = await client!
             .postUrl(service.endpoint(model, base: bases[service]))
             .timeout(patience);
+        // Cancelled while connecting: nothing of the question, the key
+        // least of all, is written.
+        if (cancelled) {
+          request.abort();
+          return;
+        }
+        // A redirect would carry the key's header to wherever it points.
+        request.followRedirects = false;
         request.headers
           ..contentType = ContentType.json
           ..set(HttpHeaders.userAgentHeader, 'Watson/$version');
@@ -405,21 +413,26 @@ class _Failures {
     ];
   }
 
-  /// What the service's answer [status] means for the user.
+  /// What the service's answer [status] means for the user. [body] may
+  /// be JSON or not: a proxy's page says no more than its status.
   AskFailure forStatus(int status, String body) {
-    final Object? json;
+    Object? json;
     try {
       json = jsonDecode(body);
     } on FormatException {
-      return _other(status, '');
+      json = null;
     }
+    // Google may send its error as a list holding one.
+    if (json case [final Map first, ...]) json = first;
     final message = json is Map ? _message(json) : '';
-    // Google answers a key it does not know with 400, not 401.
+    final lower = message.toLowerCase();
+    // Google answers a key it does not know with 400, not 401, and
+    // OpenAI answers 403 to a country it does not serve, key or no key.
     final keyRefused =
         status == HttpStatus.unauthorized ||
-        status == HttpStatus.forbidden ||
-        (status == HttpStatus.badRequest &&
-            message.toLowerCase().contains('api key'));
+        (status == HttpStatus.forbidden &&
+            !RegExp(r'\b(country|region|territory)\b').hasMatch(lower)) ||
+        (status == HttpStatus.badRequest && lower.contains('api key'));
     if (keyRefused) {
       return AskFailure(
         '$_company refused the key. Check it in Settings.',

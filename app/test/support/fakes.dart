@@ -845,6 +845,10 @@ class FakeKeyStore implements KeyStore {
   /// When set, each read waits until it completes.
   Completer<void>? hold;
 
+  /// When set, each write and delete waits until it completes, as one
+  /// does while a keyring asks to be unlocked.
+  Completer<void>? holdChanges;
+
   @override
   Future<String?> read(String name) async {
     await hold?.future;
@@ -853,12 +857,14 @@ class FakeKeyStore implements KeyStore {
 
   @override
   Future<void> write(String name, String secret) async {
+    await holdChanges?.future;
     if (failure case final failure?) throw failure;
     kept[name] = secret;
   }
 
   @override
   Future<void> delete(String name) async {
+    await holdChanges?.future;
     if (failure case final failure?) throw failure;
     kept.remove(name);
   }
