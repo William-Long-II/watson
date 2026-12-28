@@ -678,6 +678,7 @@ class _ScreenFields extends StatelessWidget {
     final chosen = this.chosen;
     final away =
         chosen != null && !connected.any((screen) => screen.id == chosen.id);
+    final names = Screen.namesOf(connected);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -690,12 +691,12 @@ class _ScreenFields extends StatelessWidget {
         const SizedBox(width: 2),
         for (final screen in connected)
           _ScreenChip(
-            label: screen.name,
+            label: names[screen.id]!,
             on: chosen?.id == screen.id,
             onPressed: () => onChoose(
               chosen?.id == screen.id
                   ? null
-                  : (id: screen.id, name: screen.name),
+                  : (id: screen.id, name: names[screen.id]!),
             ),
           ),
         if (away)

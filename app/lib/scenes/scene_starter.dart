@@ -209,11 +209,17 @@ class SceneStarter {
   Timer? _settling;
   Timer? _steadying;
 
-  /// The screens connected at the last look, and when each that came
-  /// since was connected, while its scene waits for the user.
+  /// The screens connected at the last look, and the starts of those
+  /// that came since, each with when its screen was connected, while
+  /// the scene waits for the user. Kept per start, not per screen, so a
+  /// scene already started is not started again for the same coming.
   var _present = const <String>{};
-  final _came = <String, DateTime>{};
+  final _came = <({String scene, String screen}), DateTime>{};
   var _screensUnseen = false;
+
+  /// When the screens first changed while they could not be looked at,
+  /// so one connected then counts from then, not from the look.
+  DateTime? _changedUnseen;
 
   /// Whether the displays are off, the computer awake.
   var _dark = false;
@@ -269,8 +275,9 @@ class SceneStarter {
         // does not count as connected.
         _steadying?.cancel();
       case ComputerWoke():
+        // The displays may stay off: a computer can wake by itself.
+        // Only their coming on clears [_dark].
         _asleep = false;
-        _dark = false;
         _afterSettling(lookAtLock: true, lookAtScreens: true);
       case ScreensAsleep():
         // As for sleep: a monitor that drops off as the displays turn
@@ -283,6 +290,13 @@ class SceneStarter {
         _afterSettling(lookAtLock: false, lookAtScreens: true);
       case ScreensChanged():
         if (!_begun || _asleep || _dark) break;
+        // Screens come back one by one after a wake: looked at once the
+        // settle is over, not before.
+        if (_unsettled) {
+          _screensUnseen = true;
+          _changedUnseen ??= _now();
+          break;
+        }
         // Looked at once they have stayed as they are for a moment.
         _steadying?.cancel();
         _steadying = Timer(steady, () => unawaited(_lookAtScreens()));
@@ -291,7 +305,11 @@ class SceneStarter {
         _settling?.cancel();
       case ScreenUnlocked():
         _locked = false;
-        _afterSettling(lookAtLock: false);
+        // Unlocking needs the displays on, should their coming on not
+        // have been told.
+        final wasDark = _dark;
+        _dark = false;
+        _afterSettling(lookAtLock: false, lookAtScreens: wasDark);
       case ClockChanged():
         _schedule();
         unawaited(check());
@@ -344,12 +362,25 @@ class SceneStarter {
   /// Notes the screens connected now, and starts the scenes of those
   /// that were not when Watson last looked, the time before included.
   Future<void> _lookAtScreens() async {
+    // Asleep, dark or settling, a monitor may be gone only for now:
+    // looked at once that is over. Asked again after the answer, which
+    // may have come after the displays went off.
+    if (_cannotLook) {
+      _screensUnseen = true;
+      return;
+    }
     final List<Screen> screens;
     try {
       screens = await desktop.screens();
     } on Exception {
       return;
     }
+    if (_cannotLook) {
+      _screensUnseen = true;
+      return;
+    }
+    final at = _changedUnseen ?? _now();
+    _changedUnseen = null;
     final now = {
       for (final screen in screens)
         if (!screen.builtIn) screen.id,
@@ -362,13 +393,17 @@ class SceneStarter {
       record.save();
     }
     if (before == null || !_on) return;
-    final at = _now();
-    for (final id in now.difference(before)) {
-      _came[id] = at;
+    final came = now.difference(before);
+    for (final start in _screenStarts) {
+      if (came.contains(start.screen)) {
+        _came[_keyOf(start)] = at;
+      }
     }
-    _came.removeWhere((id, _) => !now.contains(id));
+    _came.removeWhere((key, _) => !now.contains(key.screen));
     await _startForScreens();
   }
+
+  bool get _cannotLook => _asleep || _dark || _unsettled;
 
   static bool _sameSet(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);
@@ -383,7 +418,7 @@ class SceneStarter {
     _came.clear();
     final due = <(ScreenStart, Scene, DateTime)>[];
     for (final start in _screenStarts) {
-      final at = came[start.screen];
+      final at = came[_keyOf(start)];
       if (at == null || !_present.contains(start.screen)) continue;
       if (now.difference(at) > grace) continue;
       final scene = _sceneOf(start.scene);
@@ -397,7 +432,7 @@ class SceneStarter {
         // Kept for the unlock, unless the switch went off.
         if (_on) {
           for (final (start, _, at) in due.skip(i)) {
-            _came.putIfAbsent(start.screen, () => at);
+            _came.putIfAbsent(_keyOf(start), () => at);
           }
         }
         return;
@@ -421,6 +456,9 @@ class SceneStarter {
       );
     }
   }
+
+  static ({String scene, String screen}) _keyOf(ScreenStart start) =>
+      (scene: start.scene.toLowerCase(), screen: start.screen);
 
   Scene? _sceneOf(String name) {
     for (final scene in _scenes) {

@@ -292,6 +292,30 @@ class Screen {
     return Screen(id: id, name: name, builtIn: builtIn);
   }
 
+  /// What to call each of [screens], by id: its name, with the end of
+  /// its serial when another has the same name, as two monitors of one
+  /// model do.
+  static Map<String, String> namesOf(List<Screen> screens) {
+    final counts = <String, int>{};
+    for (final screen in screens) {
+      counts[screen.name] = (counts[screen.name] ?? 0) + 1;
+    }
+    return {
+      for (final screen in screens)
+        screen.id: (counts[screen.name] ?? 0) > 1
+            ? '${screen.name} …${_serialEnd(screen.id)}'
+            : screen.name,
+    };
+  }
+
+  /// The last four characters of the serial in [id], or of the id when
+  /// it has no serial.
+  static String _serialEnd(String id) {
+    final parts = id.split(':');
+    final serial = parts.length == 3 ? parts.last : id;
+    return serial.length <= 4 ? serial : serial.substring(serial.length - 4);
+  }
+
   static bool _isEdid(List<int> edid) =>
       edid[0] == 0 &&
       edid[7] == 0 &&

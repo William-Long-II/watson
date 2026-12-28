@@ -195,6 +195,78 @@ void main() {
     });
   });
 
+  test('nor one that comes back slowly after waking', () {
+    fakeAsync((async) {
+      final watson = _Watson(async, connected: const [_lg, _dell])..begin();
+      watson.emit(const ComputerSleeping());
+      watson.desktop.connected = const [];
+      async.elapse(const Duration(seconds: 5));
+      watson.emit(const ComputerWoke());
+      async.elapse(const Duration(seconds: 1));
+      watson.connect(const [_lg]);
+      async.elapse(const Duration(seconds: 7));
+      watson.connect(const [_lg, _dell]);
+      async.elapse(const Duration(minutes: 2));
+      expect(watson.ran, isEmpty);
+      watson.starter.dispose();
+    });
+  });
+
+  test('nor one gone while the computer woke by itself, displays off', () {
+    fakeAsync((async) {
+      final watson = _Watson(async, connected: const [_dell])..begin();
+      watson.emit(const ScreensAsleep());
+      watson.connect(const []);
+      watson.emit(const ComputerSleeping());
+      async.elapse(const Duration(minutes: 1));
+      // Windows wakes the computer for upkeep and leaves the displays off.
+      watson.emit(const ComputerWoke());
+      async.elapse(const Duration(minutes: 5));
+      watson.emit(const ScreensAwake());
+      async.elapse(const Duration(seconds: 2));
+      watson.connect(const [_dell]);
+      async.elapse(const Duration(minutes: 2));
+      expect(watson.ran, isEmpty);
+      watson.starter.dispose();
+    });
+  });
+
+  test('nor one gone when the displays go off again just after coming on', () {
+    fakeAsync((async) {
+      final watson = _Watson(async, connected: const [_dell])..begin();
+      watson.emit(const ScreensAsleep());
+      watson.connect(const []);
+      async.elapse(const Duration(minutes: 1));
+      watson.emit(const ScreensAwake());
+      watson.connect(const [_dell]);
+      async.elapse(const Duration(seconds: 5));
+      watson.emit(const ScreensAsleep());
+      watson.connect(const []);
+      async.elapse(const Duration(minutes: 10));
+      watson.emit(const ScreensAwake());
+      async.elapse(const Duration(seconds: 2));
+      watson.connect(const [_dell]);
+      async.elapse(const Duration(minutes: 2));
+      expect(watson.ran, isEmpty);
+      watson.starter.dispose();
+    });
+  });
+
+  test('an unlock looks at the screens if the displays were thought off', () {
+    fakeAsync((async) {
+      final watson = _Watson(async)..begin();
+      watson.emit(const ScreenLocked());
+      watson.emit(const ScreensAsleep());
+      watson.connect(const [_dell]);
+      async.elapse(const Duration(minutes: 1));
+      // Their coming on was not told.
+      watson.emit(const ScreenUnlocked());
+      async.elapse(_settle);
+      expect(watson.ran, hasLength(1));
+      watson.starter.dispose();
+    });
+  });
+
   group('as Watson starts', () {
     test('a screen not there when it last looked starts the scene', () {
       fakeAsync((async) {
@@ -333,6 +405,91 @@ void main() {
         async.elapse(const Duration(minutes: 1));
         expect(ran, ['Desk', 'Big']);
         starter.dispose();
+      });
+    });
+
+    test('a scene started is not started again for the same screen', () {
+      fakeAsync((async) {
+        const scenes = [
+          Scene(name: 'Desk', steps: ['Mail']),
+          Scene(name: 'Big', steps: ['Chat']),
+        ];
+        final desktop = FakeDesktop();
+        final ran = <String>[];
+        final at = DateTime(2026, 12, 28, 8);
+        final starter =
+            SceneStarter(
+              record: StartRecord(),
+              desktop: desktop,
+              now: () => at.add(async.elapsed),
+              start: (scene) async {
+                ran.add(scene.name);
+                await Future<void>.delayed(const Duration(seconds: 15));
+                return (opened: 1, of: 1);
+              },
+              // Started 15 minutes ago or more no longer counts as busy.
+              busy: (_) => false,
+              settle: _settle,
+              steady: _steady,
+            )..update(
+              scenes: scenes,
+              starts: const [],
+              screens: const [
+                _start,
+                ScreenStart(scene: 'Big', screen: 'DEL:41A2:12345', name: 'D'),
+              ],
+              on: true,
+            );
+        starter.begin();
+        async.elapse(_settle);
+        desktop.connected = [_dell];
+        starter.onEvent(const ScreensChanged());
+        async.elapse(_steady + const Duration(seconds: 5));
+        starter.onEvent(const ScreenLocked());
+        async.elapse(const Duration(minutes: 20));
+        expect(ran, ['Desk']);
+
+        starter.onEvent(const ScreenUnlocked());
+        async.elapse(const Duration(minutes: 1));
+        expect(ran, ['Desk', 'Big']);
+        starter.dispose();
+      });
+    });
+
+    test('nor once turned off and on again meanwhile', () {
+      fakeAsync((async) {
+        final watson = _Watson(async)..begin();
+        watson.emit(const ScreenLocked());
+        watson.connect(const [_dell]);
+        async.elapse(const Duration(minutes: 1));
+        for (final on in [false, true]) {
+          watson.starter.update(
+            scenes: const [_scene],
+            starts: const [],
+            screens: const [_start],
+            on: on,
+          );
+        }
+        watson.emit(const ScreenUnlocked());
+        async.elapse(_settle);
+        expect(watson.ran, isEmpty);
+        watson.starter.dispose();
+      });
+    });
+
+    test('counted from when it came, though that was just after a wake', () {
+      fakeAsync((async) {
+        final watson = _Watson(async)..begin();
+        watson.emit(const ComputerSleeping());
+        watson.emit(const ComputerWoke());
+        async.elapse(const Duration(seconds: 2));
+        watson.emit(const ScreenLocked());
+        watson.connect(const [_dell]);
+        async.elapse(const Duration(hours: 4));
+        watson.emit(const ScreenUnlocked());
+        async.elapse(_settle + _steady);
+        expect(watson.ran, isEmpty);
+        watson.starter.dispose();
       });
     });
 
@@ -516,6 +673,21 @@ void main() {
     test('nothing to know it by is no screen', () {
       expect(Screen.fromNative({'builtIn': true}), isNull);
       expect(Screen.fromNative('DEL'), isNull);
+    });
+
+    test('two of one model are told apart by the end of the serial', () {
+      expect(
+        Screen.namesOf(const [
+          Screen(id: 'SAM:0F9A:HNMR500123', name: 'C32F39M'),
+          Screen(id: 'SAM:0F9A:HNMR500456', name: 'C32F39M'),
+          Screen(id: 'model:Acme Wide', name: 'Wide'),
+        ]),
+        {
+          'SAM:0F9A:HNMR500123': 'C32F39M …0123',
+          'SAM:0F9A:HNMR500456': 'C32F39M …0456',
+          'model:Acme Wide': 'Wide',
+        },
+      );
     });
 
     test('built-in is said', () {

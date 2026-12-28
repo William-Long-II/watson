@@ -131,8 +131,11 @@ std::vector<uint8_t> MonitorEdid(const wchar_t* device_path) {
 
 // The screens in use, each with its name, whether it is the laptop's
 // own, and its EDID; or, where that cannot be read, the maker and
-// product codes Windows passes on. Dart puts the id together.
-flutter::EncodableList Screens() {
+// product codes Windows passes on. Dart puts the id together. Empty
+// when they cannot be read, as in a Remote Desktop session or with
+// another desktop in front: taken as no screens, every monitor would
+// seem to come when they can be read again.
+std::optional<flutter::EncodableList> Screens() {
   flutter::EncodableList found;
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
@@ -142,7 +145,7 @@ flutter::EncodableList Screens() {
     UINT32 mode_count = 0;
     if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count,
                                     &mode_count) != ERROR_SUCCESS) {
-      return found;
+      return std::nullopt;
     }
     paths.resize(path_count);
     modes.resize(mode_count);
@@ -151,7 +154,7 @@ flutter::EncodableList Screens() {
                                 nullptr);
     paths.resize(path_count);
   } while (status == ERROR_INSUFFICIENT_BUFFER);
-  if (status != ERROR_SUCCESS) return found;
+  if (status != ERROR_SUCCESS) return std::nullopt;
   std::vector<std::wstring> seen;
   for (const auto& path : paths) {
     DISPLAYCONFIG_TARGET_DEVICE_NAME target = {};
@@ -159,7 +162,10 @@ flutter::EncodableList Screens() {
     target.header.size = sizeof(target);
     target.header.adapterId = path.targetInfo.adapterId;
     target.header.id = path.targetInfo.id;
-    if (DisplayConfigGetDeviceInfo(&target.header) != ERROR_SUCCESS) continue;
+    // One left out would seem to come at the next look.
+    if (DisplayConfigGetDeviceInfo(&target.header) != ERROR_SUCCESS) {
+      return std::nullopt;
+    }
     // A monitor showing the same as another is still one monitor.
     const std::wstring device = target.monitorDevicePath;
     if (std::find(seen.begin(), seen.end(), device) != seen.end()) continue;
@@ -1216,7 +1222,12 @@ bool FlutterWindow::OnCreate() {
                              signer.data(), static_cast<int>(signer.size())));
           });
         } else if (call.method_name() == "screens") {
-          result->Success(flutter::EncodableValue(Screens()));
+          auto screens = Screens();
+          if (screens) {
+            result->Success(flutter::EncodableValue(std::move(*screens)));
+          } else {
+            result->Error("unavailable", "The screens could not be read.");
+          }
         } else if (call.method_name() == "isLocked") {
           result->Success(flutter::EncodableValue(IsSessionLocked()));
         } else if (call.method_name() == "notify") {
