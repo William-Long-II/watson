@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watson/platform/platform.dart';
 import 'package:watson/scenes/scene.dart';
 import 'package:watson/scenes/scene_runs.dart';
+import 'package:watson/switcher/windows_source.dart';
 
 import '../support/fakes.dart';
 
@@ -122,6 +123,75 @@ void main() {
 
     expect(switcher.changed, isEmpty);
     expect(closing.detail, 'Left alone: Arc (it may have other tabs now)');
+  });
+
+  test('Arc, Zen and LibreWolf are known by name and left alone, though '
+      'another browser opens web addresses', () async {
+    final windows = [
+      _window(1, path: r'C:\Program Files\Zen Browser\zen.exe'),
+      _window(2, path: '/Applications/Arc.app'),
+      _window(3, path: '/usr/bin/librewolf'),
+    ];
+    for (final window in windows) {
+      runs.opened(_work, window);
+    }
+    switcher
+      ..open = windows
+      ..tabTitles = {
+        for (final window in windows) window.id: ['One tab'],
+      }
+      ..programs = {
+        'https://example.com': [_chromePath],
+      };
+
+    final closing = await close();
+
+    expect(switcher.changed, isEmpty);
+    expect(closing.detail, contains('zen (it may have other tabs now)'));
+  });
+
+  test('only the browsers listed are asked for their tabs, so another '
+      'with one tab read is still left alone', () async {
+    const arc = r'C:\Users\sam\AppData\Local\Arc\Arc.exe';
+    final browser = _window(1, path: arc);
+    final chrome = _window(2, path: _chromePath);
+    runs
+      ..opened(_work, browser)
+      ..opened(_work, chrome);
+    switcher
+      ..open = [browser, chrome]
+      ..tabTitles = {
+        1: ['One tab'],
+        2: ['One tab'],
+      }
+      ..onChange = () => switcher.open = [browser];
+
+    await close();
+
+    expect(switcher.asked, [
+      [2],
+    ]);
+    expect(switcher.changed, [(2, WindowChange.close)]);
+  });
+
+  test('a browser known by name is known by its whole file name only', () {
+    for (final path in [
+      r'C:\Users\sam\AppData\Local\Arc\Arc.exe',
+      '/Applications/Arc.app',
+      '/usr/lib/zen/zen',
+      r'C:\Program Files\LibreWolf\librewolf.exe',
+      '/Applications/LibreWolf.app',
+    ]) {
+      expect(WindowsSource.isOtherBrowser(path), isTrue, reason: path);
+    }
+    for (final path in [
+      r'C:\Programs\ArcGIS\ArcGISPro.exe',
+      '/usr/bin/zenity',
+      r'C:\Nmap\zenmap.exe',
+      '/Applications/Search.app',
+    ]) {
+      expect(WindowsSource.isOtherBrowser(path), isFalse, reason: path);
+    }
   });
 
   test('a program whose name has a browser\'s name in it is not taken for '

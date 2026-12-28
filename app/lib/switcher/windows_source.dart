@@ -94,12 +94,22 @@ class WindowsSource implements SearchSource {
     _tabs = const [];
   }
 
+  /// Browsers whose tabs are not read, known only by their whole file
+  /// name less `.exe` or `.app`: a part would match other programs.
+  static const _otherBrowsers = {'arc', 'zen', 'librewolf'};
+
+  /// The last part of [path], however this OS divides one, in lower case.
+  static String _fileName(String path) =>
+      path.split(RegExp(r'[\\/]')).last.toLowerCase();
+
   /// Whether [path] is the program of a browser whose tabs can be read.
-  static bool isBrowser(String path) {
-    // The last part of the path, however this OS divides one.
-    final name = path.split(RegExp(r'[\\/]')).last.toLowerCase();
-    return _browsers.any(name.contains);
-  }
+  static bool isBrowser(String path) => _browsers.any(_fileName(path).contains);
+
+  /// Whether [path] is the program of a browser Watson knows by name but
+  /// does not read the tabs of.
+  static bool isOtherBrowser(String path) => _otherBrowsers.contains(
+    _fileName(path).replaceFirst(RegExp(r'\.(exe|app)$'), ''),
+  );
 
   static final _spaces = RegExp(r'\s+');
 
