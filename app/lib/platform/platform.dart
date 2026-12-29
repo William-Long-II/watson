@@ -747,3 +747,51 @@ class KeyStoreFailure implements Exception {
   @override
   String toString() => message;
 }
+
+/// A key the user pressed in another app, as the runner passes it on
+/// to be matched against snippets' keywords. Keys in secure fields and
+/// password boxes, and in Watson's own windows, are never passed on.
+sealed class TypedKey {
+  const TypedKey();
+}
+
+/// A key that typed [text], usually one character. [number] counts the
+/// keys passed on, so a replacement can be refused when more came
+/// after the one it answers.
+final class KeyTyped extends TypedKey {
+  const KeyTyped(this.text, this.number);
+  final String text;
+  final int number;
+}
+
+/// Backspace.
+final class KeyBack extends TypedKey {
+  const KeyBack();
+}
+
+/// Anything after which what was typed lately no longer sits before
+/// the caret: a click, an arrow key, a shortcut, another field or app.
+final class KeysReset extends TypedKey {
+  const KeysReset();
+}
+
+/// The keyboard watch that lets snippets expand as they are typed in
+/// any app.
+abstract interface class KeyWatch {
+  /// The keys pressed while [watch] is on.
+  Stream<TypedKey> get keys;
+
+  /// Starts or stops watching the keyboard. False when it could not be
+  /// started; nothing is watched then.
+  Future<bool> watch(bool on);
+
+  /// Takes back [erase] characters before the caret and types [text] in
+  /// their place, in whichever app has the keyboard. Does nothing, and
+  /// gives false, when a key came after the one numbered [after], when
+  /// a secure field now has the keyboard, or when the OS refused.
+  Future<bool> replace({
+    required int after,
+    required int erase,
+    required String text,
+  });
+}

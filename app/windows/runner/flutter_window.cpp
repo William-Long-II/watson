@@ -938,6 +938,8 @@ bool FlutterWindow::OnCreate() {
   DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner,
                         sizeof(corner));
 
+  key_watch_ =
+      std::make_unique<KeyWatch>(flutter_controller_->engine()->messenger());
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "watson/window",
       &flutter::StandardMethodCodec::GetInstance());
@@ -1298,6 +1300,7 @@ void FlutterWindow::OnDestroy() {
     }).detach();
   }
 
+  key_watch_ = nullptr;
   channel_ = nullptr;
   flutter_controller_ = nullptr;
 

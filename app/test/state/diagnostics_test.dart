@@ -232,6 +232,10 @@ void main() {
       'clipboardImages',
       'clipboardFiles',
       'snippets',
+      // Whether snippets expand as typed helps with a report about it;
+      // nothing typed is in the settings.
+      'typedSnippets',
+      'snippetPrefix',
       'scenes',
       // When scenes start by themselves helps with a report about it.
       'sceneStarts',

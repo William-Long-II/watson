@@ -171,8 +171,18 @@ class FakeClipboard implements TextClipboard {
   /// What [read] finds.
   String? text;
 
+  /// When set, each read fails.
+  bool readFails = false;
+
+  /// When set, each read waits until it completes.
+  Completer<void>? readHold;
+
   @override
-  Future<String?> read() async => text;
+  Future<String?> read() async {
+    await readHold?.future;
+    if (readFails) throw Exception('clipboard-unreadable');
+    return text;
+  }
 
   final copiedImages = <String>[];
   final copiedFiles = <List<String>>[];
@@ -771,6 +781,10 @@ class Fakes {
   final desktop = FakeDesktop();
   final asker = FakeAsker();
 
+  /// The keyboard watch, on a system that has one; none unless a test
+  /// gives it.
+  FakeKeyWatch? keyWatch;
+
   /// The files and folders a scene is told are there. One whose name
   /// has a dot in it is a file.
   final existing = <String>{};
@@ -869,6 +883,7 @@ class Fakes {
     desktopProvider.overrideWithValue(desktop),
     sceneStartSettleProvider.overrideWithValue(Duration.zero),
     askerProvider.overrideWithValue(asker),
+    keyWatchProvider.overrideWithValue(keyWatch),
     pathKindProvider.overrideWithValue(
       (path) => !existing.contains(path)
           ? PathKind.missing
@@ -886,6 +901,61 @@ Future<void> untilIcon(ProviderContainer container, String path) async {
   for (var tries = 0; tries < 100; tries++) {
     if (container.read(iconsProvider).containsKey(path)) return;
     await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+/// A keyboard watch a test types into with [type], [back] and [reset].
+class FakeKeyWatch implements KeyWatch {
+  final _keys = StreamController<TypedKey>.broadcast(sync: true);
+
+  /// Whether the keyboard is being watched, and each time that was
+  /// asked for.
+  bool watching = false;
+  final asked = <bool>[];
+
+  /// What it was asked to replace.
+  final replaced = <({int after, int erase, String text})>[];
+
+  /// What each replacement answers, and what turning it on does.
+  bool replaces = true;
+  bool starts = true;
+  int _number = 0;
+
+  /// Types each character of [text] as one key.
+  void type(String text) {
+    for (final rune in text.runes) {
+      _keys.add(KeyTyped(String.fromCharCode(rune), ++_number));
+    }
+  }
+
+  void back() {
+    _number++;
+    _keys.add(const KeyBack());
+  }
+
+  void reset() {
+    _number++;
+    _keys.add(const KeysReset());
+  }
+
+  @override
+  Stream<TypedKey> get keys => _keys.stream;
+
+  @override
+  Future<bool> watch(bool on) async {
+    asked.add(on);
+    watching = on && starts;
+    return !on || starts;
+  }
+
+  @override
+  Future<bool> replace({
+    required int after,
+    required int erase,
+    required String text,
+  }) async {
+    replaced.add((after: after, erase: erase, text: text));
+    return replaces;
   }
 }
 

@@ -534,3 +534,57 @@ List<SoundOutput> soundOutputsFrom(List<Object?>? listed) => [
     })
       SoundOutput(id: id, name: name, inUse: inUse),
 ];
+
+/// The keyboard watch the runner keeps, talked to over its own
+/// channel: `windows/runner/key_watch.cpp`. The runner sends `typed`
+/// with `text` and `number`, `back`, and `reset`.
+class ChannelKeyWatch implements KeyWatch {
+  ChannelKeyWatch() {
+    _channel.setMethodCallHandler(_onCall);
+  }
+
+  static const _channel = MethodChannel('watson/keys');
+  final _keys = StreamController<TypedKey>.broadcast();
+
+  @override
+  Stream<TypedKey> get keys => _keys.stream;
+
+  Future<void> _onCall(MethodCall call) async {
+    switch (call.method) {
+      case 'typed':
+        final args = call.arguments as Map;
+        _keys.add(KeyTyped(args['text'] as String, args['number'] as int));
+      case 'back':
+        _keys.add(const KeyBack());
+      case 'reset':
+        _keys.add(const KeysReset());
+    }
+  }
+
+  @override
+  Future<bool> watch(bool on) async {
+    try {
+      return await _channel.invokeMethod<bool>('watch', on) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> replace({
+    required int after,
+    required int erase,
+    required String text,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('replace', {
+            'after': after,
+            'erase': erase,
+            'text': text,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+}

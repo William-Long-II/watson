@@ -11,6 +11,7 @@ import '../scenes/scene.dart';
 import '../scenes/scene_start.dart';
 import '../scripts/script_command.dart';
 import '../snippets/snippet.dart';
+import '../snippets/typed_snippets.dart';
 import '../web/web_search.dart';
 import 'kept_file.dart';
 import 'custom_scheme.dart';
@@ -43,6 +44,8 @@ class Settings {
     this.clipboardFiles = true,
     this.unrecordedApps = usualUnrecordedApps,
     this.snippets = const [],
+    this.typedSnippets = false,
+    this.snippetPrefix = defaultSnippetPrefix,
     this.scenes = const [],
     this.sceneStarts = const [],
     this.screenStarts = const [],
@@ -100,6 +103,15 @@ class Settings {
 
   /// Text kept to paste again, in the order Settings lists it.
   final List<Snippet> snippets;
+
+  /// Whether a snippet's keyword typed after [snippetPrefix] in any app
+  /// is replaced by the snippet. Off until the user turns it on on this
+  /// computer, as it watches the keyboard; see `TypedSnippets`.
+  final bool typedSnippets;
+
+  /// What is typed before a keyword for [typedSnippets], such as the
+  /// `;` of `;sig`.
+  final String snippetPrefix;
 
   /// Sets of things opened together, in the order Settings lists them.
   final List<Scene> scenes;
@@ -176,6 +188,8 @@ class Settings {
     bool? clipboardFiles,
     List<String>? unrecordedApps,
     List<Snippet>? snippets,
+    bool? typedSnippets,
+    String? snippetPrefix,
     List<Scene>? scenes,
     List<SceneStart>? sceneStarts,
     List<ScreenStart>? screenStarts,
@@ -209,6 +223,8 @@ class Settings {
       clipboardFiles: clipboardFiles ?? this.clipboardFiles,
       unrecordedApps: unrecordedApps ?? this.unrecordedApps,
       snippets: snippets ?? this.snippets,
+      typedSnippets: typedSnippets ?? this.typedSnippets,
+      snippetPrefix: snippetPrefix ?? this.snippetPrefix,
       scenes: scenes ?? this.scenes,
       sceneStarts: sceneStarts ?? this.sceneStarts,
       screenStarts: screenStarts ?? this.screenStarts,
@@ -259,6 +275,8 @@ class Settings {
         if (!isUnrecorded(unrecordedApps, app)) app,
     ],
     'snippets': [for (final snippet in snippets) snippet.toJson()],
+    'typedSnippets': typedSnippets,
+    'snippetPrefix': snippetPrefix,
     'scenes': [for (final scene in scenes) scene.toJson()],
     'sceneStarts': [
       for (final start in sceneStarts) start.toJson(),
@@ -362,6 +380,11 @@ class Settings {
             ], (start) => start.scene)
           : defaults.screenStarts,
       sceneStartsOn: json['sceneStartsOn'] == true,
+      typedSnippets: json['typedSnippets'] == true,
+      snippetPrefix: switch (json['snippetPrefix']) {
+        final String prefix when snippetPrefixProblem(prefix) == null => prefix,
+        _ => defaults.snippetPrefix,
+      },
       scripts: scripts is List
           ? [for (final entry in scripts) ?ScriptCommand.fromJson(entry)]
           : defaults.scripts,
@@ -542,6 +565,11 @@ class SettingsController extends Notifier<Settings> {
   );
 
   void setSceneStartsOn(bool on) => _save(state.copyWith(sceneStartsOn: on));
+
+  void setTypedSnippets(bool on) => _save(state.copyWith(typedSnippets: on));
+
+  void setSnippetPrefix(String prefix) =>
+      _save(state.copyWith(snippetPrefix: prefix));
 
   void setScripts(List<ScriptCommand> scripts) =>
       _save(state.copyWith(scripts: scripts));

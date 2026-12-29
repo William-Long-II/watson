@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../snippets/snippet.dart';
+import '../../snippets/typed_snippets.dart';
+import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../theme.dart';
 import 'controls.dart';
@@ -15,19 +17,33 @@ class SnippetsPage extends ConsumerStatefulWidget {
 }
 
 class _SnippetsPageState extends ConsumerState<SnippetsPage> {
+  /// Where the keyboard is not watched, it never failed to be.
+  static final _neverFailed = ValueNotifier<bool>(false);
+
   final _keyword = TextEditingController();
   final _name = TextEditingController();
   final _text = TextEditingController();
+  late final TextEditingController _prefix;
   String? _problem;
+  String? _prefixProblem;
 
   /// The snippet the form is changing; null when it is adding one.
   Snippet? _editing;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefix = TextEditingController(
+      text: ref.read(settingsProvider).snippetPrefix,
+    );
+  }
 
   @override
   void dispose() {
     _keyword.dispose();
     _name.dispose();
     _text.dispose();
+    _prefix.dispose();
     super.dispose();
   }
 
@@ -73,6 +89,15 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     _fill(null);
   }
 
+  /// Takes the prefix as it is typed, once it can be used.
+  void _setPrefix(String typed) {
+    final problem = snippetPrefixProblem(typed);
+    setState(() => _prefixProblem = problem);
+    if (problem == null) {
+      ref.read(settingsProvider.notifier).setSnippetPrefix(typed);
+    }
+  }
+
   void _remove(Snippet snippet) {
     final snippets = ref.read(settingsProvider).snippets;
     ref.read(settingsProvider.notifier).setSnippets([
@@ -88,10 +113,59 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     final snippets = ref.watch(settingsProvider.select((s) => s.snippets));
     final editing = _editing;
     final anyKeyword = snippets.any((s) => s.keyword.isNotEmpty);
+    // Only where the keyboard can be watched.
+    final canType = ref.watch(keyWatchProvider) != null;
+    final typing =
+        canType && ref.watch(settingsProvider.select((s) => s.typedSnippets));
+    final prefix = ref.watch(settingsProvider.select((s) => s.snippetPrefix));
+    final typer = canType ? ref.watch(snippetTyperProvider) : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (canType)
+          SettingsGroup(
+            title: 'Expand as you type',
+            children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: typer?.failed ?? _neverFailed,
+                builder: (context, failedToWatch, _) => SettingsRow(
+                  title: 'Expand snippets as you type them',
+                  detail:
+                      'In any app, typing $prefix and a keyword puts the '
+                      'snippet in its place. Password boxes are left alone.',
+                  remark: typing && !snippets.any(typesItself)
+                      ? 'Give a snippet a keyword below to start.'
+                      : null,
+                  note: typing && failedToWatch
+                      ? 'Watson could not watch the keyboard. Turn this off '
+                            'and on again to try once more.'
+                      : null,
+                  control: SettingsSwitch(
+                    label: 'Expand snippets as you type them',
+                    value: typing,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setTypedSnippets,
+                  ),
+                ),
+              ),
+              SettingsRow(
+                title: 'Prefix',
+                detail: 'Typed before a keyword, as in ${prefix}sig.',
+                note: _prefixProblem,
+                control: SizedBox(
+                  width: 64,
+                  child: SettingsInput(
+                    controller: _prefix,
+                    hint: defaultSnippetPrefix,
+                    mono: true,
+                    onChanged: _setPrefix,
+                  ),
+                ),
+              ),
+            ],
+          ),
         SettingsGroup(
           title: 'Snippets',
           children: [
@@ -107,6 +181,13 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                 key: ValueKey('snippet-${snippet.name}'),
                 title: snippet.name,
                 detail: snippet.text.trim().replaceAll(RegExp(r'\s+'), ' '),
+                remark:
+                    typing &&
+                        snippet.keyword.isNotEmpty &&
+                        !typesItself(snippet)
+                    ? 'Asks for something first, so it expands from the bar '
+                          'alone.'
+                    : null,
                 // Names line up once any snippet has a keyword.
                 leading: snippet.keyword.isNotEmpty
                     ? KeyCap(snippet.keyword)
