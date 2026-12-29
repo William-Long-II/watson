@@ -40,6 +40,9 @@ constexpr ULONGLONG kSettle = 250;
 // this often, for this long after the last key, click or focus change.
 constexpr UINT kAgainEvery = 100;
 constexpr ULONGLONG kAgainFor = 5000;
+// While a field is open it is looked at again after a key, at most this
+// often, as a page may make a text box a password box as it is typed in.
+constexpr ULONGLONG kRecheckEvery = 100;
 
 // Marks the user's keys sent again after a replacement, which are
 // theirs and so watched as if typed.
@@ -90,6 +93,7 @@ std::vector<INPUT> g_held;
 // The hooks' thread alone uses these.
 bool g_dropping = false;
 bool g_after_dead = false;
+ULONGLONG g_rechecked = 0;
 
 // The focus thread alone uses these.
 IUIAutomation* g_automation = nullptr;
@@ -191,6 +195,11 @@ void OnKeyDown(const KBDLLHOOKSTRUCT& key) {
     // Not known yet, perhaps: the answer may have come by now.
     AskForLook();
     return Drop();
+  }
+  const ULONGLONG now = GetTickCount64();
+  if (now - g_rechecked >= kRecheckEvery) {
+    g_rechecked = now;
+    AskForLook();
   }
   const bool ctrl = Held(VK_CONTROL);
   const bool alt = Held(VK_MENU);
@@ -509,13 +518,18 @@ bool Type(const Replacement& replacement) {
   }
   const bool sent = SendInput(static_cast<UINT>(keys.size()), keys.data(),
                               sizeof(INPUT)) == keys.size();
-  std::vector<INPUT> held;
-  {
-    std::lock_guard<std::mutex> lock(g_holding_lock);
-    g_holding = false;
-    held.swap(g_held);
-  }
-  if (!held.empty()) {
+  // The held keys are sent while still holding, so a key pressed
+  // meanwhile goes after them and not among them, until none is left.
+  while (true) {
+    std::vector<INPUT> held;
+    {
+      std::lock_guard<std::mutex> lock(g_holding_lock);
+      held.swap(g_held);
+      if (held.empty()) {
+        g_holding = false;
+        break;
+      }
+    }
     SendInput(static_cast<UINT>(held.size()), held.data(), sizeof(INPUT));
   }
   return sent;
